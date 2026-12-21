@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { cancelVideoJob, createVideoJob, subscribeVideos } from "@/lib/api";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase";
 import { useTeamView } from "@/lib/team";
-import { NOTEBOOK_URL, isActive, latestVideo, reasonText, videoInfo, videoLabel } from "@/lib/video";
+import { NOTEBOOK_URL, isActive, isStalled, latestVideo, reasonText, videoInfo, videoLabel } from "@/lib/video";
 import { ConfirmButton } from "./confirm-button";
 import { useToast } from "./ui";
 
@@ -67,6 +67,11 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
             <div className="progress" role="progressbar" aria-valuenow={video.progress} aria-valuemin={0} aria-valuemax={100}>
               <span style={{ width: `${video.progress}%` }} />
             </div>
+          )}
+          {isStalled(video) && (
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+              超過 10 分鐘沒有收到進度，Colab 可能斷線或分頁被關掉了。在筆記本重新執行會從頭開始；也可以按「取消分析」再建立一次。
+            </p>
           )}
           {video.status === "queued" && <p className="faint" style={{ margin: 0, fontSize: 13 }}>等球隊管理員在 Colab 開始跑。</p>}
           {videoInfo(video) && <p className="muted num" style={{ margin: 0, fontSize: 14 }}>{videoInfo(video)}</p>}

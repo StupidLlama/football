@@ -35,6 +35,14 @@ export function latestVideo(videos: MatchVideo[], matchId: string): MatchVideo |
   return best;
 }
 
+export const STALL_MINUTES = 10;
+
+/** 處理中、但超過 10 分鐘沒有收到進度：Colab 可能斷線或分頁被關掉了。 */
+export function isStalled(v: MatchVideo | null, now: number = Date.now()): boolean {
+  if (!v || v.status !== "processing" || !v.updated_at) return false;
+  return now - Date.parse(v.updated_at) > STALL_MINUTES * 60_000;
+}
+
 export const isActive = (v: MatchVideo | null) => !!v && (v.status === "queued" || v.status === "processing");
 
 /** 比賽列表、比賽頁上的一句話，例如「分析中 35%」「影片不合格」。 */

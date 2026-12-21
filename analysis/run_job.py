@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from adapters.video import failed, progress, report  # noqa: E402
-from domain.video import REJECT, Verdict, VideoInfo, judge  # noqa: E402
+from domain.video import HARD, REJECT, Verdict, VideoInfo, check_info, judge  # noqa: E402
 from infra.config import load_video  # noqa: E402
 
 
@@ -53,6 +53,14 @@ def run(video: str, conn: dict) -> Verdict:
     except ValueError:
         verdict = Verdict(REJECT, ("unreadable",))
         send(conn, report(VideoInfo(0, 0, 0, 0), verdict) | {"p_width": None, "p_height": None})
+        return verdict
+
+    # 解析度、幀率、長度不合格就直接拒絕，不用把整場掃完
+    early = check_info(info, rules)
+    if HARD & set(early):
+        verdict = Verdict(REJECT, early)
+        r = send(conn, report(info, verdict))
+        print(f"結果：{verdict.grade} {list(verdict.reasons)}（網站回應 {r.get('status')}）")
         return verdict
 
     last = [-1]

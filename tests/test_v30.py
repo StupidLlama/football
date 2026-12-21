@@ -151,3 +151,19 @@ def test_notebook_has_no_outputs_or_secrets():
     for cell in nb["cells"]:
         assert not cell.get("outputs"), "筆記本要先清掉輸出"
         assert "pv_" not in "".join(cell["source"]) and "supabase.co" not in "".join(cell["source"])
+
+
+def test_low_resolution_rejected_without_scanning(monkeypatch):
+    """720p 這種一看檔案資訊就不合格的，不用把整場掃完。"""
+    pytest.importorskip("cv2")
+    import analysis.run_job as rj
+    import infra.video.quality as q
+    from domain.video import VideoInfo
+
+    sent = []
+    monkeypatch.setattr(q, "probe", lambda path: VideoInfo(1280, 720, 30, 5400))
+    monkeypatch.setattr(q, "scan", lambda *a, **k: (_ for _ in ()).throw(AssertionError("不該掃")))
+    monkeypatch.setattr(rj, "send", lambda conn, payload: sent.append(payload) or {"status": "ok"})
+    verdict = rj.run("x.mp4", {})
+    assert verdict.grade == "reject" and "resolution" in verdict.reasons
+    assert [p["p_status"] for p in sent] == ["done"]
