@@ -8,6 +8,12 @@ export type MatchVideo = {
   fps: number | null; seconds: number | null; error: string; created_at: string; updated_at: string;
 };
 
+/** v3.1 一個追蹤編號（YOLO＋ByteTrack），球隊管理員對應到球員。 */
+export type VideoTrack = {
+  id: string; video_id: string; team_id: string; track_no: number; team_side: "A" | "B" | null; color: string | null;
+  first_s: number; last_s: number; seen_s: number; x: number; y: number; player_id: string | null; assigned_at: string | null;
+};
+
 export const REASON_TEXT: Record<string, string> = {
   resolution: "解析度不到 1080p",
   fps: "幀率要在每秒 25–60 格",
@@ -66,3 +72,37 @@ export function videoInfo(v: MatchVideo): string {
 
 /** 在 Colab 打開筆記本的網址（筆記本在 repo 的 main 分支）。 */
 export const NOTEBOOK_URL = "https://colab.research.google.com/github/StupidLlama/football/blob/main/analysis/potato_v3.ipynb";
+
+// ---------- v3.1 追蹤編號 ----------
+
+/** 影片裡的時間「12:34」或「1:02:03」。 */
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.floor(Number(seconds)));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const mm = h ? String(m).padStart(2, "0") : String(m);
+  return `${h ? `${h}:` : ""}${mm}:${String(r).padStart(2, "0")}`;
+}
+
+/** 畫面位置的白話（跟 domain/tracking.py 的 screen_area 一樣）。 */
+export function screenArea(x: number, y: number): string {
+  const col = x < 1 / 3 ? "左" : x > 2 / 3 ? "右" : "中";
+  const row = y < 1 / 3 ? "上" : y > 2 / 3 ? "下" : "";
+  if (col === "中") return row ? `中${row}` : "中間";
+  return col + (row || "邊");
+}
+
+/** 「A 隊 · 3:05 出現 · 看得到 18 分鐘 · 畫面左下」 */
+export function trackLine(t: VideoTrack): string {
+  const parts: string[] = [];
+  if (t.team_side) parts.push(`${t.team_side} 隊`);
+  parts.push(`${clock(t.first_s)} 出現`);
+  const min = Number(t.seen_s) / 60;
+  parts.push(min >= 1 ? `看得到 ${Math.round(min)} 分鐘` : `看得到 ${Math.round(Number(t.seen_s))} 秒`);
+  parts.push(`畫面${screenArea(Number(t.x), Number(t.y))}`);
+  return parts.join(" · ");
+}
+
+/** 已對應幾個：「已對應 5 / 22」 */
+export function assignedCount(tracks: VideoTrack[]): { done: number; total: number } {
+  return { done: tracks.filter((t) => t.player_id).length, total: tracks.length };
+}

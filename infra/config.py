@@ -8,6 +8,7 @@ from adapters.form import FormSpec
 from domain.formations import Formation, Slot
 from domain.models import Ability, Category, RatingRules
 from domain.performance import Dimension, PerformanceRules
+from domain.tracking import TrackingRules
 from domain.video import VideoRules
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -92,6 +93,13 @@ def load_video(path: Path = SETTINGS_PATH) -> tuple[VideoRules, float]:
     raw = dict(_read(path).get("video", {}))
     every = float(raw.pop("sample_every", 10))
     return VideoRules(**raw), every
+
+
+def load_tracking(path: Path = SETTINGS_PATH) -> tuple[TrackingRules, dict]:
+    """[tracking]：追蹤規則（給 Core）和工具設定（模型、畫面大小、信心分數、驗收門檻，給 infra/video/tracker.py）。"""
+    raw = dict(_read(path).get("tracking", {}))
+    rules = TrackingRules(**{k: raw.pop(k) for k in ("sample_fps", "min_track_seconds", "max_tracks") if k in raw})
+    return rules, raw
 
 
 def load_colab(path: Path = SETTINGS_PATH) -> dict:

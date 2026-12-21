@@ -113,8 +113,8 @@ def test_still_only_one_function_for_anon():
     """v3.0 起多一個 report_video_job（Colab 拿權杖回報進度），理由在 0015 和 SECURITY_REVIEW.md。"""
     grants = re.findall(r"grant execute on function(.*?)to ([^;]+);", ALL_SQL, re.S)
     to_anon = [re.findall(r"public\.(\w+)\(", fns) for fns, who in grants if re.search(r"\banon\b", who)]
-    # 0016 改了 report_video_job 的參數，重新 grant 一次（同一個函式）
-    assert to_anon == [[SHARED_FN], ["report_video_job"], ["report_video_job"]], to_anon
+    # 0016、0017 改了 report_video_job 的參數，重新 grant（還是同一個函式）
+    assert to_anon[0] == [SHARED_FN] and all(fns == ["report_video_job"] for fns in to_anon[1:]), to_anon
 
 
 def test_privacy_functions_cover_attendance():

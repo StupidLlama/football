@@ -68,6 +68,7 @@ NOT_PERSONAL = {
     "chat_discord": "球隊的 Discord 設定",
     "match_videos": "球隊的比賽影片分析（只有檔名和品質數字，影片本身不在資料庫）",
     "video_tokens": "分析權杖只有雜湊值",
+    "video_tracks": "影片的追蹤編號摘要（時間、畫面位置、球衣顏色）；個人數據從 v3.2 起再決定要不要放進下載資料",
 }
 
 

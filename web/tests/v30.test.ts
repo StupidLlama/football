@@ -41,3 +41,30 @@ test("處理中超過 10 分鐘沒回報 = 可能斷線", () => {
   assert.equal(isStalled({ ...p, status: "done", grade: "ok", updated_at: "2026-11-01T08:00:00Z" }, now), false);
   assert.equal(isStalled(null, now), false);
 });
+
+// ---------- v3.1 追蹤編號 ----------
+import { assignedCount, clock, screenArea, trackLine, type VideoTrack } from "../lib/video.ts";
+
+const tk: VideoTrack = {
+  id: "t1", video_id: "v1", team_id: "t", track_no: 7, team_side: "A", color: "#ff0000", first_s: 185, last_s: 900,
+  seen_s: 1080, x: 0.2, y: 0.8, player_id: null, assigned_at: null,
+};
+
+test("影片時間", () => {
+  assert.equal(clock(0), "0:00");
+  assert.equal(clock(185.7), "3:05");
+  assert.equal(clock(3723), "1:02:03");
+});
+
+test("畫面位置和 Python 一樣", () => {
+  assert.equal(screenArea(0.1, 0.1), "左上");
+  assert.equal(screenArea(0.5, 0.5), "中間");
+  assert.equal(screenArea(0.9, 0.5), "右邊");
+  assert.equal(screenArea(0.5, 0.9), "中下");
+});
+
+test("追蹤編號一行字、已對應數", () => {
+  assert.equal(trackLine(tk), "A 隊 · 3:05 出現 · 看得到 18 分鐘 · 畫面左下");
+  assert.equal(trackLine({ ...tk, team_side: null, seen_s: 40 }), "3:05 出現 · 看得到 40 秒 · 畫面左下");
+  assert.deepEqual(assignedCount([tk, { ...tk, id: "t2", player_id: "p" }]), { done: 1, total: 2 });
+});

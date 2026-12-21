@@ -174,6 +174,11 @@ textarea.field { padding: 10px 12px; min-height: 96px; resize: vertical; line-he
 .scale button[aria-checked="true"] { border-color: var(--blue-2); background: var(--blue-2); color: #FFFFFF; }
 .qrow { padding: 12px 0; border-top: 1px solid #1E2A42; }
 .qrow:first-child { border-top: 0; }
+/* v3.1 追蹤編號：一行一個，分隔線；手機會換行 */
+.track-list { list-style: none; margin: 0; padding: 0; }
+.track-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.track-list > li:first-child { border-top: 0; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
 /* v3.0.1 影片分析三步驟：編號＋分隔線，不用卡片 */
 .video-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; }
 .video-steps > li { padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 6px; }

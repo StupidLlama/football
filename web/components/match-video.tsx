@@ -8,6 +8,7 @@ import { cancelVideoJob, createVideoJob, renewVideoToken, subscribeVideos } from
 import { useTeamView } from "@/lib/team";
 import { NOTEBOOK_URL, isActive, isStalled, latestVideo, reasonText, videoInfo, videoLabel } from "@/lib/video";
 import { ConfirmButton } from "./confirm-button";
+import { VideoTracks } from "./video-tracks";
 import { useToast } from "./ui";
 
 export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean }) {
@@ -87,6 +88,7 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
             </ul>
           )}
           {video.status === "failed" && <p className="muted" style={{ margin: 0 }}>{video.error || "Colab 那邊出錯了，可以重新建立一次。"}</p>}
+          {video.status === "done" && video.grade !== "reject" && <VideoTracks videoId={video.id} />}
           {(video.grade === "low" || video.grade === "reject") && (
             <Link href="/video-guide" style={{ fontSize: 14 }}>怎麼拍才拍得好？</Link>
           )}

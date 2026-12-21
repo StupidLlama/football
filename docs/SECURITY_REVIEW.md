@@ -166,6 +166,12 @@
 - `renew_video_token`：只給 `authenticated`、函式裡檢查球隊管理員、只對還在排隊／處理中的工作；先刪舊權杖再發新的，一筆工作永遠只有一組有效權杖。
 - 連線碼變成只有 `pv_` 權杖；Supabase 網址和 publishable key 寫在 `config/settings.toml` 的 `[colab]`（公開的值，網站的 JS 本來就有）。
 
+## v3.1：`report_video_job` 多 `p_tracks`、`assign_video_track`（2026-12-22）
+
+- `report_video_job` 換成多 `p_tracks jsonb` 的新版（0017 先刪 0016 版再建）：只有完成時收；最多 100 個；每個值檢查範圍（編號、0–1 的畫面位置、秒數、`#rrggbb` 顏色、A/B），編號不能重複；不合格整包退回 `invalid`。還是只能寫權杖對到的那一筆分析。
+- `video_tracks`：本隊看得到；寫入只能經過函式；掛 `season_guard`。沒有畫面、沒有名字；球員對應只存 `player_id`，只有球隊管理員能改、只能對應到本隊球員（`assign_video_track`）。
+- 每一格的位置（一場幾十萬筆）不進資料庫，存在使用者自己 Drive 的 CSV。
+
 ## 以後每一版要做的
 
 - 新資料表：開 RLS、在 migration 收回 anon、明確 grant 給 authenticated；屬於球隊的掛 `season_guard`；決定要不要放進 `export_my_data`（`tests/test_v210.py` 會擋）。

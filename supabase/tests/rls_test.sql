@@ -1522,6 +1522,56 @@ select pg_temp.st(public.cancel_video_job(current_setting('test.vid')::uuid), 'o
 select pg_temp.st(public.renew_video_token(current_setting('test.vid')::uuid), 'closed', '取消後不能產生新連線碼');
 reset role;
 
+-- v3.1（0017）：追蹤編號摘要、球隊管理員對應球員
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000211');
+select set_config('test.vtok', public.create_video_job('80000000-0000-0000-0000-000000000300', '') ->> 'token', true);
+reset role;
+set local role anon;
+select set_config('request.jwt.claims', '', true);
+select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'done', p_grade => 'ok',
+                  p_tracks => '[{"track_no": 1, "x": 2, "y": 0.5, "first_s": 0, "last_s": 10, "seen_s": 10}]'),
+                  'invalid', '追蹤編號座標超出範圍');
+select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'done', p_grade => 'ok',
+                  p_tracks => '[{"track_no": 1, "color": "red", "x": 0.5, "y": 0.5, "first_s": 0, "last_s": 10, "seen_s": 10}]'),
+                  'invalid', '球衣顏色亂填');
+select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'done', p_grade => 'ok',
+                  p_tracks => '[{"track_no": 1, "x": 0.5, "y": 0.5, "first_s": 0, "last_s": 10, "seen_s": 10},
+                                {"track_no": 1, "x": 0.5, "y": 0.5, "first_s": 0, "last_s": 10, "seen_s": 10}]'),
+                  'invalid', '追蹤編號重複');
+select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'done', p_grade => 'ok',
+                  p_tracks => '[{"track_no": 7, "team": "A", "color": "#c0ffee", "x": 0.25, "y": 0.6, "first_s": 3, "last_s": 900, "seen_s": 600},
+                                {"track_no": 12, "team": "B", "color": "#ff0000", "x": 0.7, "y": 0.4, "first_s": 0, "last_s": 800, "seen_s": 500}]'),
+                  'ok', '完成時回報追蹤編號');
+reset role;
+select pg_temp.expect((select count(*) from public.video_tracks t join public.match_videos v on v.id = t.video_id
+                        where v.match_id = '80000000-0000-0000-0000-000000000300'), 2, '追蹤編號存下來');
+select set_config('test.trk', (select t.id::text from public.video_tracks t where t.track_no = 7), true);
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000210');
+select pg_temp.expect((select count(*) from public.video_tracks where track_no in (7, 12)), 2, '隊友看得到追蹤編號');
+select pg_temp.st(public.assign_video_track(current_setting('test.trk')::uuid, '20000000-0000-0000-0000-000000000210'),
+                  'forbidden', '球員不能對應追蹤編號');
+select pg_temp.must_fail(format($q$update public.video_tracks set player_id = '20000000-0000-0000-0000-000000000210' where id = %L$q$,
+                                current_setting('test.trk')), '球員直接改追蹤編號');
+select pg_temp.login('00000000-0000-0000-0000-00000000000a');
+select pg_temp.expect((select count(*) from public.video_tracks where track_no in (7, 12)), 0, '別隊看不到追蹤編號');
+select pg_temp.login('00000000-0000-0000-0000-000000000211');
+select pg_temp.st(public.assign_video_track(current_setting('test.trk')::uuid, '20000000-0000-0000-0000-0000000000a1'),
+                  'invalid', '不能對應到別隊球員');
+select pg_temp.st(public.assign_video_track(current_setting('test.trk')::uuid, '20000000-0000-0000-0000-000000000210'),
+                  'ok', '球隊管理員對應追蹤編號');
+reset role;
+select pg_temp.expect((select count(*) from public.video_tracks where id = current_setting('test.trk')::uuid
+                        and player_id = '20000000-0000-0000-0000-000000000210' and assigned_at is not null), 1,
+                      '對應記下來');
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000211');
+select pg_temp.st(public.assign_video_track(current_setting('test.trk')::uuid, null), 'ok', '清掉對應');
+reset role;
+select pg_temp.expect((select count(*) from public.video_tracks where id = current_setting('test.trk')::uuid
+                        and player_id is null and assigned_at is null), 1, '清掉後沒有對應');
+
 -- 5. 整個資料庫的總檢查（以後新增的表、函式也會被抓到）
 select pg_temp.expect((select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace
                         and c.relkind = 'r' and not c.relrowsecurity), 0, '沒開 RLS 的表');

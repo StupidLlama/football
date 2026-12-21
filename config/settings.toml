@@ -119,6 +119,17 @@ max_shake = 25          # 相鄰兩格差多少算晃
 min_line_ratio = 0.5    # 至少一半的取樣畫面看得到場地白線
 sample_every = 10       # 每幾秒取一格來量（Colab 才跑得完整場）
 
+# ---------- 球員辨識與追蹤（v3.1，domain/tracking.py、infra/video/tracker.py）----------
+[tracking]
+model = "yolo11s.pt"        # Ultralytics 的現成模型（COCO：人 = 0、球 = 32），第一次跑會自動下載
+imgsz = 1280                # 辨識前把畫面縮到多寬；越大越準越慢（遠處的球員很小，不要低於 1280）
+conf = 0.25                 # 信心分數低於這個的框不要
+sample_fps = 5              # 每秒看幾格（追蹤用，比品質檢查密很多）
+min_track_seconds = 20      # 看得到少於幾秒的追蹤編號不列給球隊管理員
+max_tracks = 60             # 最多列幾個編號
+min_detection = 0.9         # 驗收：球員偵測率（SPEC）
+max_switches_per_10min = 5  # 驗收：每 10 分鐘編號切換幾次以內（SPEC）
+
 # ---------- Colab 回報到哪個網站（v3.0.1）----------
 # 網址和 publishable key 本來就公開（網站每個訪客的瀏覽器都拿得到），所以寫在這裡，
 # 球隊管理員在筆記本只要貼 pv_ 開頭的連線碼。自己架站的人改成自己的 Supabase。

@@ -22,9 +22,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from adapters.video import failed, progress, report  # noqa: E402
+from adapters.video import failed, phase_progress, report, tracks_payload  # noqa: E402
+from domain.tracking import summarize  # noqa: E402
 from domain.video import HARD, REJECT, Verdict, VideoInfo, check_info, judge  # noqa: E402
-from infra.config import load_colab, load_video  # noqa: E402
+from infra.config import load_colab, load_tracking, load_video  # noqa: E402
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".m4v"}
 
@@ -60,7 +61,16 @@ def send(conn: dict, payload: dict) -> dict:
     return {}
 
 
-def run(video: str, conn: dict) -> Verdict:
+def can_track() -> bool:
+    try:
+        import ultralytics  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
+    """品質檢查（v3.0）；tracking=True 再做 YOLO＋ByteTrack 追蹤（v3.1），把追蹤編號一起回報。"""
     from infra.video.quality import probe, scan   # 只有真的跑影片才需要 OpenCV
 
     rules, every = load_video()
@@ -84,21 +94,42 @@ def run(video: str, conn: dict) -> Verdict:
 
     last = [-1]
 
-    def on_progress(t: float) -> None:
-        p = progress(t, info)
-        if p >= last[0] + 2:   # 每 2% 回報一次，整場最多 50 次
-            first = last[0] < 0
-            last[0] = p
-            r = send(conn, {"p_status": "processing", "p_progress": p, "p_width": info.width, "p_height": info.height,
-                            "p_fps": info.fps, "p_seconds": info.seconds} | (name if first else {}))
-            if r.get("status") != "ok":   # 網站上取消了、權杖過期
-                raise SystemExit(f"\n網站回應 {r.get('status')}：這次分析已經取消或連線碼失效，停止。")
-            print(f"\r進度 {p}%", end="", flush=True)
+    def reporter(start: int, end: int, label: str):
+        def on_progress(t: float) -> None:
+            p = phase_progress(t, info, start, end)
+            if p >= last[0] + 2:   # 每 2% 回報一次
+                first = last[0] < 0
+                last[0] = p
+                r = send(conn, {"p_status": "processing", "p_progress": p, "p_width": info.width, "p_height": info.height,
+                                "p_fps": info.fps, "p_seconds": info.seconds} | (name if first else {}))
+                if r.get("status") != "ok":   # 網站上取消了、權杖過期
+                    raise SystemExit(f"\n網站回應 {r.get('status')}：這次分析已經取消或連線碼失效，停止。")
+                print(f"\r{label} {p}%", end="", flush=True)
+        return on_progress
 
-    on_progress(0)
-    _, samples = scan(video, every, on_progress)
+    quality_end = 29 if tracking else 99
+    on_quality = reporter(0, quality_end, "品質檢查")
+    on_quality(0)
+    _, samples = scan(video, every, on_quality)
     verdict = judge(info, samples, rules)
-    r = send(conn, report(info, verdict))
+    extra: dict = {}
+
+    if tracking and verdict.grade != REJECT:
+        from infra.video.tracker import track, write_csv
+        trules, tools = load_tracking()
+        print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；開始追蹤球員（YOLO＋ByteTrack）")
+        dets = list(track(video, trules.sample_fps, tools.get("model", "yolo11s.pt"), int(tools.get("imgsz", 1280)),
+                          float(tools.get("conf", 0.25)), reporter(30, 99, "追蹤球員")))
+        tracks = summarize(dets, trules)
+        extra = {"p_tracks": tracks_payload(tracks)}
+        try:   # 每一格的結果存在影片旁邊（使用者自己的 Drive），v3.2 算跑動距離會用到；不送到網站
+            saved = write_csv(Path(video).with_suffix(".tracks.csv"), dets)
+            print(f"\n每一格的追蹤結果存在：{saved}")
+        except OSError as e:
+            print(f"\n（追蹤結果存不了檔：{type(e).__name__}，不影響網站結果）")
+        print(f"找到 {len(tracks)} 個追蹤編號（看得到 {trules.min_track_seconds:g} 秒以上的）")
+
+    r = send(conn, report(info, verdict) | extra)
     print(f"\n結果：{verdict.grade} {list(verdict.reasons)}（網站回應 {r.get('status')}）")
     return verdict
 
@@ -140,9 +171,12 @@ def colab_main(root: str = "/content/drive/MyDrive", show: int = 15) -> None:
         st = v.stat()
         print(f"  {i:>2}. {v.name}  ({st.st_size / 1e9:.1f} GB，{datetime.fromtimestamp(st.st_mtime):%m/%d %H:%M})")
     video = choose(videos, input("選第幾支？（直接按 Enter = 第 1 支）："))
-    print(f"\n③ 開始檢查：{video.name}（網站比賽頁會自動顯示進度，這個分頁不要關）")
+    tracking = can_track()
+    if not tracking:
+        print("（沒有裝 ultralytics：這次只做品質檢查，不追蹤球員）")
+    print(f"\n③ 開始：{video.name}（網站比賽頁會自動顯示進度，這個分頁不要關）")
     try:
-        run(str(video), conn)
+        run(str(video), conn, tracking=tracking)
     except Exception as e:
         send(conn, failed(type(e).__name__))   # 只回報錯誤種類，不送檔案路徑
         raise

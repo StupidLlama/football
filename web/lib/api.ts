@@ -7,7 +7,7 @@ import type { Scores } from "./rating";
 import type { CareerResult } from "./career";
 import type { ProgressResult, TeamProgressResult } from "./progress";
 import type { PracticeRow } from "./practice-import";
-import type { MatchVideo } from "./video";
+import type { MatchVideo, VideoTrack } from "./video";
 
 export type Role = "player" | "coach";
 export type Team = {
@@ -100,6 +100,7 @@ const COLS = {
   practiceAttendance: "practice_id, player_id, team_id, status, note, updated_by, updated_at",
   message: "id, team_id, author_id, parent_id, kind, body, lineup_id, pinned_at, edited_at, deleted_at, created_at",
   video: "id, team_id, match_id, file_name, status, progress, grade, reasons, width, height, fps, seconds, error, created_at, updated_at",
+  track: "id, video_id, team_id, track_no, team_side, color, first_s, last_s, seen_s, x, y, player_id, assigned_at",
 };
 
 // 欄位清單是變數（COLS），supabase-js 沒辦法從字串推出型別，所以在這裡統一轉成我們自己定義的型別。
@@ -349,6 +350,17 @@ export async function setAttendance(match: string, answer: AttendanceAnswer | nu
 /** v3.0.1：不用填檔名（Colab 會回報真的檔名）。 */
 export async function createVideoJob(match: string): Promise<RpcResult & { id?: string; token?: string }> {
   return (await rpc("create_video_job", { match, file_name: "" })) as RpcResult & { id?: string; token?: string };
+}
+
+/** v3.1 一次分析的追蹤編號（看得最久的在前面）。 */
+export async function getVideoTracks(video: string): Promise<VideoTrack[]> {
+  const r = await supabase().from("video_tracks").select(COLS.track).eq("video_id", video).order("seen_s", { ascending: false });
+  return must<VideoTrack[]>(r, "追蹤編號");
+}
+
+/** v3.1 球隊管理員：追蹤編號 = 哪位球員（null = 清掉）。 */
+export async function assignVideoTrack(track: string, player: string | null): Promise<RpcResult> {
+  return rpc("assign_video_track", { track, player });
 }
 
 /** 重新整理後連線碼不見了：產生一組新的，舊的立刻失效。 */

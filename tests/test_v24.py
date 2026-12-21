@@ -103,8 +103,8 @@ def test_only_the_share_function_is_granted_to_anon():
     """全部 migration 裡，只有分享頁的函式和 v3.0 Colab 回報進度的函式開放給沒登入的人；資料表一律不給 anon。"""
     grants = re.findall(r"grant execute on function(.*?)to ([^;]+);", ALL_SQL, re.S)
     to_anon = [re.findall(r"public\.(\w+)\(", fns) for fns, who in grants if re.search(r"\banon\b", who)]
-    # 0016 改了 report_video_job 的參數，重新 grant 一次（同一個函式）
-    assert to_anon == [[SHARED_FN], ["report_video_job"], ["report_video_job"]], to_anon
+    # 0016、0017 改了 report_video_job 的參數，重新 grant（還是同一個函式）
+    assert to_anon[0] == [SHARED_FN] and all(fns == ["report_video_job"] for fns in to_anon[1:]), to_anon
     assert not re.search(r"grant [^;]* on (table )?public\.\w+[^;]* to [^;]*\banon\b", ALL_SQL, re.I)
     assert not re.search(r"create policy[^;]*\bto anon\b", ALL_SQL)
 

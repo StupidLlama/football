@@ -1,0 +1,116 @@
+"""球員追蹤的規則（Core，v3.1）：YOLO＋ByteTrack 每一格的框 → 每個追蹤編號的摘要、分兩隊。純 Python。
+
+比喻：賽後整理出賽名單。追蹤程式只會說「編號 7 在這裡、編號 12 在那裡」，
+這裡把每個編號整理成：什麼時候出現、看得到多久、平常在畫面哪裡、球衣顏色、屬於哪一隊；
+太短的編號（跟丟又找回來的碎片、場邊的人）不列出來，讓球隊管理員只要對應幾十個編號。
+辨識（YOLO、OpenCV）在 infra/video/tracker.py；門檻在 config/settings.toml 的 [tracking]。
+"""
+from dataclasses import dataclass
+from statistics import median
+
+PLAYER, BALL = "player", "ball"
+TEAM_A, TEAM_B = "A", "B"
+
+
+@dataclass(frozen=True)
+class TrackingRules:
+    sample_fps: float = 5           # 每秒看幾格
+    min_track_seconds: float = 20   # 看得到的時間少於這個不列出來
+    max_tracks: int = 60            # 最多列幾個編號給球隊管理員對應
+
+
+@dataclass(frozen=True)
+class Detection:
+    """一格畫面裡的一個框。座標是畫面比例 0–1（左上是 0, 0），框的中心點。"""
+    t: float                        # 第幾秒
+    track: int                      # 追蹤編號（ByteTrack 給的；沒有編號 = -1）
+    kind: str                       # player / ball
+    x: float
+    y: float
+    w: float
+    h: float
+    conf: float
+    color: tuple[int, int, int] | None = None   # 上半身的球衣顏色 RGB
+
+
+@dataclass(frozen=True)
+class TrackSummary:
+    track: int
+    first_s: float
+    last_s: float
+    seen_s: float                   # 實際看得到幾秒（格數 ÷ 每秒格數）
+    x: float                        # 平常在畫面的位置（中位數）
+    y: float
+    color: tuple[int, int, int] | None
+    team: str | None = None         # A / B；顏色分不出來就是 None
+
+
+def _median_color(colors: list[tuple[int, int, int]]) -> tuple[int, int, int] | None:
+    if not colors:
+        return None
+    return tuple(int(median(c[i] for c in colors)) for i in range(3))   # type: ignore[return-value]
+
+
+def _dist2(a: tuple[float, ...], b: tuple[float, ...]) -> float:
+    return sum((p - q) ** 2 for p, q in zip(a, b))
+
+
+def split_teams(colors: list[tuple[int, int, int] | None], rounds: int = 10) -> list[str | None]:
+    """球衣顏色分兩群（2-means）。人多的那群叫 A。
+
+    起點固定（離彼此最遠的兩個顏色），所以每次結果一樣；裁判、門將會被分到比較像的那隊，
+    交給球隊管理員對應時改。
+    """
+    pts = [c for c in colors if c is not None]
+    if len(pts) < 2:
+        return [None] * len(colors)
+    a, b = max(((p, q) for i, p in enumerate(pts) for q in pts[i + 1:]), key=lambda pq: _dist2(*pq))
+    if a == b:
+        return [None if c is None else TEAM_A for c in colors]
+    centers = [tuple(map(float, a)), tuple(map(float, b))]
+    for _ in range(rounds):
+        groups: list[list[tuple[int, int, int]]] = [[], []]
+        for p in pts:
+            groups[0 if _dist2(p, centers[0]) <= _dist2(p, centers[1]) else 1].append(p)
+        if not groups[0] or not groups[1]:
+            break
+        centers = [tuple(sum(p[i] for p in g) / len(g) for i in range(3)) for g in groups]
+    big = 0 if sum(_dist2(p, centers[0]) <= _dist2(p, centers[1]) for p in pts) * 2 >= len(pts) else 1
+    out: list[str | None] = []
+    for c in colors:
+        if c is None:
+            out.append(None)
+        else:
+            near = 0 if _dist2(c, centers[0]) <= _dist2(c, centers[1]) else 1
+            out.append(TEAM_A if near == big else TEAM_B)
+    return out
+
+
+def summarize(detections: list[Detection], rules: TrackingRules) -> list[TrackSummary]:
+    """每個追蹤編號整理成一行；太短的不列；看得最久的排前面；分兩隊。"""
+    by_track: dict[int, list[Detection]] = {}
+    for d in detections:
+        if d.kind == PLAYER and d.track >= 0:
+            by_track.setdefault(d.track, []).append(d)
+    rows = []
+    for track, ds in by_track.items():
+        seen = len(ds) / rules.sample_fps
+        if seen < rules.min_track_seconds:
+            continue
+        rows.append(TrackSummary(
+            track=track, first_s=round(min(d.t for d in ds), 1), last_s=round(max(d.t for d in ds), 1),
+            seen_s=round(seen, 1), x=round(median(d.x for d in ds), 3), y=round(median(d.y for d in ds), 3),
+            color=_median_color([d.color for d in ds if d.color is not None])))
+    rows.sort(key=lambda r: (-r.seen_s, r.track))
+    rows = rows[:rules.max_tracks]
+    teams = split_teams([r.color for r in rows])
+    return [TrackSummary(**{**r.__dict__, "team": team}) for r, team in zip(rows, teams)]
+
+
+def screen_area(x: float, y: float) -> str:
+    """畫面位置的白話（給球隊管理員對照影片找人）：左上、中間、右下…"""
+    col = "左" if x < 1 / 3 else "右" if x > 2 / 3 else "中"
+    row = "上" if y < 1 / 3 else "下" if y > 2 / 3 else ""
+    if col == "中" and not row:
+        return "中間"
+    return col + (row or "邊") if col != "中" else ("中" + row)
