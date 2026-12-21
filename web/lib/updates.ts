@@ -13,7 +13,7 @@ export type Update = {
 
 export const UPDATES: Update[] = [
   {
-    version: "v3.0", date: "2026-10-29", title: "比賽影片分析：第一步", big: true,
+    version: "v3.0", date: "2026-12-22", title: "比賽影片分析：第一步", big: true,
     items: [
       "球隊管理員可以在比賽頁「建立影片分析」，用 Google Colab 分析自己 Drive 裡的比賽影片，影片不用上傳到網站。",
       "先做品質檢查：解析度、幀率、畫面清不清楚、亮不亮、晃不晃、看不看得到場地線。",
