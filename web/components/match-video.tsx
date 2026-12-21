@@ -40,11 +40,11 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
       else say(r.detail ?? "建立失敗");
     } finally { setBusy(false); }
   };
+  // 連線碼 = 網址＋publishable key（公開的）＋權杖，筆記本一次貼上就好
+  const connection = token ? JSON.stringify({ url: SUPABASE_URL, key: SUPABASE_KEY, token }) : "";
   const copy = async () => {
-    if (!token) return;
-    // 連線碼 = 網址＋publishable key（公開的）＋權杖，筆記本一次貼上就好
-    const text = JSON.stringify({ url: SUPABASE_URL, key: SUPABASE_KEY, token });
-    try { await navigator.clipboard.writeText(text); say("已複製連線碼"); }
+    if (!connection) return;
+    try { await navigator.clipboard.writeText(connection); say("已複製連線碼"); }
     catch { say("複製失敗，請手動選取"); }
   };
   const cancel = async () => {
@@ -89,8 +89,8 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
 
       {manage && token && active && (
         <div className="stack" style={{ gap: 6 }}>
-          <p style={{ margin: 0 }}>分析權杖（<b>只顯示這一次</b>，7 天內有效）：</p>
-          <code style={{ wordBreak: "break-all", fontSize: 13 }}>{token}</code>
+          <p style={{ margin: 0 }}>連線碼（<b>只顯示這一次</b>，7 天內有效）。按「複製連線碼」，貼到 Colab 筆記本第 4 格：</p>
+          <code style={{ wordBreak: "break-all", fontSize: 13 }}>{connection}</code>
           <div className="chips">
             <button type="button" className="btn btn-sm" onClick={copy}>複製連線碼</button>
             <a className="btn btn-line btn-sm" href={NOTEBOOK_URL} target="_blank" rel="noopener noreferrer">打開 Colab 筆記本</a>
