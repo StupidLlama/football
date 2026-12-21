@@ -160,6 +160,12 @@
 - **外洩的影響**：別人可以把那一場的進度或品質結果改掉（不能讀資料、不能碰別場或別隊）；球隊管理員按「取消分析」權杖就失效，再建立一次就好。
 - `rls_test.sql` 的總檢查白名單、`tests/test_v24.py`、`tests/test_v25.py` 一起改成兩個函式。
 
+## v3.0.1：`report_video_job` 多一個檔名參數、`renew_video_token`（2026-12-22）
+
+- `report_video_job` 換成多 `p_file_name` 的新版（0016 先刪舊版再建，重新 grant 給 anon）。能做的事不變：只改權杖對到的那一筆；檔名最多 200 字、只是顯示用的文字。Colab 只送 `Path.name`，不送 Drive 的資料夾路徑。
+- `renew_video_token`：只給 `authenticated`、函式裡檢查球隊管理員、只對還在排隊／處理中的工作；先刪舊權杖再發新的，一筆工作永遠只有一組有效權杖。
+- 連線碼變成只有 `pv_` 權杖；Supabase 網址和 publishable key 寫在 `config/settings.toml` 的 `[colab]`（公開的值，網站的 JS 本來就有）。
+
 ## 以後每一版要做的
 
 - 新資料表：開 RLS、在 migration 收回 anon、明確 grant 給 authenticated；屬於球隊的掛 `season_guard`；決定要不要放進 `export_my_data`（`tests/test_v210.py` 會擋）。

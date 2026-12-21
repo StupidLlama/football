@@ -47,7 +47,7 @@ web/                       v2.2 Next.js 網站（Tools shell，TypeScript）：�
   lib/config.json          由 config/settings.toml 產生：py web/scripts/sync_config.py（不要手改）
   tests/                   node --test 的計算測試（npm test）
 backend/                   v2 後端（Tools shell）：main.py（FastAPI）、accounts.py（v2.1 帳號 API：加入、教練碼、認領、教練管理）、db.py（as_user = 用使用者身分查詢，RLS 生效）、auth.py（驗證 Supabase JWT）、importer.py（v1 資料匯入）、scripts/（migrate、rls_check）；v2.2 起網站不經過這個 API
-supabase/migrations/       v2 資料表與 RLS 的 SQL，編號只能往後加（0015_video.sql：v3.0 影片分析 match_videos、權杖 video_tokens、create / cancel / report_video_job；0014_security.sql：v2.10 資安修補（能力表只能用函式寫、資料表字數上限、下載資料補齊）；0013_feedback.sql：聯絡我們升級成意見回饋、set_feedback_status / reply_feedback / mark_feedback_read；0012_seasons.sql：賽季系列 lineage_id、開新賽季 start_new_season、舊賽季唯讀 season_guard、進步資料 get_progress；0010_roster.sql：球隊管理員新增球員、改姓名／背號／隊長；0004_web.sql：網站用的資料表權限、submit_self_rating；0005_privacy.sql：同意紀錄、刪除帳號、下載資料、聯絡訊息；0006_career.sql：生涯開關 career_shared、set_career_shared、get_career）；supabase/tests/ 是權限測試
+supabase/migrations/       v2 資料表與 RLS 的 SQL，編號只能往後加（0016_video_ux.sql：v3.0.1 不用填檔名、回報真檔名 p_file_name、renew_video_token；0015_video.sql：v3.0 影片分析 match_videos、權杖 video_tokens、create / cancel / report_video_job；0014_security.sql：v2.10 資安修補（能力表只能用函式寫、資料表字數上限、下載資料補齊）；0013_feedback.sql：聯絡我們升級成意見回饋、set_feedback_status / reply_feedback / mark_feedback_read；0012_seasons.sql：賽季系列 lineage_id、開新賽季 start_new_season、舊賽季唯讀 season_guard、進步資料 get_progress；0010_roster.sql：球隊管理員新增球員、改姓名／背號／隊長；0004_web.sql：網站用的資料表權限、submit_self_rating；0005_privacy.sql：同意紀錄、刪除帳號、下載資料、聯絡訊息；0006_career.sql：生涯開關 career_shared、set_career_shared、get_career）；supabase/tests/ 是權限測試
 config/settings.toml       能力分類、表單欄位、位置適合度權重、回饋網址
 config/formations.toml     11 人制、8 人制陣型（位置、座標）
 config/performance.toml    比賽表現評分的維度與各位置權重（v4 才用）
@@ -68,6 +68,7 @@ docs/V2_8_SETUP.md         v2.8 上線步驟（0012、賽季進步、開新賽�
 docs/V2_9_SETUP.md         v2.9 上線步驟（0013、意見回饋、加到日曆、舊網站退役、給隊友的加入訊息）
 docs/V2_10_SETUP.md        v2.10 上線步驟（舊資料檢查 v210_precheck.sql、0014、舊網站金鑰清理）
 docs/V3_0_SETUP.md         v3.0 上線步驟（0015、瀏覽器驗收、Colab 驗收、校正品質門檻）
+docs/V3_0_1_SETUP.md       v3.0.1 上線步驟（0016、三步驟、一格筆記本）
 docs/SECURITY.md           金鑰保管、換金鑰、個資外洩處理順序
 docs/SECURITY_REVIEW.md    v2.10 資安檢查報告（OWASP 對照、分級、修了什麼、以後每版要做的）
 docs/HANDOFF.md            交接說明：上一版做了什麼、下一版要做什麼、環境的坑（新工作階段先讀它）
@@ -205,13 +206,14 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **影片不經過網站和資料庫**：放球隊管理員自己的 Google Drive，在 Colab 跑 `analysis/run_job.py`；資料庫只存檔名、影片資訊、進度和品質結果。要改成上傳影片前先改隱私權政策。
 - 品質規則在 `domain/video.py`（純 Python），門檻只放 `config/settings.toml` 的 `[video]`；OpenCV 只在 `infra/video/`。原因代碼三邊要一致：`domain/video.py` 的 `REASONS`、0015 `report_video_job` 的 `allowed`、`web/lib/video.ts` 的 `REASON_TEXT`（`tests/test_v30.py` 會檢查）。
 - Colab 用**分析權杖**回報（`report_video_job`，不用登入）：權杖只存 sha256、7 天到期、做完就刪、只能改那一筆。給 anon 的函式只有 `get_shared_lineup`、`report_video_job` 兩個；要再加先在 `SECURITY_REVIEW.md` 寫理由。
-- 網站給的「連線碼」= Supabase 網址＋publishable key＋權杖（JSON）；筆記本用 `getpass` 讀，不寫在筆記本裡。筆記本進 repo 前清掉輸出（`test_v30.py` 會檢查）。
+- 網站給的「連線碼」= `pv_` 權杖（v3.0.1 起）；Supabase 網址和 publishable key 放 `config/settings.toml` 的 `[colab]`（公開的值，不是秘密）；舊的 JSON 連線碼也能用。筆記本只有一格，呼叫 `analysis/run_job.py` 的 `colab_main`（貼連線碼 → Drive 影片清單選 → 跑），用 `getpass` 讀連線碼，不寫在筆記本裡。筆記本進 repo 前清掉輸出（`test_v30.py` 會檢查）。
+- Colab 只回報檔名（`Path.name`），不送資料夾路徑。產生新連線碼用 `renew_video_token`（舊的立刻失效，一筆工作只有一組權杖）。
 - 網路上的比賽影片有版權：只在自己的 Drive 測，不進 repo、不放網站。
 
 ## 下一步（2026-12-22）
 
 - **v3.0 已上線（2026-12-22 合併到 main）。** 0015 早就在 Supabase 執行過，rls_test RLS OK；Colab 用 SoccerTrack v2 的 4 分鐘片段跑通（4096×1080 · 25 fps → 品質合格，網站即時更新）。合併前補了：解析度／幀率／長度不合格直接拒絕、處理中超過 10 分鐘沒回報顯示「可能斷線」、比賽頁直接顯示完整連線碼。**還沒驗收**：不合格影片（720p、很暗）會被拒絕、`evan` 看不到建立表單、同一場建兩次、還沒踢的比賽沒有影片分析；糊／晃／場地線門檻只用一支影片測過。使用者要打標籤 `v3.0`。
-- **下一步 v3.0.1：讓球隊管理員更好用（使用者 2026-12-22 選全部做，晚點開工）**：一格筆記本＋Drive 影片下拉選單、連線碼只剩 `pv_` 權杖（網址和 publishable key 寫進筆記本）、網站不用填檔名（筆記本回報真檔名，0016）、「產生新連線碼」不用取消（0016）、比賽頁三步驟框。之後 v3.1 YOLO＋ByteTrack。
+- **v3.0.1 讓球隊管理員更好用：做好在 `v3.0.1` 分支（2026-12-22），還沒上線**；0016 還沒在 Supabase 執行，照 `docs/V3_0_1_SETUP.md` 驗收。內容：一格筆記本＋Drive 影片下拉選單、連線碼只剩 `pv_` 權杖（網址和 publishable key 寫進筆記本）、網站不用填檔名（筆記本回報真檔名，0016）、「產生新連線碼」不用取消（0016）、比賽頁三步驟框。之後 v3.1 YOLO＋ByteTrack。
 
 - **v3.0 影片分析排隊＋品質檢查＋Colab：做好在 `v3.0` 分支，還沒上線。** 0015 還沒在 Supabase 執行；照 `docs/V3_0_SETUP.md` 驗收（含用網路影片校正品質門檻）。使用者 2026-10-29 的決定：權杖給 Colab（第二個 anon 函式）、網路影片自己放 Drive、轉播影片照規格標「可信度低」、進度 = 秒數 ÷ 總長、政策只補文字不升版本。下一版 v3.1 YOLO＋ByteTrack。
 

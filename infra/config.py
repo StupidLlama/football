@@ -94,6 +94,12 @@ def load_video(path: Path = SETTINGS_PATH) -> tuple[VideoRules, float]:
     return VideoRules(**raw), every
 
 
+def load_colab(path: Path = SETTINGS_PATH) -> dict:
+    """[colab]：Colab 回報進度的網站（Supabase 網址、publishable key，都是公開的）。"""
+    raw = _read(path).get("colab", {})
+    return {"url": raw.get("supabase_url", ""), "key": raw.get("publishable_key", "")}
+
+
 @lru_cache(maxsize=1)
 def rules() -> RatingRules:
     return load_rules()

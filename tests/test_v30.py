@@ -167,3 +167,61 @@ def test_low_resolution_rejected_without_scanning(monkeypatch):
     verdict = rj.run("x.mp4", {})
     assert verdict.grade == "reject" and "resolution" in verdict.reasons
     assert [p["p_status"] for p in sent] == ["done"]
+
+
+# ---------- v3.0.1：更好用（0016、一格筆記本、短連線碼）----------
+MIG16 = (ROOT / "supabase" / "migrations" / "0016_video_ux.sql").read_text(encoding="utf-8")
+
+
+def test_0016_functions_safe_and_reasons_unchanged():
+    for fn in re.findall(r"create or replace function public\.(\w+)\(", MIG16):
+        head = MIG16[MIG16.index(f"function public.{fn}("):]
+        assert "set search_path = public" in head[:head.index("$$")], fn
+    revoked = re.search(r"revoke all on function(.*?)from public, anon;", MIG16, re.S).group(1)
+    for fn in ("create_video_job", "renew_video_token", "report_video_job"):
+        assert f"public.{fn}(" in revoked, fn
+    allowed = re.search(r"allowed constant text\[\] := array\[(.*?)\];", MIG16, re.S).group(1)
+    assert set(re.findall(r"'(\w+)'", allowed)) == set(REASONS)
+    assert "drop function if exists public.report_video_job(text, text, int, text, text[], int, int, numeric, numeric, text);" in MIG16
+    assert "video_token_hash(raw)" in MIG16
+
+
+def test_short_connection_code_uses_settings():
+    from analysis.run_job import parse_connection
+    from infra.config import load_colab
+    c = parse_connection("  pv_abc123 ")
+    assert c["token"] == "pv_abc123" and c["url"] == load_colab()["url"] and c["url"].startswith("https://")
+    with pytest.raises(ValueError):
+        parse_connection("not a code")
+
+
+def test_choose_video_from_list(tmp_path):
+    import os
+    from analysis.run_job import choose, find_videos
+    (tmp_path / "a").mkdir()
+    old, new = tmp_path / "a" / "old.mp4", tmp_path / "new.MOV"
+    old.write_bytes(b"x"), new.write_bytes(b"x"), (tmp_path / "notes.txt").write_text("x")
+    os.utime(old, (1, 1))
+    videos = find_videos(str(tmp_path))
+    assert [v.name for v in videos] == ["new.MOV", "old.mp4"]
+    assert choose(videos, "") == new and choose(videos, " 2 ") == old and choose(videos, str(old)) == old
+    with pytest.raises(ValueError):
+        choose(videos, "9")
+
+
+def test_file_name_reported_without_folder(monkeypatch):
+    pytest.importorskip("cv2")
+    import analysis.run_job as rj
+    import infra.video.quality as q
+    from domain.video import VideoInfo
+
+    sent = []
+    monkeypatch.setattr(q, "probe", lambda path: VideoInfo(1280, 720, 30, 5400))
+    monkeypatch.setattr(rj, "send", lambda conn, payload: sent.append(payload) or {"status": "ok"})
+    rj.run("/content/drive/MyDrive/私人資料夾/比賽.mp4", {})
+    assert sent[0]["p_file_name"] == "比賽.mp4"
+
+
+def test_web_no_longer_asks_for_file_name():
+    tsx = (ROOT / "web" / "components" / "match-video.tsx").read_text(encoding="utf-8")
+    assert "setFileName" not in tsx and "renewVideoToken" in tsx

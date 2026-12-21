@@ -1,26 +1,44 @@
 """v3.0 影片分析（在 Colab 跑）：品質檢查 → 把進度和結果回報給網站。
 
-用法（Colab 筆記本 analysis/potato_v3.ipynb 會幫你呼叫）：
-    py analysis/run_job.py <影片路徑> '<網站複製的連線碼 JSON>'
+Colab 筆記本 analysis/potato_v3.ipynb 只有一格，會呼叫 colab_main()：
+    1. 貼上網站比賽頁的連線碼（pv_ 開頭）
+    2. 從 Drive 裡的影片清單選一支（最新的在最上面）
+    3. 開始品質檢查，網站比賽頁會自動顯示進度
 
-連線碼 = {"url": Supabase 網址, "key": publishable key, "token": 分析權杖}，在比賽頁按「建立影片分析」拿到。
-網址和 publishable key 本來就是公開的；權杖只能回報那一次分析，不能讀任何資料。
+在自己電腦也能跑：
+    py analysis/run_job.py <影片路徑> <連線碼>
+
+連線碼 = 分析權杖（pv_ 開頭），只能回報那一次分析，不能讀任何資料。
+回報到哪個網站寫在 config/settings.toml 的 [colab]（公開的網址和 publishable key）。
+舊版連線碼（JSON：{"url", "key", "token"}）也還能用。
 """
 import json
+import os
 import sys
 import time
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from adapters.video import failed, progress, report  # noqa: E402
 from domain.video import HARD, REJECT, Verdict, VideoInfo, check_info, judge  # noqa: E402
-from infra.config import load_video  # noqa: E402
+from infra.config import load_colab, load_video  # noqa: E402
+
+VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".m4v"}
 
 
 def parse_connection(text: str) -> dict:
-    c = json.loads(text)
+    """連線碼：pv_ 開頭的權杖（網站位置從設定檔來），或舊版的 JSON。"""
+    text = (text or "").strip()
+    if text.startswith("pv_"):
+        c = load_colab() | {"token": text}
+    else:
+        try:
+            c = json.loads(text)
+        except ValueError:
+            raise ValueError("連線碼不對：請從網站比賽頁按「複製連線碼」再貼一次") from None
     if not (str(c.get("url", "")).startswith("https://") and c.get("key") and str(c.get("token", "")).startswith("pv_")):
         raise ValueError("連線碼不完整：請從網站比賽頁重新複製")
     return c
@@ -46,20 +64,21 @@ def run(video: str, conn: dict) -> Verdict:
     from infra.video.quality import probe, scan   # 只有真的跑影片才需要 OpenCV
 
     rules, every = load_video()
+    name = {"p_file_name": Path(video).name[:200]}   # 只送檔名，不送資料夾路徑
     try:
         info = probe(video)
         if not (info.width and info.height and info.fps and info.seconds):
             raise ValueError("unreadable")
     except ValueError:
         verdict = Verdict(REJECT, ("unreadable",))
-        send(conn, report(VideoInfo(0, 0, 0, 0), verdict) | {"p_width": None, "p_height": None})
+        send(conn, report(VideoInfo(0, 0, 0, 0), verdict) | {"p_width": None, "p_height": None} | name)
         return verdict
 
     # 解析度、幀率、長度不合格就直接拒絕，不用把整場掃完
     early = check_info(info, rules)
     if HARD & set(early):
         verdict = Verdict(REJECT, early)
-        r = send(conn, report(info, verdict))
+        r = send(conn, report(info, verdict) | name)
         print(f"結果：{verdict.grade} {list(verdict.reasons)}（網站回應 {r.get('status')}）")
         return verdict
 
@@ -68,11 +87,12 @@ def run(video: str, conn: dict) -> Verdict:
     def on_progress(t: float) -> None:
         p = progress(t, info)
         if p >= last[0] + 2:   # 每 2% 回報一次，整場最多 50 次
+            first = last[0] < 0
             last[0] = p
             r = send(conn, {"p_status": "processing", "p_progress": p, "p_width": info.width, "p_height": info.height,
-                            "p_fps": info.fps, "p_seconds": info.seconds})
+                            "p_fps": info.fps, "p_seconds": info.seconds} | (name if first else {}))
             if r.get("status") != "ok":   # 網站上取消了、權杖過期
-                raise SystemExit(f"\n網站回應 {r.get('status')}：這次分析已經取消或權杖失效，停止。")
+                raise SystemExit(f"\n網站回應 {r.get('status')}：這次分析已經取消或連線碼失效，停止。")
             print(f"\r進度 {p}%", end="", flush=True)
 
     on_progress(0)
@@ -83,6 +103,51 @@ def run(video: str, conn: dict) -> Verdict:
     return verdict
 
 
+def find_videos(root: str, max_depth: int = 4) -> list[Path]:
+    """Drive 裡的影片，最新的在前面。只往下找幾層，避免 Drive 很大時找太久。"""
+    found = []
+    base = Path(root)
+    for folder, dirs, files in os.walk(base):
+        depth = len(Path(folder).relative_to(base).parts)
+        if depth >= max_depth:
+            dirs[:] = []
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        found += [Path(folder) / f for f in files if Path(f).suffix.lower() in VIDEO_EXTS]
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def choose(videos: list[Path], answer: str) -> Path:
+    """選單的回答：直接 Enter = 第 1 支；數字 = 第幾支；也可以直接貼完整路徑。"""
+    answer = answer.strip().strip("'\"")
+    if not answer:
+        return videos[0]
+    if answer.isdigit() and 1 <= int(answer) <= len(videos):
+        return videos[int(answer) - 1]
+    if Path(answer).exists():
+        return Path(answer)
+    raise ValueError("沒有這個選項：請輸入清單上的數字")
+
+
+def colab_main(root: str = "/content/drive/MyDrive", show: int = 15) -> None:
+    from getpass import getpass
+
+    conn = parse_connection(getpass("① 貼上網站的連線碼（打的字不會顯示），按 Enter："))
+    videos = find_videos(root)
+    if not videos:
+        raise SystemExit("在你的 Google Drive 找不到影片（mp4、mov…）。先把比賽影片放進 Drive 再執行一次。")
+    print("\n② 你 Drive 裡的影片（最新的在最上面）：")
+    for i, v in enumerate(videos[:show], 1):
+        st = v.stat()
+        print(f"  {i:>2}. {v.name}  ({st.st_size / 1e9:.1f} GB，{datetime.fromtimestamp(st.st_mtime):%m/%d %H:%M})")
+    video = choose(videos, input("選第幾支？（直接按 Enter = 第 1 支）："))
+    print(f"\n③ 開始檢查：{video.name}（網站比賽頁會自動顯示進度，這個分頁不要關）")
+    try:
+        run(str(video), conn)
+    except Exception as e:
+        send(conn, failed(type(e).__name__))   # 只回報錯誤種類，不送檔案路徑
+        raise
+
+
 def main() -> None:
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
@@ -90,7 +155,7 @@ def main() -> None:
     try:
         run(sys.argv[1], conn)
     except Exception as e:
-        send(conn, failed(type(e).__name__))   # 只回報錯誤種類，不送檔案路徑
+        send(conn, failed(type(e).__name__))
         raise
 
 

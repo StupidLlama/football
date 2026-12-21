@@ -346,8 +346,14 @@ export async function setAttendance(match: string, answer: AttendanceAnswer | nu
 
 // ---------- 比賽影片分析（v3.0）----------
 /** 球隊管理員建立一次影片分析；成功時 token 只會出現這一次（貼進 Colab 筆記本）。 */
-export async function createVideoJob(match: string, fileName: string): Promise<RpcResult & { id?: string; token?: string }> {
-  return (await rpc("create_video_job", { match, file_name: fileName })) as RpcResult & { id?: string; token?: string };
+/** v3.0.1：不用填檔名（Colab 會回報真的檔名）。 */
+export async function createVideoJob(match: string): Promise<RpcResult & { id?: string; token?: string }> {
+  return (await rpc("create_video_job", { match, file_name: "" })) as RpcResult & { id?: string; token?: string };
+}
+
+/** 重新整理後連線碼不見了：產生一組新的，舊的立刻失效。 */
+export async function renewVideoToken(video: string): Promise<RpcResult & { token?: string }> {
+  return (await rpc("renew_video_token", { video })) as RpcResult & { token?: string };
 }
 
 export async function cancelVideoJob(video: string): Promise<RpcResult> {

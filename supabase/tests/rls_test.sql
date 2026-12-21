@@ -1447,7 +1447,7 @@ select pg_temp.must_fail($q$insert into public.match_videos (team_id, match_id, 
                          '球員直接寫影片工作');
 select pg_temp.login('00000000-0000-0000-0000-000000000211');
 select pg_temp.st(public.create_video_job('80000000-0000-0000-0000-000000000301', 'match.mp4'), 'invalid', '比賽還沒踢不能建立');
-select pg_temp.st(public.create_video_job('80000000-0000-0000-0000-000000000300', '  '), 'invalid', '影片檔名空白');
+select pg_temp.st(public.create_video_job('80000000-0000-0000-0000-000000000300', repeat('a', 201)), 'invalid', '影片檔名太長');
 select set_config('test.vtok', public.create_video_job('80000000-0000-0000-0000-000000000300', 'match.mp4') ->> 'token', true);
 select pg_temp.expect((current_setting('test.vtok') like 'pv\_%')::int, 1, '球隊管理員建立影片分析，拿到權杖');
 select pg_temp.st(public.create_video_job('80000000-0000-0000-0000-000000000300', 'again.mp4'), 'busy', '同一場還在分析不能再建');
@@ -1492,6 +1492,35 @@ select pg_temp.st(public.cancel_video_job(current_setting('test.vid')::uuid), 'c
 reset role;
 select pg_temp.expect((select count(*) from public.video_tokens where video_id = current_setting('test.vid')::uuid), 0,
                       '取消後權杖刪掉');
+
+-- v3.0.1（0016）：不用填檔名、Colab 回報真檔名、產生新連線碼（舊的失效）
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000211');
+select set_config('test.vid', public.create_video_job('80000000-0000-0000-0000-000000000300', '') ->> 'id', true);
+select pg_temp.expect((current_setting('test.vid') <> '')::int, 1, '不填檔名也能建立影片分析');
+select pg_temp.login('00000000-0000-0000-0000-000000000210');
+select pg_temp.st(public.renew_video_token(current_setting('test.vid')::uuid), 'forbidden', '球員不能產生新連線碼');
+select pg_temp.login('00000000-0000-0000-0000-000000000211');
+select set_config('test.vtok', public.renew_video_token(current_setting('test.vid')::uuid) ->> 'token', true);
+select set_config('test.vtok2', public.renew_video_token(current_setting('test.vid')::uuid) ->> 'token', true);
+select pg_temp.expect((current_setting('test.vtok2') like 'pv\_%' and current_setting('test.vtok2') <> current_setting('test.vtok'))::int,
+                      1, '產生新連線碼');
+reset role;
+set local role anon;
+select set_config('request.jwt.claims', '', true);
+select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'processing', 1), 'not_found', '舊連線碼失效');
+select pg_temp.st(public.report_video_job(current_setting('test.vtok2'), 'processing', 1, p_file_name => ' 比賽.mp4 '), 'ok',
+                  '新連線碼回報真檔名');
+reset role;
+select pg_temp.expect((select count(*) from public.match_videos where id = current_setting('test.vid')::uuid
+                        and file_name = '比賽.mp4'), 1, 'Colab 回報的檔名記下來');
+select pg_temp.expect((select count(*) from public.video_tokens where video_id = current_setting('test.vid')::uuid), 1,
+                      '一個工作只有一組權杖');
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000211');
+select pg_temp.st(public.cancel_video_job(current_setting('test.vid')::uuid), 'ok', '取消 v3.0.1 測試工作');
+select pg_temp.st(public.renew_video_token(current_setting('test.vid')::uuid), 'closed', '取消後不能產生新連線碼');
+reset role;
 
 -- 5. 整個資料庫的總檢查（以後新增的表、函式也會被抓到）
 select pg_temp.expect((select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace

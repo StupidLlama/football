@@ -119,6 +119,13 @@ max_shake = 25          # 相鄰兩格差多少算晃
 min_line_ratio = 0.5    # 至少一半的取樣畫面看得到場地白線
 sample_every = 10       # 每幾秒取一格來量（Colab 才跑得完整場）
 
+# ---------- Colab 回報到哪個網站（v3.0.1）----------
+# 網址和 publishable key 本來就公開（網站每個訪客的瀏覽器都拿得到），所以寫在這裡，
+# 球隊管理員在筆記本只要貼 pv_ 開頭的連線碼。自己架站的人改成自己的 Supabase。
+[colab]
+supabase_url = "https://sadlsovrnjvceesvmdch.supabase.co"
+publishable_key = "sb_publishable_yJvP6yV8mcV41JEja8MKEQ_UH-hLB5G"
+
 # ---------- 位置適合度 ----------
 # 適合度 =相關能力的加權平均 × 20（滿分 100），每個位置的權重加起來應該是 1
 [recommend]
