@@ -212,10 +212,10 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - 網路上的比賽影片有版權：只在自己的 Drive 測，不進 repo、不放網站。
 - **v3.1 追蹤**：YOLO／ByteTrack 只在 `infra/video/tracker.py`（`ultralytics` 很大，函式裡才 import）；整理、分隊在 `domain/tracking.py`，門檻在 `[tracking]`。資料庫只存每個追蹤編號的摘要（`video_tracks`，最多 100 個、沒有畫面）；**每一格的位置不進資料庫**，存在使用者 Drive 的 `<影片>.tracks.csv`。`tracks_payload` 的欄位要跟 0017 `jsonb_to_recordset` 的欄位一樣（`tests/test_v31.py` 會檢查）。畫面位置白話 `screen_area` 有 Python 和 `web/lib/video.ts` 兩份，要一致。
 
-## 下一步（2026-12-22）
+## 下一步（2026-12-24）
 
 - **v3.0 已上線（2026-12-22 合併到 main）。** 0015 早就在 Supabase 執行過，rls_test RLS OK；Colab 用 SoccerTrack v2 的 4 分鐘片段跑通（4096×1080 · 25 fps → 品質合格，網站即時更新）。合併前補了：解析度／幀率／長度不合格直接拒絕、處理中超過 10 分鐘沒回報顯示「可能斷線」、比賽頁直接顯示完整連線碼。**還沒驗收**：不合格影片（720p、很暗）會被拒絕、`evan` 看不到建立表單、同一場建兩次、還沒踢的比賽沒有影片分析；糊／晃／場地線門檻只用一支影片測過。使用者要打標籤 `v3.0`。
-- **v3.1 球員辨識與追蹤：做好在 `v3.1` 分支（從 v3.0.1 開，2026-12-22），還沒上線**；0017 還沒執行，照 `docs/V3_1_SETUP.md` 驗收（Colab T4 GPU、SoccerTrack v2 打分數）。YOLO 在沙盒沒有真的跑過（沙盒裝不了 torch），第一次在 Colab 跑要看有沒有錯。要使用者決定：隱私權政策要不要升版本、`video_tracks` 放不放進下載資料（建議都等 v3.2）。下一版 v3.2 場地 4 點校正、跑動距離、熱區圖。
+- **v3.1 球員辨識與追蹤：已上線（2026-12-24 合併到 main）**；0017 已在 Supabase 執行、rls_test RLS OK；Colab T4 實跑成功（4 分鐘 4K 全景約 4 分鐘），對應球員重新整理還在。SoccerTrack 118577 打分數：預設 2560＋`config/bytetrack_potato.yaml`＋每秒 10 格，偵測率 93%，但編號切換很多（每 10 分鐘約 820 次、每人約 3.6 個編號／分鐘）→ v3.1.1 追蹤片段合併（`v3.1.1` 分支，另一個討論串）。使用者決定政策不升版本、`video_tracks` 不放進下載資料（等 v3.2）。使用者要打標籤 `v3.1`。下一版 v3.2 場地 4 點校正、跑動距離、熱區圖。
 - **v3.0.1 讓球隊管理員更好用：已上線（2026-12-24 合併到 main）**，0016 已在 Supabase 執行、rls_test RLS OK，Colab 一格筆記本＋選影片＋回報真檔名驗收通過。使用者要打標籤 `v3.0.1`。之後想做：網站用 Google Picker 選／上傳 Drive 影片（檢查副檔名＋檔頭 `ftyp`＋大小），Colab 只要貼連線碼（使用者 2026-12-24 提出，建議 v3.1 之後）。
 
 - **v3.0 影片分析排隊＋品質檢查＋Colab：做好在 `v3.0` 分支，還沒上線。** 0015 還沒在 Supabase 執行；照 `docs/V3_0_SETUP.md` 驗收（含用網路影片校正品質門檻）。使用者 2026-10-29 的決定：權杖給 Colab（第二個 anon 函式）、網路影片自己放 Drive、轉播影片照規格標「可信度低」、進度 = 秒數 ÷ 總長、政策只補文字不升版本。下一版 v3.1 YOLO＋ByteTrack。
