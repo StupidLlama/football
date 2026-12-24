@@ -10,6 +10,7 @@ from domain.models import Ability, Category, RatingRules
 from domain.performance import Dimension, PerformanceRules
 from domain.tracking import TrackingRules
 from domain.video import VideoRules
+from stats.benchmark import Standard
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS_PATH = ROOT / "config" / "settings.toml"
@@ -100,6 +101,11 @@ def load_tracking(path: Path = SETTINGS_PATH) -> tuple[TrackingRules, dict]:
     raw = dict(_read(path).get("tracking", {}))
     rules = TrackingRules(**{k: raw.pop(k) for k in ("sample_fps", "min_track_seconds", "max_tracks") if k in raw})
     return rules, raw
+
+
+def load_benchmark(path: Path = SETTINGS_PATH) -> Standard:
+    """[benchmark]：追蹤設定成績單的及格標準（給 stats/benchmark.py）。"""
+    return Standard(**_read(path).get("benchmark", {}))
 
 
 def load_colab(path: Path = SETTINGS_PATH) -> dict:

@@ -131,6 +131,15 @@ max_tracks = 60             # 最多列幾個編號
 min_detection = 0.9         # 驗收：球員偵測率（SPEC）
 max_switches_per_10min = 5  # 驗收：每 10 分鐘編號切換幾次以內（SPEC）
 
+# ---------- 追蹤設定的標準成績單（v3.1.1，stats/benchmark.py、analysis/tune_tracking.py）----------
+# 排名：先過門檻（偵測率、速度）→ HOTA 高 → 每場要修的少 → 跑得快。研究報告在專案檔案 tracking-research/reports/。
+[benchmark]
+min_recall = 0.9            # 球員偵測率至少多少
+max_realtime = 1.5          # 跑的時間 ÷ 影片長度最多多少（1.5 = 90 分鐘的比賽 2 小時 15 分鐘跑完，Colab T4）
+max_fixes_per_match = 30    # 一場 90 分鐘，球隊管理員最多手動修幾次（合併＋拆開），2026-12-24 Evan 同意
+min_piece_seconds = 1.0     # 比這短的碎片不算要修（網站本來就不列）
+hota_tie = 0.005            # HOTA 差不到 0.5 分算平手
+
 # ---------- Colab 回報到哪個網站（v3.0.1）----------
 # 網址和 publishable key 本來就公開（網站每個訪客的瀏覽器都拿得到），所以寫在這裡，
 # 球隊管理員在筆記本只要貼 pv_ 開頭的連線碼。自己架站的人改成自己的 Supabase。

@@ -12,7 +12,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from domain.tracking import PLAYER  # noqa: E402
-from infra.config import load_tracking  # noqa: E402
+from infra.config import load_benchmark, load_tracking  # noqa: E402
+from stats.benchmark import Benchmark, benchmark, interpolate  # noqa: E402
 from stats.tracking_eval import Frame, TrackingScore, evaluate, passes  # noqa: E402
 
 
@@ -50,6 +51,18 @@ def score_files(video: str, tracks_csv: str, gt: str) -> TrackingScore:
     return evaluate(truth, ours, info.fps)
 
 
+def bench_files(video: str, tracks_csv: str, gt: str) -> Benchmark:
+    """同一份結果，用標準成績單打分數（每一格都比，我們跳過的格先內插補上）。速度這裡量不到。"""
+    from infra.video.quality import probe
+    from infra.video.tracker import read_csv
+
+    info = probe(video)
+    rules, _ = load_tracking()
+    stride = max(1, round(info.fps / rules.sample_fps))
+    ours = ours_to_frames(read_csv(tracks_csv), info.width, info.height, info.fps)
+    return benchmark(Path(tracks_csv).name, read_mot(gt), interpolate(ours, stride * 2), info.fps, None, load_benchmark())
+
+
 def main() -> None:
     if len(sys.argv) != 4:
         raise SystemExit(__doc__)
@@ -60,6 +73,10 @@ def main() -> None:
     print(f"球員偵測率：{score.detection_rate:.1%}（目標 ≥ {lo:.0%}）")
     print(f"編號切換：{score.id_switches} 次 = 每 10 分鐘 {score.switches_per_10min:.1f} 次（目標 ≤ {hi:g}）")
     print("✅ 通過" if passes(score, lo, hi) else "❌ 還沒達標")
+    b = bench_files(*sys.argv[1:4])
+    std = load_benchmark()
+    print(f"\n標準成績單（stats/benchmark.py）：HOTA {b.hota:.1%}、IDF1 {b.idf1:.1%}、"
+          f"每場要修 {b.fixes_per_match:.0f} 次（合併 {b.merges}＋拆開 {b.splits}，目標 ≤ {std.max_fixes_per_match:g}）")
 
 
 if __name__ == "__main__":
