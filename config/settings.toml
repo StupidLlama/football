@@ -179,7 +179,12 @@ min_recall = 0.9            # 球員偵測率至少多少
 max_realtime = 1.5          # 跑的時間 ÷ 影片長度最多多少（1.5 = 90 分鐘的比賽 2 小時 15 分鐘跑完，Colab T4）
 max_fixes_per_match = 30    # 一場 90 分鐘，球隊管理員最多手動修幾次（合併＋拆開），2026-12-24 Evan 同意
 min_piece_seconds = 1.0     # 比這短的碎片不算要修（網站本來就不列）
-hota_tie = 0.005            # HOTA 差不到 0.5 分算平手
+# 總分 0–100（stats/benchmark.py 的 benchmark_score）：準確度（HOTA）> 手動修正 > 速度，2026-12-24 Evan 定的順序
+w_accuracy = 0.6
+w_fixes = 0.3
+w_speed = 0.1
+zero_fixes = 10000          # 一場要修這麼多次 = 手動修正 0 分（滿分是上面的 30 次）；每少一半加約 3.6 分
+zero_realtime = 15          # 跑影片長度的 15 倍 = 速度 0 分（滿分是上面的 1.5 倍）；每快一倍加約 3 分
 
 # ---------- Colab 回報到哪個網站（v3.0.1）----------
 # 網址和 publishable key 本來就公開（網站每個訪客的瀏覽器都拿得到），所以寫在這裡，

@@ -40,16 +40,16 @@ def ids_per_player(truth: dict, ours: dict) -> tuple[float, int]:
 
 def print_table(results: list[Benchmark], switches: dict[str, float], std: Standard) -> None:
     """成績單：照名次排，第一名就是建議的設定。"""
-    print(f"\n{'名次':<4}{'設定':<14}{'HOTA':>6}{'IDF1':>6}{'偵測率':>7}{'每場要修':>8}{'整場分鐘':>8}{'切換/10分':>9}  結果")
+    print(f"\n{'名次':<4}{'設定':<14}{'總分':>6}{'HOTA':>6}{'IDF1':>6}{'偵測率':>7}{'每場要修':>8}{'整場分鐘':>8}{'切換/10分':>9}  結果")
     for i, b in enumerate(rank(results, std), 1):
         fails = b.failures(std)
         verdict = "✅ 全部過關" if not fails else "❌ " + "、".join({"recall": "偵測率", "speed": "太慢", "fixes": "要修太多"}[f]
                                                                 for f in fails)
         mins = f"{b.match_minutes:.0f}" if b.match_minutes is not None else "-"
-        print(f"{i:<4}{b.name:<14}{b.hota:>6.1%}{b.idf1:>6.1%}{b.recall:>7.1%}{b.fixes_per_match:>8.0f}{mins:>8}"
+        print(f"{i:<4}{b.name:<14}{b.score(std):>6.1f}{b.hota:>6.1%}{b.idf1:>6.1%}{b.recall:>7.1%}{b.fixes_per_match:>8.0f}{mins:>8}"
               f"{switches.get(b.name, 0):>9.1f}  {verdict}")
     print(f"\n標準：偵測率 ≥ {std.min_recall:.0%}、整場 ≤ {std.max_realtime * 90:.0f} 分鐘（T4）、每場要修 ≤ {std.max_fixes_per_match:g} 次；"
-          "過門檻的比 HOTA，平手比要修幾次、再比速度。")
+          f"過門檻的比總分（準確度 {std.w_accuracy:.0%}、要修幾次 {std.w_fixes:.0%}、速度 {std.w_speed:.0%}）。")
     print("HOTA 是 IoU 0.5 的簡化版；「每場要修」= 合併＋拆開的次數換算成 90 分鐘。（config/settings.toml 的 [benchmark]）")
 
 

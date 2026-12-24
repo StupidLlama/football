@@ -5,7 +5,7 @@ from math import sqrt
 import pytest
 
 from infra.config import load_benchmark
-from stats.benchmark import Standard, _best_assignment, benchmark, interpolate, rank
+from stats.benchmark import Standard, _best_assignment, benchmark, benchmark_score, interpolate, rank
 
 BOX_A, BOX_B = (0.0, 0.0, 10.0, 20.0), (100.0, 0.0, 10.0, 20.0)
 STD = Standard(min_piece_seconds=1.0)
@@ -81,7 +81,7 @@ def test_best_assignment_matches_brute_force():
     assert _best_assignment({}) == 0
 
 
-def test_rank_gates_then_hota_then_fixes_then_speed():
+def test_rank_gates_then_score():
     truth = _frames(60, lambda f: {1: BOX_A, 2: BOX_B})
     good = _frames(60, lambda f: {1: BOX_A, 2: BOX_B})
     swap = _frames(60, lambda f: {1: BOX_A, 2: BOX_B} if f <= 30 else {2: BOX_A, 1: BOX_B})
@@ -93,7 +93,33 @@ def test_rank_gates_then_hota_then_fixes_then_speed():
         benchmark("最好", truth, good, 1, run_seconds=50),
         benchmark("最好但慢一點", truth, good, 1, run_seconds=55),
     ]
-    assert [b.name for b in rank(results, STD)] == ["最好", "最好但慢一點", "互換", "慢", "漏人"]   # 沒過門檻的排後面，之間再比 HOTA
+    assert [b.name for b in rank(results, STD)] == ["最好", "最好但慢一點", "互換", "慢", "漏人"]   # 沒過門檻的排後面，之間再比總分
+
+
+def test_benchmark_score_order_accuracy_fixes_speed():
+    std = load_benchmark()
+    assert std.w_accuracy > std.w_fixes > std.w_speed and std.w_accuracy > std.w_fixes + std.w_speed
+    assert benchmark_score(30, 1.5, 1, std) == pytest.approx(100)          # 三項都達標 = 滿分
+    assert benchmark_score(0, 0.1, 1, std) == pytest.approx(100)           # 比目標更好不再加分
+    assert benchmark_score(10000, 15, 0, std) == pytest.approx(0)
+    assert benchmark_score(1e9, 1e9, 0, std) == pytest.approx(0)           # 不會變負分
+    # 每一項變好，總分都要變高
+    base = benchmark_score(4681, 3, 0.472, std)
+    assert benchmark_score(4681, 3, 0.5, std) > base
+    assert benchmark_score(4000, 3, 0.472, std) > base
+    assert benchmark_score(4681, 2, 0.472, std) > base
+    # 少一半永遠加一樣多分；少修一半比快一倍值錢
+    half = benchmark_score(3000, 3, 0.5, std) - benchmark_score(6000, 3, 0.5, std)
+    assert half == pytest.approx(benchmark_score(60, 3, 0.5, std) - benchmark_score(120, 3, 0.5, std))
+    assert half > benchmark_score(3000, 3, 0.5, std) - benchmark_score(3000, 6, 0.5, std)
+
+
+def test_benchmark_score_without_speed_and_bad_input():
+    assert benchmark_score(30, None, 1) == pytest.approx(100)
+    assert benchmark_score(10000, None, 0.5) == pytest.approx(100 * 0.6 * 0.5 / 0.9)
+    for args in ((1, 1, 47.2), (-1, 1, 0.5), (1, -1, 0.5)):
+        with pytest.raises(ValueError):
+            benchmark_score(*args)
 
 
 def test_standard_from_settings():

@@ -5,7 +5,9 @@
 - 研究報告（/mnt/project-files/tracking-research/reports/）建議：用 HOTA 排名次（國際上追蹤比賽的主要分數），
   再加兩道門檻（偵測率、速度），最後換算成球隊管理員真正在意的「一場比賽要手動修幾次」。
 
-比喻：選先發不能只看進球數。先過體能測驗（門檻），再比綜合評分（HOTA），平手看失誤（要修幾次），再看速度。
+總分（benchmark_score，2026-12-24 Evan 定的順序：準確度 > 手動修正 > 速度）：把三個數字合成 0–100 分，
+比較兩個版本時看這一個數字就好。比喻：選先發先過體能測驗（門檻），再比總分；總分裡進球（準）佔最多，
+失誤（要修幾次）其次，跑多快最少。
 
 成績單的欄位：
 - recall 偵測率：答案裡的人有幾 % 被我們框到（IoU ≥ 0.5）。門檻 ≥ 0.90。
@@ -21,7 +23,7 @@
 這樣「每秒看幾格」不同的設定也能公平比較（interpolate）。
 """
 from dataclasses import dataclass
-from math import sqrt
+from math import log, sqrt
 
 from stats.tracking_eval import Frame, match_frame
 
@@ -35,7 +37,39 @@ class Standard:
     max_realtime: float = 1.5
     max_fixes_per_match: float = 30
     min_piece_seconds: float = 1.0      # 比這短的碎片不算要修
-    hota_tie: float = 0.005             # HOTA 差不到 0.5 分算平手，改比要修幾次
+    # 總分的比重（準確度 > 手動修正 > 速度）和「0 分」的位置；滿分的位置就是上面的 max_fixes_per_match、max_realtime
+    w_accuracy: float = 0.6
+    w_fixes: float = 0.3
+    w_speed: float = 0.1
+    zero_fixes: float = 10000           # 一場要修到這麼多次 = 手動修正 0 分
+    zero_realtime: float = 15           # 跑影片長度的這麼多倍 = 速度 0 分
+
+
+def _log_score(value: float, full: float, zero: float) -> float:
+    """value ≤ full 得 1、≥ zero 得 0，中間照倍數算（少一半永遠加一樣多分）。
+    用倍數不用差：要修 6000 → 3000 和 60 → 30 對人來說都是「少一半」。"""
+    if value <= full:
+        return 1.0
+    return max(0.0, 1 - log(value / full) / log(zero / full))
+
+
+def benchmark_score(manual_fixes: float, speed: float | None, accuracy: float, std: Standard = Standard()) -> float:
+    """總分 0–100，越高越好。準確度佔最多，手動修正第二，速度最後（比重在 config/settings.toml 的 [benchmark]）。
+
+    manual_fixes：一場 90 分鐘要手動修幾次（Benchmark.fixes_per_match）
+    speed：跑的秒數 ÷ 影片秒數（1.0 = 跟影片一樣長，越小越快）；沒量就傳 None，只用前兩項算、比重照比例放大。
+           比較兩個版本時，要嘛都有量速度，要嘛都沒量
+    accuracy：0–1，用 HOTA（Benchmark.hota）
+    """
+    if not 0 <= accuracy <= 1:
+        raise ValueError("accuracy 要在 0 到 1 之間（47.2% 請傳 0.472）")
+    if manual_fixes < 0 or (speed is not None and speed < 0):
+        raise ValueError("manual_fixes 和 speed 不能是負的")
+    parts = [(std.w_accuracy, accuracy),
+             (std.w_fixes, _log_score(manual_fixes, std.max_fixes_per_match, std.zero_fixes))]
+    if speed is not None:
+        parts.append((std.w_speed, _log_score(speed, std.max_realtime, std.zero_realtime)))
+    return 100 * sum(w * v for w, v in parts) / sum(w for w, _ in parts)
 
 
 @dataclass(frozen=True)
@@ -64,6 +98,10 @@ class Benchmark:
     def match_minutes(self) -> float | None:
         """跑一整場（90 分鐘）大約要幾分鐘。"""
         return None if self.realtime is None else self.realtime * MATCH_MINUTES
+
+    def score(self, std: Standard = Standard()) -> float:
+        """總分 0–100（benchmark_score）。"""
+        return benchmark_score(self.fixes_per_match, self.realtime, self.hota, std)
 
     def failures(self, std: Standard = Standard()) -> list[str]:
         """沒過的門檻（空的 = 全部過關）。"""
@@ -189,10 +227,9 @@ def benchmark(name: str, truth: dict[int, Frame], ours: dict[int, Frame], fps: f
 
 
 def rank(results: list[Benchmark], std: Standard = Standard()) -> list[Benchmark]:
-    """排名次：先看門檻（偵測率、速度）有沒有過 → HOTA 高的前面（差不到 hota_tie 算平手）→ 要修的少 → 跑得快。
-    「每場要修幾次」不當門檻擋人，因為現在每一組都還沒過，只拿來比。"""
+    """排名次：先看門檻（偵測率、速度）有沒有過 → 總分高的前面 → 同分比誰快。
+    「每場要修幾次」不當門檻擋人，因為現在每一組都還沒過，只算進總分。"""
     def key(b: Benchmark):
         gate = [x for x in b.failures(std) if x != "fixes"]
-        return (len(gate), -round(b.hota / std.hota_tie), b.fixes_per_match,
-                b.realtime if b.realtime is not None else float("inf"))
+        return (len(gate), -b.score(std), b.realtime if b.realtime is not None else float("inf"))
     return sorted(results, key=key)
