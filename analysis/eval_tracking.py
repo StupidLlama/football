@@ -18,13 +18,18 @@ from stats.tracking_eval import Frame, TrackingScore, evaluate, passes  # noqa: 
 
 
 def read_mot(path: str | Path) -> dict[int, Frame]:
-    frames: dict[int, Frame] = {}
+    """MOT 格式 → 格號（從 1 開始）→ 框。SoccerTrack v2 的格號從 0 開始（MOTChallenge 從 1），
+    有 0 就整份 +1，不然我們的框會跟晚 1 格（0.04 秒）的答案比，小球員常常因此配不到。"""
+    rows = []
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         parts = line.strip().split(",")
         if len(parts) < 6:
             continue
-        f, tid = int(float(parts[0])), int(float(parts[1]))
-        frames.setdefault(f, {})[tid] = tuple(float(v) for v in parts[2:6])   # type: ignore[assignment]
+        rows.append((int(float(parts[0])), int(float(parts[1])), tuple(float(v) for v in parts[2:6])))
+    shift = 1 if rows and min(r[0] for r in rows) == 0 else 0
+    frames: dict[int, Frame] = {}
+    for f, tid, box in rows:
+        frames.setdefault(f + shift, {})[tid] = box   # type: ignore[assignment]
     return frames
 
 

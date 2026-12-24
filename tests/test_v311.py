@@ -181,3 +181,11 @@ def test_stitch_settings_from_toml():
     from infra.config import load_stitching
     r = load_stitching(aspect=16 / 9)
     assert r.max_speed == 5.5 and r.aspect == pytest.approx(16 / 9)
+
+
+def test_read_mot_zero_based_frames(tmp_path):
+    """SoccerTrack v2 的格號從 0 開始：讀進來要 +1，跟我們的 t=0 → 第 1 格對齊。"""
+    from analysis.eval_tracking import read_mot
+    gt = tmp_path / "gt.txt"
+    gt.write_text("0,1,10,10,20,40,-1,-1,-1,-1\n1,1,12,10,20,40,-1,-1,-1,-1\n")
+    assert sorted(read_mot(gt)) == [1, 2] and read_mot(gt)[1][1] == (10, 10, 20, 40)
