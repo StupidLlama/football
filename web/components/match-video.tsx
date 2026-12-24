@@ -96,17 +96,17 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
       {manage && token && active && (
         <ol className="video-steps">
           <li>
-            <b>複製連線碼</b>（只顯示這一次，7 天內有效；不要貼到聊天室）
+            <span><b>複製連線碼</b>（只顯示這一次，7 天內有效；不要貼到聊天室）</span>
             <code style={{ wordBreak: "break-all", fontSize: 13 }}>{token}</code>
             <div className="chips"><button type="button" className="btn btn-sm" onClick={copy}>複製連線碼</button></div>
           </li>
           <li>
-            <b>打開 Colab 筆記本</b>，按那一格左邊的 ▶（第一次要允許 Google Drive，每個勾都要勾）
+            <span><b>打開 Colab 筆記本</b>，按那一格左邊的 ▶（第一次要允許 Google Drive，每個勾都要勾）</span>
             <div className="chips">
               <a className="btn btn-line btn-sm" href={NOTEBOOK_URL} target="_blank" rel="noopener noreferrer">打開 Colab 筆記本</a>
             </div>
           </li>
-          <li><b>貼上連線碼、從清單選影片</b>。這裡會自動顯示進度。</li>
+          <li><span><b>貼上連線碼、從清單選影片</b>。這裡會自動顯示進度。</span></li>
         </ol>
       )}
 
