@@ -13,7 +13,7 @@ export type Update = {
 
 export const UPDATES: Update[] = [
   {
-    version: "v3.1", date: "2026-12-22", title: "影片分析：找出每位球員", big: true,
+    version: "v3.1", date: "2026-12-24", title: "影片分析：找出每位球員", big: true,
     items: [
       "Colab 分析會用 AI（YOLO）找出畫面裡的每個人和球，並幫每個人編號、一路跟著跑。",
       "比賽頁列出每個追蹤編號：什麼時候出現、看得到多久、在畫面哪裡、穿什麼顏色。",
