@@ -19,3 +19,11 @@ data/*.json
 .env
 .env.*
 !.env.example
+
+# v3.1.2：測試用的比賽影片、每格追蹤結果、SoccerTrack 標準答案（影片有版權，不進 repo）
+*.mp4
+*.mov
+*.mkv
+*.tracks.csv
+*.stitched.csv
+/[0-9]*.txt
