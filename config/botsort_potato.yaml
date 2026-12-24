@@ -1,0 +1,15 @@
+# BoT-SORT 設定（v3.1 調整用，第二輪）。欄位跟 Ultralytics 內建的 botsort.yaml 一樣。
+# 跟 ByteTrack 差別：除了「框的位置」，還比「長得像不像」（ReID：用 YOLO 自己的特徵，不用另外下載模型），
+# 兩個人交錯跑過時比較不會把編號換掉。
+tracker_type: botsort
+track_high_thresh: 0.25
+track_low_thresh: 0.05
+new_track_thresh: 0.4
+track_buffer: 90
+match_thresh: 0.95
+fuse_score: True
+gmc_method: none          # 鏡頭不動（全景、腳架）就不用算鏡頭移動，省時間
+proximity_thresh: 0.3     # 框重疊到多少才拿長相來比
+appearance_thresh: 0.7    # 長相像到多少算同一個人
+with_reid: True
+model: auto

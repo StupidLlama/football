@@ -153,3 +153,13 @@ def test_tracker_settings_file():
     assert found == keys
     assert tracker_file("bytetrack_potato.yaml").endswith("config/bytetrack_potato.yaml".replace("/", __import__("os").sep))
     assert tracker_file("bytetrack.yaml") == "bytetrack.yaml"
+    bot = (ROOT / "config" / "botsort_potato.yaml").read_text(encoding="utf-8")
+    bot_keys = {line.split(":")[0].strip() for line in bot.splitlines() if line.strip() and not line.startswith("#")}
+    assert bot_keys == keys | {"gmc_method", "proximity_thresh", "appearance_thresh", "with_reid", "model"}
+
+
+def test_ids_per_player():
+    from analysis.tune_tracking import ids_per_player
+    truth = {1: {7: (0, 0, 10, 10)}, 2: {7: (1, 0, 10, 10)}, 3: {7: (2, 0, 10, 10)}}
+    ours = {1: {100: (0, 0, 10, 10)}, 2: {100: (1, 0, 10, 10)}, 3: {101: (2, 0, 10, 10)}}
+    assert ids_per_player(truth, ours) == (2.0, 2)
