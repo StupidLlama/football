@@ -279,3 +279,9 @@ def test_0018_permissions():
     for fn in ("assign_video_tracks", "answer_video_hint"):
         body = MIG18.split(f"function public.{fn}(")[1].split("end $$;")[0]
         assert "can_manage(" in body and "set search_path = public" in body
+
+
+def test_hints_payload_lone_crossing_becomes_same():
+    tracks = [TrackSummary(n, 0, 30, 30, 0.5, 0.5, None) for n in (1, 2, 3)]
+    hints = [Hint(1, 3, CROSSING, 10, 0.5), Hint(2, 9, CROSSING, 10, 0.5), Hint(5, 6, CROSSING, 20, 0.5)]
+    assert [h["kind"] for h in hints_payload(hints, tracks)] == ["same"]

@@ -389,8 +389,9 @@ def stitch(dets: list[Detection], rules: StitchRules = StitchRules()) -> StitchR
     hints: list[Hint] = []
     asked: set[tuple[int, int]] = set()
     for a1, a2, b1, b2 in unsure:
+        t = min(by_id[b1].start, by_id[b2].start)       # 同一次擦身而過用同一個秒數，網站才合得成一題
         for a, b in ((a1, b1), (a2, b2)):
-            hints.append(Hint(new_id[a], new_id[b], CROSSING, by_id[b].start, 0.5))
+            hints.append(Hint(new_id[a], new_id[b], CROSSING, t, 0.5))
             asked.add((a, b))
     seen_tail: set[int] = set()
     for l in cands:                                     # 便宜的先：每個斷掉的人，最像的下一段問一次

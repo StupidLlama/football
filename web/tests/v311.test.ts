@@ -46,3 +46,11 @@ test("把握度白話", () => {
   assert.equal(confidenceText(0.5), "有點像");
   assert.equal(confidenceText(0.2), "不太確定");
 });
+
+test("擦身而過只剩一半（另一個編號太短沒列出來）：當成是不是同一人來問", () => {
+  const qs = hintQuestions([hint("x", 1, 3, "crossing", 20)], [tr(1), tr(3)]);
+  assert.deepEqual(qs.map((q) => q.kind), ["same"]);
+  // 兩條的秒數差一點點也合成一題
+  const q2 = hintQuestions([hint("x", 1, 3, "crossing", 118), hint("y", 2, 4, "crossing", 119.4)], [tr(1), tr(2), tr(3), tr(4)]);
+  assert.deepEqual(q2.map((q) => q.kind), ["crossing"]);
+});

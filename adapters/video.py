@@ -47,9 +47,18 @@ def hints_payload(hints: list, tracks: list[TrackSummary], limit: int = 200) -> 
     """片段合併的提示（domain/stitching.py 的 Hint）→ report_video_job 的 p_hints。
     只送兩個編號都有列給球隊管理員的（太短的碎片網站上看不到，問了也沒辦法答）。"""
     shown = {t.track for t in tracks}
+    ok = [h for h in hints if h.a in shown and h.b in shown and h.a != h.b]
+    pairs: dict[float, int] = {}
+    for h in ok:
+        if h.kind == "crossing":
+            pairs[h.t] = pairs.get(h.t, 0) + 1
     out, seen = [], set()
-    for h in hints:
-        if h.a in shown and h.b in shown and h.a != h.b and (h.a, h.b) not in seen:
-            seen.add((h.a, h.b))
-            out.append({"a_no": h.a, "b_no": h.b, "kind": h.kind, "t": round(h.t, 1), "score": round(h.score, 3)})
+    for h in ok:
+        kind = h.kind
+        if kind == "crossing" and pairs[h.t] < 2:      # 另一半沒列出來：當成「可能是同一人」來問
+            kind = "same"
+        if (h.a, h.b) in seen:
+            continue
+        seen.add((h.a, h.b))
+        out.append({"a_no": h.a, "b_no": h.b, "kind": kind, "t": round(h.t, 1), "score": round(h.score, 3)})
     return out[:limit]

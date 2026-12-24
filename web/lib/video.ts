@@ -142,18 +142,18 @@ export function hintQuestions(hints: VideoHint[], tracks: VideoTrack[]): HintQue
   const out: HintQuestion[] = [];
   const crossing = open.filter((h) => h.kind === "crossing");
   const used = new Set<string>();
+  const lone: VideoHint[] = [];
   for (const h of crossing) {
     if (used.has(h.id)) continue;
-    const mate = crossing.find((x) => !used.has(x.id) && x.id !== h.id && Number(x.t) === Number(h.t)
+    const mate = crossing.find((x) => !used.has(x.id) && x.id !== h.id && Math.abs(Number(x.t) - Number(h.t)) <= 2
       && x.a_no !== h.a_no && x.b_no !== h.b_no);
-    if (!mate) continue;
+    if (!mate) { lone.push(h); continue; }       // 另一半沒列出來：當成「是不是同一人」來問
     used.add(h.id); used.add(mate.id);
     const [b1, b2] = [no.get(h.b_no)!, no.get(mate.b_no)!];
     if (b1.player_id && b2.player_id) continue;
     out.push({ kind: "crossing", hints: [h, mate], a1: no.get(h.a_no)!, a2: no.get(mate.a_no)!, b1, b2, t: Number(h.t) });
   }
-  for (const h of open) {
-    if (h.kind !== "same") continue;
+  for (const h of [...open.filter((x) => x.kind === "same"), ...lone]) {
     const a = no.get(h.a_no)!, b = no.get(h.b_no)!;
     if (a.player_id && b.player_id) continue;
     out.push({ kind: "same", hint: h, a, b });
