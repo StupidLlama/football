@@ -23,15 +23,20 @@ from domain.tracking import PLAYER, Detection
 
 @dataclass(frozen=True)
 class StitchRules:
-    max_gap_s: float = 4.0          # 斷掉幾秒內還可以接
+    max_gap_s: float = 15.0         # 斷掉幾秒內還可以接
     cut_gap_s: float = 0.6          # 同一個編號中間斷超過這麼久，先切開重新判斷
     max_speed: float = 5.5          # 一秒最多跑幾個身高（約 10 m/s）
     margin: float = 1.0             # 位置誤差容許幾個身高（框會抖）
-    max_color: float = 60.0         # 顏色差多少以內才可能是同一人（RGB 距離，0–441）
+    max_color: float = 100.0        # 顏色差多少以內才可能是同一人（RGB 距離，0–441）
     max_size: float = 0.35          # 身高差幾成以內（遠近造成的變化）
-    w_color: float = 1.0            # 成本裡顏色的比重
-    w_gap: float = 0.1              # 成本裡「斷越久越不確定」的比重（每秒）
+    w_color: float = 0.1            # 成本裡顏色的比重（小球員顏色很雜，主要拿來擋不同隊，不太拿來比）
+    w_gap: float = 1.5              # 成本裡「斷越久越不確定」的比重（每秒算幾個身高）
+    w_size: float = 0.0             # 成本裡身高差的比重
+    sure: float = 0.0               # 只接「明顯最像」的：第二像的成本要多這麼多（前後兩邊都要），不然寧可不接（少接一次 = 管理員點一次；接錯 = 點兩次）
+    same_track: float = 0.5         # 原本就是同一個 ByteTrack 編號（被我們切開的）→ 成本減這麼多（ByteTrack 大部分時候是對的）
     tie: float = 0.15               # 兩種配法成本差不到這個 → 算分不出來，記成待定
+    crowd: float = 0.0              # 兩個人靠這麼近（幾個身高）時 ByteTrack 最容易換錯人：進出人群的地方都先切開，0 = 不切
+    event: float = 0.0              # 旁邊（幾個身高內）有別的編號剛出現或消失 → 可能兩個人被框成一個又分開，也切開；0 = 不切
     aspect: float = 4096 / 1080     # 畫面寬 ÷ 高（x、y 是畫面比例，要換回同一把尺）
 
 
@@ -95,12 +100,32 @@ def _hstep(a: Detection, b: Detection, aspect: float) -> float:
     return hypot((b.x - a.x) * aspect, b.y - a.y) / h
 
 
-def cut_pieces(dets: list[Detection], rules: StitchRules) -> list[Piece]:
-    """每個 ByteTrack 編號照時間排好，斷太久或跳太遠就切開。"""
-    by_track: dict[int, list[Detection]] = {}
+def _crowded(dets: list[Detection], rules: StitchRules) -> set[int]:
+    """哪些框旁邊 crowd 個身高內有別人（用 id(框) 記）。同一秒的框先照 x 排，只比附近的。"""
+    out: set[int] = set()
+    if rules.crowd <= 0:
+        return out
+    by_t: dict[float, list[Detection]] = {}
     for d in dets:
-        if d.kind == PLAYER and d.track >= 0:
-            by_track.setdefault(d.track, []).append(d)
+        by_t.setdefault(d.t, []).append(d)
+    for ds in by_t.values():
+        ds.sort(key=lambda d: d.x)
+        for i, a in enumerate(ds):
+            for b in ds[i + 1:]:
+                if (b.x - a.x) * rules.aspect > rules.crowd * max(a.h, b.h):
+                    break
+                if b.track != a.track and _hstep(a, b, rules.aspect) <= rules.crowd:
+                    out |= {id(a), id(b)}
+    return out
+
+
+def cut_pieces(dets: list[Detection], rules: StitchRules) -> list[Piece]:
+    """每個 ByteTrack 編號照時間排好；斷太久、跳太遠、或進出人群（最容易換錯人）就切開。"""
+    by_track: dict[int, list[Detection]] = {}
+    players = [d for d in dets if d.kind == PLAYER and d.track >= 0]
+    crowded = _crowded(players, rules)
+    for d in players:
+        by_track.setdefault(d.track, []).append(d)
     pieces: list[Piece] = []
     for tid in sorted(by_track):
         cur: Piece | None = None
@@ -109,13 +134,38 @@ def cut_pieces(dets: list[Detection], rules: StitchRules) -> list[Piece]:
                 prev = cur.dets[-1]
                 dt = d.t - prev.t
                 too_far = _hstep(prev, d, rules.aspect) > rules.margin + rules.max_speed * dt
-                if dt > rules.cut_gap_s or too_far:
+                if dt > rules.cut_gap_s or too_far or ((id(prev) in crowded) != (id(d) in crowded)):
                     cur = None
             if cur is None:
                 cur = Piece(len(pieces), tid)
                 pieces.append(cur)
             cur.dets.append(d)
-    return pieces
+    return _cut_at_events(pieces, rules) if rules.event > 0 else pieces
+
+
+def _cut_at_events(pieces: list[Piece], rules: StitchRules) -> list[Piece]:
+    """別的段在旁邊開始或結束的那一格，把這段切開（只切一輪：用原本的開始／結束點）。"""
+    events = sorted([(p.start, p.dets[0], p.id) for p in pieces] + [(p.end, p.dets[-1], p.id) for p in pieces],
+                    key=lambda e: e[0])
+    times = [e[0] for e in events]
+    out: list[Piece] = []
+    for p in pieces:
+        cut_at: set[float] = set()
+        lo, hi = bisect_right(times, p.start), bisect_right(times, p.end)
+        if lo < hi:
+            at = {d.t: d for d in p.dets}
+            for t, d, pid in events[lo:hi]:
+                mine = at.get(t)
+                if pid != p.id and mine is not None and t < p.end and _hstep(mine, d, rules.aspect) <= rules.event:
+                    cut_at.add(t)
+        cur = Piece(len(out), p.track)
+        out.append(cur)
+        for d in p.dets:
+            if d.t in cut_at and cur.dets:
+                cur = Piece(len(out), p.track)
+                out.append(cur)
+            cur.dets.append(d)
+    return out
 
 
 def _velocity(p: Piece, at_end: bool, window: float = 1.0) -> tuple[float, float]:
@@ -155,9 +205,9 @@ def link_cost(a: Piece, b: Piece, rules: StitchRules) -> float | None:
     cd = _color_dist(a.edge_color(True), b.edge_color(False))
     if cd is not None and cd > rules.max_color:
         return None
-    pos = _hstep(guess, first, rules.aspect) / reach     # 0 = 剛好在預測的位置，1 = 最遠跑得到的地方
-    return pos + rules.w_color * (cd or 0) / rules.max_color + size + rules.w_gap * gap
-
+    pos = _hstep(guess, first, rules.aspect)             # 跟預測的位置差幾個身高
+    same = rules.same_track if a.track == b.track else 0.0
+    return pos + rules.w_gap * gap + rules.w_color * (cd or 0) / rules.max_color + rules.w_size * size - same
 
 def _find(parent: dict[int, int], i: int) -> int:
     while parent[i] != i:
@@ -182,10 +232,22 @@ def stitch(dets: list[Detection], rules: StitchRules = StitchRules()) -> StitchR
     cands.sort(key=lambda l: l.cost)
 
     # 便宜的先接（貪婪）；每段最多一個前一段、一個後一段
+    best_a: dict[int, list[float]] = {}
+    best_b: dict[int, list[float]] = {}
+    for l in cands:                                   # 已照成本排好：每段記最便宜的兩個
+        if len(best_a.setdefault(l.a, [])) < 2:
+            best_a[l.a].append(l.cost)
+        if len(best_b.setdefault(l.b, [])) < 2:
+            best_b[l.b].append(l.cost)
+
+    def clear(l: Link) -> bool:
+        ra, rb = best_a[l.a], best_b[l.b]
+        return all(len(r) < 2 or r[1] - l.cost >= rules.sure for r in (ra, rb))
+
     nxt: dict[int, Link] = {}
     prv: dict[int, Link] = {}
     for l in cands:
-        if l.a in nxt or l.b in prv:
+        if l.a in nxt or l.b in prv or (rules.sure > 0 and not clear(l)):
             continue
         nxt[l.a], prv[l.b] = l, l
 
