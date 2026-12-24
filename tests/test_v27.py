@@ -182,4 +182,5 @@ def test_privacy_policy_mentions_practices_without_new_version():
     privacy = _web("app/privacy/page.tsx")
     assert "比賽和練習" in privacy and "出席／請假回覆" in privacy
     # v2.7 只改文字、沒換版本號；v2.8 因為隊友看得到前幾季的能力自評才換成 2026-10-13（見 test_v28）
-    assert 'POLICY_VERSION = "2026-10-13"' in _web("lib/policies.ts")
+    v = re.search(r'POLICY_VERSION = "([\d-]+)"', _web("lib/policies.ts")).group(1)
+    assert v >= "2026-10-13"   # v3.1.2 又換成 2026-12-24（人像小圖）

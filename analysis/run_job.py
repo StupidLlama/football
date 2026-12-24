@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from adapters.video import failed, hints_payload, phase_progress, report, tracks_payload  # noqa: E402
+from adapters.video import failed, hints_payload, phase_progress, report, thumbs_payload, tracks_payload  # noqa: E402
 from domain.stitching import stitch  # noqa: E402
 from domain.tracking import summarize  # noqa: E402
 from domain.video import HARD, REJECT, Verdict, VideoInfo, check_info, judge  # noqa: E402
@@ -125,6 +125,15 @@ def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
         glued = stitch(dets, load_stitching(aspect=info.width / info.height if info.height else None))
         tracks = summarize(glued.detections, trules)
         extra = {"p_tracks": tracks_payload(tracks), "p_hints": hints_payload(glued.hints, tracks)}
+        try:   # v3.1.2 每個編號 3 張小圖（只有球隊管理員看得到、30 天後刪掉）；失敗不影響其他結果
+            from domain.snapshots import pick_shots
+            from infra.video.thumbs import make_thumbs
+            shots = pick_shots(glued.detections, [t.track for t in tracks],
+                               aspect=info.width / info.height if info.height else 1.0)
+            extra["p_thumbs"] = thumbs_payload(make_thumbs(video, shots), tracks)
+            print(f"\n小圖：{len(extra['p_thumbs'])} 張")
+        except Exception as e:  # noqa: BLE001
+            print(f"\n（小圖做不出來：{type(e).__name__}，不影響追蹤結果）")
         print(f"\n片段合併：{glued.pieces} 段 → {glued.people} 個編號；列出 {len(tracks)} 個，"
               f"{len(extra['p_hints'])} 題留給球隊管理員")
         try:   # 每一格的結果存在影片旁邊（使用者自己的 Drive），v3.2 算跑動距離會用到；不送到網站

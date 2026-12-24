@@ -285,3 +285,67 @@ def test_hints_payload_lone_crossing_becomes_same():
     tracks = [TrackSummary(n, 0, 30, 30, 0.5, 0.5, None) for n in (1, 2, 3)]
     hints = [Hint(1, 3, CROSSING, 10, 0.5), Hint(2, 9, CROSSING, 10, 0.5), Hint(5, 6, CROSSING, 20, 0.5)]
     assert [h["kind"] for h in hints_payload(hints, tracks)] == ["same"]
+
+
+# ---------- v3.1.2 人像小圖 ----------
+from adapters.video import thumbs_payload  # noqa: E402
+from domain.snapshots import ShotRules, pick_shots  # noqa: E402
+
+MIG19 = (Path(__file__).resolve().parent.parent / "supabase" / "migrations" / "0019_track_thumbs.sql").read_text(encoding="utf-8")
+WEB = Path(__file__).resolve().parent.parent / "web"
+
+
+def _p(t, no, x, y=0.5, h=0.1):
+    return Detection(t, no, "player", x, y, 0.03, h, 0.8)
+
+
+def test_pick_shots_prefers_big_and_alone():
+    dets = [_p(0, 1, 0.5, h=0.1), _p(0, 2, 0.51),            # 0 秒：旁邊有人
+            _p(1, 1, 0.5, h=0.08),                           # 1 秒：自己一個（比較小也選這個）
+            _p(2, 1, 0.5, h=0.12), _p(3, 1, 0.5, h=0.15),
+            _p(4, 1, 0.995, h=0.3),                          # 碰到畫面邊邊：不要
+            _p(5, 1, 0.5, h=0.09)]
+    shots = pick_shots(dets, [1], rules=ShotRules(per_track=3))
+    assert [d.t for d in shots[1]] == [1, 3, 5]
+    assert pick_shots(dets, [9]) == {}
+
+
+def test_thumbs_payload_filters():
+    tracks = [TrackSummary(n, 0, 30, 30, 0.5, 0.5, None) for n in (1, 2)]
+    ok = "/9j/" + "A" * 200
+    items = [{"track_no": 1, "idx": 0, "t": 1.23, "jpeg": ok}, {"track_no": 1, "idx": 0, "t": 2, "jpeg": ok},
+             {"track_no": 9, "idx": 0, "t": 1, "jpeg": ok}, {"track_no": 2, "idx": 3, "t": 1, "jpeg": ok},
+             {"track_no": 2, "idx": 1, "t": 1, "jpeg": "<svg>"}]
+    assert thumbs_payload(items, tracks) == [{"track_no": 1, "idx": 0, "t": 1.2, "jpeg": ok}]
+
+
+def test_thumbs_payload_keys_match_database():
+    cols = re.findall(r"as p\((.*?)\);", MIG19, re.S)[-1]
+    assert {c.strip().split()[0] for c in cols.split(",")} == {"track_no", "idx", "t", "jpeg"}
+
+
+def test_0019_permissions():
+    assert "alter table public.video_track_thumbs enable row level security" in MIG19
+    assert "create trigger video_track_thumbs_season_guard" in MIG19
+    assert not re.search(r"grant [^;]*(insert|update|delete)[^;]* on public\.video_track_thumbs", MIG19)
+    policy = MIG19.split("create policy video_track_thumbs_select")[1].split(";")[0]
+    assert "can_manage(team_id)" in policy and "30 days" in policy        # 只有球隊管理員、30 天
+    assert "revoke all on function public.purge_video_thumbs() from authenticated" in MIG19
+    assert "perform public.purge_video_thumbs()" in MIG19
+
+
+def test_thumb_encoding_size():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    from infra.video.thumbs import THUMB_H, THUMB_W, crop_person, encode_jpeg
+    frame = (np.random.default_rng(0).integers(0, 255, (1080, 1920, 3))).astype(np.uint8)
+    img = crop_person(frame, _p(0, 1, 0.5, h=0.2))
+    assert img.shape == (THUMB_H, THUMB_W, 3)
+    s = encode_jpeg(img)
+    assert s and s.startswith("/9j/") and len(s) <= 8000
+
+
+def test_policy_mentions_thumbs_and_bumped():
+    privacy = (WEB / "app/privacy/page.tsx").read_text(encoding="utf-8")
+    assert "人像小圖" in privacy and "30 天後自動刪除" in privacy and "只有該隊的球隊管理員看得到" in privacy
+    assert 'POLICY_VERSION = "2026-12-24"' in (WEB / "lib/policies.ts").read_text(encoding="utf-8")

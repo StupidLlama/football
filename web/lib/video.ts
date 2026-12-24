@@ -20,6 +20,9 @@ export type VideoHint = {
   t: number; score: number; answer: "yes" | "no" | null; answered_by: string | null; answered_at: string | null;
 };
 
+/** v3.1.2 追蹤編號的小圖（64×106 JPEG，base64）。只有球隊管理員讀得到，30 天後刪掉。 */
+export type VideoThumb = { video_id: string; track_no: number; idx: number; t: number; jpeg: string };
+
 export const REASON_TEXT: Record<string, string> = {
   resolution: "解析度不到 1080p",
   fps: "幀率要在每秒 25–60 格",
@@ -178,4 +181,19 @@ export function fixesLeft(tracks: VideoTrack[], questions: HintQuestion[]): { un
 /** 把握度白話：0.8 →「很像」、0.5 →「有點像」、更低 →「不太確定」。 */
 export function confidenceText(score: number): string {
   return score >= 0.7 ? "很像" : score >= 0.45 ? "有點像" : "不太確定";
+}
+
+// ---------- v3.1.2 小圖 ----------
+
+/** 依編號分組，每組照時間先後（idx）。 */
+export function thumbsByTrack(thumbs: VideoThumb[]): Map<number, VideoThumb[]> {
+  const out = new Map<number, VideoThumb[]>();
+  for (const t of thumbs) out.set(t.track_no, [...(out.get(t.track_no) ?? []), t]);
+  for (const list of out.values()) list.sort((a, b) => a.idx - b.idx);
+  return out;
+}
+
+/** 小圖的網址：只接受 JPEG 的 base64（資料庫也檢查過），其他一律不顯示。 */
+export function thumbSrc(jpeg: string): string | null {
+  return /^\/9j\/[A-Za-z0-9+/]+=*$/.test(jpeg) ? `data:image/jpeg;base64,${jpeg}` : null;
 }

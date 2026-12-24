@@ -59,7 +59,7 @@ def test_selected_columns_exist():
                 "profile": "profiles", "guard": "coach_code_guard", "code": "coach_codes", "fixture": "fixtures", "duty": "duties",
                 "contact": "contact_messages", "match": "matches", "attendance": "attendance", "message": "messages",
                 "practice": "practices", "practiceAttendance": "practice_attendance", "video": "match_videos",
-                "track": "video_tracks", "hint": "video_track_hints"}
+                "track": "video_tracks", "hint": "video_track_hints", "thumb": "video_track_thumbs"}
     block = re.search(r"const COLS = \{(.*?)\n\};", API, re.S).group(1)
     found = dict(re.findall(r'(\w+): "([^"]+)"', block))
     assert set(found) == set(table_of)

@@ -151,7 +151,8 @@ def test_attendance_rate_only_for_self_and_managers():
 
 
 def test_policy_version_bumped_for_v28():
-    assert 'POLICY_VERSION = "2026-10-13"' in _w("lib/policies.ts")
+    v = re.search(r'POLICY_VERSION = "([\d-]+)"', _w("lib/policies.ts")).group(1)
+    assert v >= "2026-10-13"   # v3.1.2 又換成 2026-12-24（見 test_v311）
     assert "賽季進步" in _w("app/privacy/page.tsx")
 
 

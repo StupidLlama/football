@@ -4,12 +4,12 @@
 // - 勾好幾個編號 →「都是 某某」一次對應
 // - AI 沒把握的地方變成問題：「編號 b 是不是編號 a？」「擦身而過之後有沒有換人？」
 // - 上面顯示「還要修幾次」。沒有畫面截圖：時間＋畫面位置讓球隊管理員自己對照影片。
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { answerVideoHint, assignVideoTracks, getVideoHints, getVideoTracks } from "@/lib/api";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { answerVideoHint, assignVideoTracks, getVideoHints, getVideoThumbs, getVideoTracks } from "@/lib/api";
 import { useTeamView } from "@/lib/team";
 import {
-  clock, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, screenArea, trackLine,
-  type CrossQuestion, type SameQuestion, type VideoHint, type VideoTrack,
+  clock, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, screenArea, thumbSrc, thumbsByTrack, trackLine,
+  type CrossQuestion, type SameQuestion, type VideoHint, type VideoThumb, type VideoTrack,
 } from "@/lib/video";
 import { Kpi, useToast } from "./ui";
 
@@ -18,6 +18,8 @@ export function VideoTracks({ videoId }: { videoId: string }) {
   const say = useToast();
   const [tracks, setTracks] = useState<VideoTrack[] | null>(null);
   const [hints, setHints] = useState<VideoHint[]>([]);
+  const [thumbs, setThumbs] = useState<VideoThumb[]>([]);
+  const [zoom, setZoom] = useState<number | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,10 +30,12 @@ export function VideoTracks({ videoId }: { videoId: string }) {
     let alive = true;
     getVideoTracks(videoId).then((t) => { if (alive) setTracks(t); }).catch(() => { if (alive) setTracks([]); });
     getVideoHints(videoId).then((h) => { if (alive) setHints(h); }).catch(() => { if (alive) setHints([]); });
+    getVideoThumbs(videoId).then((t) => { if (alive) setThumbs(t); }).catch(() => { if (alive) setThumbs([]); });
     return () => { alive = false; };
   }, [videoId]);
 
   const questions = useMemo(() => (tracks ? hintQuestions(hints, tracks) : []), [hints, tracks]);
+  const pics = useMemo(() => thumbsByTrack(thumbs), [thumbs]);
   if (!tracks || tracks.length === 0) return null;
 
   const nameOf = (id: string | null) => {
@@ -88,12 +92,14 @@ export function VideoTracks({ videoId }: { videoId: string }) {
       )}
       <span className="swatch" style={{ background: t.color ?? "transparent" }} aria-hidden />
       <span className="num" style={{ fontWeight: 600, minWidth: 48 }}>編號 {t.track_no}</span>
+      <ThumbStrip list={pics.get(t.track_no)} no={t.track_no} onOpen={setZoom} />
       <span className="muted" style={{ fontSize: 13, flex: 1, minWidth: 0 }}>{trackLine(t)}</span>
     </li>
   );
 
   return (
     <div className="stack" style={{ gap: 10 }}>
+      <ThumbZoom no={zoom} list={zoom === null ? undefined : pics.get(zoom)} onClose={() => setZoom(null)} />
       <p style={{ margin: 0, fontWeight: 700 }}>追蹤編號</p>
       <div className="kpis">
         <Kpi label="對應好的球員" value={<span className="num">{groups.length}</span>} sub={`${tracks.length - left.unassigned} 個編號`} />
@@ -107,7 +113,7 @@ export function VideoTracks({ videoId }: { videoId: string }) {
           <p className="faint" style={{ margin: 0, fontSize: 13 }}>跳到影片那個時間、看畫面那個位置，回答下面的問題。答一題通常就省掉好幾次對應。</p>
           <ul className="track-list">
             {questions.slice(0, 10).map((q) => (q.kind === "same"
-              ? <SameRow key={q.hint.id} q={q} nameOf={nameOf} playerSelect={playerSelect} busy={busy}
+              ? <SameRow key={q.hint.id} q={q} nameOf={nameOf} pics={pics} onOpen={setZoom} playerSelect={playerSelect} busy={busy}
                          onYes={(player) => run(async () => {
                            if (player && !(await assign([q.a, q.b].filter((t) => !t.player_id).map((t) => t.id), player))) return;
                            await answer([q.hint], "yes");
@@ -117,7 +123,7 @@ export function VideoTracks({ videoId }: { videoId: string }) {
                            if (pb && !(await assign([q.b.id], pb))) return;
                            await answer([q.hint], "no");
                          })} />
-              : <CrossRow key={q.hints[0].id} q={q} nameOf={nameOf} busy={busy}
+              : <CrossRow key={q.hints[0].id} q={q} nameOf={nameOf} pics={pics} onOpen={setZoom} busy={busy}
                           onPick={(swapped) => run(async () => {
                             const plan = crossingPlan(q, swapped);
                             for (const p of plan) if (!(await assign([p.track], p.player))) return;
@@ -165,10 +171,67 @@ export function VideoTracks({ videoId }: { videoId: string }) {
 }
 
 type NameOf = (id: string | null) => string;
+type Pics = Map<number, VideoThumb[]>;
+
+/** 一個編號的小圖（縮成一半大小排一排），按下去放大。沒有小圖（一般球員、超過 30 天）就什麼都不顯示。 */
+function ThumbStrip({ list, no, onOpen }: { list?: VideoThumb[]; no: number; onOpen: (no: number) => void }) {
+  if (!list || list.length === 0) return null;
+  return (
+    <button type="button" className="thumb-strip" onClick={() => onOpen(no)} aria-label={`放大編號 ${no} 的小圖`}>
+      {list.map((p) => {
+        const src = thumbSrc(p.jpeg);
+        return src ? <img key={p.idx} src={src} alt="" width={32} height={53} /> : null;
+      })}
+    </button>
+  );
+}
+
+/** 問題裡的兩個編號並排：「編號 18 → 編號 74」。 */
+function PairPics({ a, b, pics, onOpen }: { a: number; b: number; pics: Pics; onOpen: (no: number) => void }) {
+  if (!pics.get(a)?.length && !pics.get(b)?.length) return null;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 6 }}>
+      <span className="faint num" style={{ fontSize: 13 }}>{a}</span><ThumbStrip list={pics.get(a)} no={a} onOpen={onOpen} />
+      <span className="faint" aria-hidden>→</span>
+      <span className="faint num" style={{ fontSize: 13 }}>{b}</span><ThumbStrip list={pics.get(b)} no={b} onOpen={onOpen} />
+    </div>
+  );
+}
+
+/** 放大看：原本的大小 ×2，下面寫每張的時間。 */
+function ThumbZoom({ no, list, onClose }: { no: number | null; list?: VideoThumb[]; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (no !== null && !d.open) { try { d.showModal(); } catch { d.setAttribute("open", ""); } }
+    if (no === null && d.open) d.close();
+  }, [no]);
+  return (
+    <dialog ref={ref} className="update-pop" aria-labelledby="thumb-zoom-h" onClose={onClose}>
+      <h2 id="thumb-zoom-h" style={{ margin: "0 0 12px", fontSize: 22 }}>編號 {no}</h2>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+        {(list ?? []).map((p) => {
+          const src = thumbSrc(p.jpeg);
+          return src ? (
+            <figure key={p.idx} style={{ margin: 0 }}>
+              <img src={src} alt={`編號 ${no} 在 ${clock(p.t)}`} width={128} height={212} className="thumb-big" />
+              <figcaption className="faint num" style={{ fontSize: 13 }}>{clock(p.t)}</figcaption>
+            </figure>
+          ) : null;
+        })}
+      </div>
+      <p className="faint" style={{ fontSize: 13, margin: "10px 0 0" }}>小圖只有球隊管理員看得到，分析完 30 天後自動刪掉。</p>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+        <button className="btn btn-line btn-sm" onClick={() => ref.current?.close()}>關閉</button>
+      </div>
+    </dialog>
+  );
+}
 
 /** 先問「是不是同一個人」；選「是」再選是誰（可以跳過），選「不是」再分別選兩個編號是誰（不知道可以空著）。 */
-function SameRow({ q, nameOf, playerSelect, busy, onYes, onNo }: {
-  q: SameQuestion; nameOf: NameOf; busy: boolean;
+function SameRow({ q, nameOf, pics, onOpen, playerSelect, busy, onYes, onNo }: {
+  q: SameQuestion; nameOf: NameOf; busy: boolean; pics: Pics; onOpen: (no: number) => void;
   playerSelect: (value: string, onChange: (id: string) => void, label: string, empty?: string) => ReactNode;
   onYes: (player: string | null) => void; onNo: (a: string | null, b: string | null) => void;
 }) {
@@ -182,6 +245,7 @@ function SameRow({ q, nameOf, playerSelect, busy, onYes, onNo }: {
   return (
     <li style={{ display: "block" }}>
       <div style={{ fontWeight: 600 }}>{tag(q.a)} 和 {tag(q.b)} 是同一個人嗎？</div>
+      <PairPics a={q.a.track_no} b={q.b.track_no} pics={pics} onOpen={onOpen} />
       <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>
         看影片 <span className="num">{clock(q.hint.t)}</span> 左右、畫面{screenArea(Number(q.b.x), Number(q.b.y))}：
         編號 {q.a.track_no} 跟丟之後，編號 {q.b.track_no} 出現。AI 覺得{confidenceText(Number(q.hint.score))}。
@@ -217,8 +281,8 @@ function SameRow({ q, nameOf, playerSelect, busy, onYes, onNo }: {
   );
 }
 
-function CrossRow({ q, nameOf, busy, onPick }: {
-  q: CrossQuestion; nameOf: NameOf; busy: boolean; onPick: (swapped: boolean) => void;
+function CrossRow({ q, nameOf, pics, onOpen, busy, onPick }: {
+  q: CrossQuestion; nameOf: NameOf; busy: boolean; pics: Pics; onOpen: (no: number) => void; onPick: (swapped: boolean) => void;
 }) {
   const ready = Boolean(q.a1.player_id && q.a2.player_id);
   const n1 = q.a1.player_id ? nameOf(q.a1.player_id) : `編號 ${q.a1.track_no}`;
@@ -229,6 +293,8 @@ function CrossRow({ q, nameOf, busy, onPick }: {
         <span className="num" style={{ fontWeight: 600 }}>{clock(q.t)}</span>{" "}
         {n1} 和 {n2} 在畫面{screenArea(Number(q.b1.x), Number(q.b1.y))}擦身而過，之後是誰？
       </div>
+      <PairPics a={q.a1.track_no} b={q.b1.track_no} pics={pics} onOpen={onOpen} />
+      <PairPics a={q.a2.track_no} b={q.b2.track_no} pics={pics} onOpen={onOpen} />
       {ready ? (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
           <button className="btn btn-line btn-sm" disabled={busy} onClick={() => onPick(false)}>

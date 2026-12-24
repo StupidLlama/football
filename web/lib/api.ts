@@ -7,7 +7,7 @@ import type { Scores } from "./rating";
 import type { CareerResult } from "./career";
 import type { ProgressResult, TeamProgressResult } from "./progress";
 import type { PracticeRow } from "./practice-import";
-import type { MatchVideo, VideoHint, VideoTrack } from "./video";
+import type { MatchVideo, VideoHint, VideoThumb, VideoTrack } from "./video";
 
 export type Role = "player" | "coach";
 export type Team = {
@@ -102,6 +102,7 @@ const COLS = {
   video: "id, team_id, match_id, file_name, status, progress, grade, reasons, width, height, fps, seconds, error, created_at, updated_at",
   track: "id, video_id, team_id, track_no, team_side, color, first_s, last_s, seen_s, x, y, player_id, assigned_at",
   hint: "id, video_id, team_id, a_no, b_no, kind, t, score, answer, answered_by, answered_at",
+  thumb: "video_id, track_no, idx, t, jpeg",
 };
 
 // 欄位清單是變數（COLS），supabase-js 沒辦法從字串推出型別，所以在這裡統一轉成我們自己定義的型別。
@@ -369,6 +370,12 @@ export async function getVideoHints(video: string): Promise<VideoHint[]> {
   const r = await supabase().from("video_track_hints").select(COLS.hint).eq("video_id", video)
     .order("kind", { ascending: true }).order("score", { ascending: false });
   return must<VideoHint[]>(r, "提示");
+}
+
+/** v3.1.2 小圖（只有球隊管理員讀得到；一般球員拿到空的）。 */
+export async function getVideoThumbs(video: string): Promise<VideoThumb[]> {
+  const r = await supabase().from("video_track_thumbs").select(COLS.thumb).eq("video_id", video);
+  return must<VideoThumb[]>(r, "小圖");
 }
 
 /** v3.1.1 球隊管理員：好幾個編號一次對應到同一位球員（null = 全部清掉）。 */

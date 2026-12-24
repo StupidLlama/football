@@ -1,7 +1,7 @@
 // v3.1.1 修正工具：依球員分組、提示問題、擦身而過照猜或反過來、還要修幾次。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, type VideoHint, type VideoTrack } from "../lib/video.ts";
+import { thumbSrc, thumbsByTrack, type VideoThumb, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, type VideoHint, type VideoTrack } from "../lib/video.ts";
 
 const tr = (no: number, player: string | null = null, first = 0, seen = 10): VideoTrack => ({
   id: `t${no}`, video_id: "v", team_id: "x", track_no: no, team_side: null, color: null,
@@ -53,4 +53,14 @@ test("擦身而過只剩一半（另一個編號太短沒列出來）：當成�
   // 兩條的秒數差一點點也合成一題
   const q2 = hintQuestions([hint("x", 1, 3, "crossing", 118), hint("y", 2, 4, "crossing", 119.4)], [tr(1), tr(2), tr(3), tr(4)]);
   assert.deepEqual(q2.map((q) => q.kind), ["crossing"]);
+});
+
+test("v3.1.2 小圖：依編號分組、照時間排；只接受 JPEG base64", () => {
+  const th = (no: number, idx: number): VideoThumb => ({ video_id: "v", track_no: no, idx, t: idx, jpeg: "/9j/AAAA" });
+  const m = thumbsByTrack([th(3, 2), th(3, 0), th(5, 1)]);
+  assert.deepEqual(m.get(3)?.map((x) => x.idx), [0, 2]);
+  assert.equal(m.get(5)?.length, 1);
+  assert.equal(thumbSrc("/9j/AAAA"), "data:image/jpeg;base64,/9j/AAAA");
+  assert.equal(thumbSrc("<svg onload=x>"), null);
+  assert.equal(thumbSrc("/9j/AA\"><script>"), null);
 });

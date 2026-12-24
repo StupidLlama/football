@@ -62,3 +62,16 @@ def hints_payload(hints: list, tracks: list[TrackSummary], limit: int = 200) -> 
         seen.add((h.a, h.b))
         out.append({"a_no": h.a, "b_no": h.b, "kind": kind, "t": round(h.t, 1), "score": round(h.score, 3)})
     return out[:limit]
+
+
+def thumbs_payload(thumbs: list[dict], tracks: list[TrackSummary], limit: int = 300) -> list[dict]:
+    """v3.1.2 小圖 → report_video_job 的 p_thumbs：只送有列出來的編號、每張最多 3 張、不合格的丟掉（0019 會整包退回）。"""
+    shown = {t.track for t in tracks}
+    out, seen = [], set()
+    for th in thumbs:
+        key = (th.get("track_no"), th.get("idx"))
+        jpeg = th.get("jpeg") or ""
+        if key[0] in shown and key[1] in (0, 1, 2) and key not in seen and 100 <= len(jpeg) <= 8000 and jpeg.startswith("/9j/"):
+            seen.add(key)
+            out.append({"track_no": key[0], "idx": key[1], "t": round(float(th.get("t", 0)), 1), "jpeg": jpeg})
+    return out[:limit]

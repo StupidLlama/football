@@ -178,6 +178,12 @@
 - `video_track_hints`：本隊看得到；寫入只能經過函式；掛 `season_guard`；只有編號、秒數、把握度，沒有畫面、沒有名字。不放進 `export_my_data`（不是某個人的資料）。
 - `assign_video_tracks`（一次 1–100 個）：全部都要找得到、屬於同一隊、球隊管理員、球員也是本隊的，不然整批不做。`answer_video_hint`：只有球隊管理員、回答只能 yes／no／null。
 
+## v3.1.2：人像小圖 `video_track_thumbs`、`report_video_job` 多 `p_thumbs`（2026-12-24）
+
+- 第一次存「畫面」：每個追蹤編號最多 3 張 64×106 的 JPEG（看得出球衣、身形，臉看不清楚）。使用者決定放在網站上，配套：**只有球隊管理員（`can_manage`）讀得到**、**30 天後 RLS 看不到並刪除**（`purge_video_thumbs`，每次回報順便清；有 pg_cron 就每天清）、刪影片分析一起刪、不放進 `export_my_data`、隱私權政策加一段並升 `POLICY_VERSION`（畫面裡可能有沒同意政策的對手和裁判，所以只給管理員、而且不留）。
+- 寫入只能經過 `report_video_job`（權杖只能寫自己那一筆）：最多 300 張、編號要在這次的 `p_tracks` 裡、`(編號, 第幾張)` 不能重複、每張 100–8000 字而且一定是 `/9j/` 開頭的 base64（JPEG），資料表本身也有同樣的 check。網站顯示前再檢查一次（`lib/video.ts` 的 `thumbSrc`），只做成 `data:image/jpeg;base64,` 的 `<img>`，不會被當成 SVG／HTML 執行；CSP 本來就允許 `img-src data:`。
+- `purge_video_thumbs` 是 security definer，從 public、anon、authenticated 都收回：只有 `report_video_job` 和 pg_cron 呼叫。給 anon 的函式還是只有 `get_shared_lineup`、`report_video_job`。
+
 ## 以後每一版要做的
 
 - 新資料表：開 RLS、在 migration 收回 anon、明確 grant 給 authenticated；屬於球隊的掛 `season_guard`；決定要不要放進 `export_my_data`（`tests/test_v210.py` 會擋）。

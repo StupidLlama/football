@@ -28,11 +28,11 @@
 
 ```
 app.py                     入口：頁面導覽、隊伍密碼（網站名稱 Football Analysis Potato 🥔）；v2.9 起 [site] moved_to 有值就只顯示搬家公告
-domain/                    Core：models.py、rating.py、positions.py、foot.py（慣用腳）、formations.py（陣型）、performance.py（表現評分權重）、fixture.py（聯賽比賽、裁判任務）、video.py（v3.0 影片品質規則）、tracking.py（v3.1 追蹤編號整理、球衣顏色分隊）
+domain/                    Core：snapshots.py（v3.1.2 每個編號挑哪幾格當小圖）、models.py、rating.py、positions.py、foot.py（慣用腳）、formations.py（陣型）、performance.py（表現評分權重）、fixture.py（聯賽比賽、裁判任務）、video.py（v3.0 影片品質規則）、tracking.py（v3.1 追蹤編號整理、球衣顏色分隊）
 stats/                     Inner shell：player.py、team.py、match.py、ranking.py（排行榜）、lineup.py + assignment.py（自動排人）、schedule.py（戰績、裁判任務）、referee.py（抽裁判，Picker 可替換）、tracking_eval.py（v3.1 追蹤準確度：偵測率、編號切換）、benchmark.py（v3.1.1 追蹤設定成績單：HOTA 簡化版、IDF1、每場要修幾次、速度門檻、排名；標準在 `[benchmark]`）
 adapters/                  Translate shell：form.py（表單翻譯）、repository.py（資料庫讀寫）、schedule.py（系際聯賽賽程表 → Fixture，修年份、合併儲存格）、video.py（品質結果 → report_video_job 參數、進度）
 infra/config.py            讀 config/*.toml → RatingRules、FormSpec、陣型、表現評分規則、影片門檻 [video]
-infra/video/               v3.0 OpenCV：quality.py（讀影片資訊、取樣量模糊／亮度／晃動／場地線）；v3.1 tracker.py（Ultralytics YOLO＋ByteTrack、球衣顏色、每格結果 CSV）
+infra/video/               v3.0 OpenCV：quality.py（讀影片資訊、取樣量模糊／亮度／晃動／場地線）；v3.1 tracker.py（Ultralytics YOLO＋ByteTrack、球衣顏色、每格結果 CSV）；v3.1.2 thumbs.py（切人像小圖、JPEG base64）
 infra/db.py                SQLite 連線；MIGRATIONS 只能往後加
 infra/sources.py           Google 試算表（有 secrets 時）/ data/team.xlsx
 infra/pipeline.py          組裝：來源 → 翻譯 → 資料庫
@@ -47,7 +47,7 @@ web/                       v2.2 Next.js 網站（Tools shell，TypeScript）：�
   lib/config.json          由 config/settings.toml 產生：py web/scripts/sync_config.py（不要手改）
   tests/                   node --test 的計算測試（npm test）
 backend/                   v2 後端（Tools shell）：main.py（FastAPI）、accounts.py（v2.1 帳號 API：加入、教練碼、認領、教練管理）、db.py（as_user = 用使用者身分查詢，RLS 生效）、auth.py（驗證 Supabase JWT）、importer.py（v1 資料匯入）、scripts/（migrate、rls_check）；v2.2 起網站不經過這個 API
-supabase/migrations/       v2 資料表與 RLS 的 SQL，編號只能往後加（0018_track_fixes.sql：v3.1.1 提示 video_track_hints、report_video_job 多 p_hints、assign_video_tracks、answer_video_hint；0017_tracks.sql：v3.1 追蹤編號 video_tracks、report_video_job 多 p_tracks、assign_video_track；0016_video_ux.sql：v3.0.1 不用填檔名、回報真檔名 p_file_name、renew_video_token；0015_video.sql：v3.0 影片分析 match_videos、權杖 video_tokens、create / cancel / report_video_job；0014_security.sql：v2.10 資安修補（能力表只能用函式寫、資料表字數上限、下載資料補齊）；0013_feedback.sql：聯絡我們升級成意見回饋、set_feedback_status / reply_feedback / mark_feedback_read；0012_seasons.sql：賽季系列 lineage_id、開新賽季 start_new_season、舊賽季唯讀 season_guard、進步資料 get_progress；0010_roster.sql：球隊管理員新增球員、改姓名／背號／隊長；0004_web.sql：網站用的資料表權限、submit_self_rating；0005_privacy.sql：同意紀錄、刪除帳號、下載資料、聯絡訊息；0006_career.sql：生涯開關 career_shared、set_career_shared、get_career）；supabase/tests/ 是權限測試
+supabase/migrations/       v2 資料表與 RLS 的 SQL，編號只能往後加（0019_track_thumbs.sql：v3.1.2 人像小圖 video_track_thumbs（只給球隊管理員、30 天刪）、report_video_job 多 p_thumbs、purge_video_thumbs；0018_track_fixes.sql：v3.1.1 提示 video_track_hints、report_video_job 多 p_hints、assign_video_tracks、answer_video_hint；0017_tracks.sql：v3.1 追蹤編號 video_tracks、report_video_job 多 p_tracks、assign_video_track；0016_video_ux.sql：v3.0.1 不用填檔名、回報真檔名 p_file_name、renew_video_token；0015_video.sql：v3.0 影片分析 match_videos、權杖 video_tokens、create / cancel / report_video_job；0014_security.sql：v2.10 資安修補（能力表只能用函式寫、資料表字數上限、下載資料補齊）；0013_feedback.sql：聯絡我們升級成意見回饋、set_feedback_status / reply_feedback / mark_feedback_read；0012_seasons.sql：賽季系列 lineage_id、開新賽季 start_new_season、舊賽季唯讀 season_guard、進步資料 get_progress；0010_roster.sql：球隊管理員新增球員、改姓名／背號／隊長；0004_web.sql：網站用的資料表權限、submit_self_rating；0005_privacy.sql：同意紀錄、刪除帳號、下載資料、聯絡訊息；0006_career.sql：生涯開關 career_shared、set_career_shared、get_career）；supabase/tests/ 是權限測試
 config/settings.toml       能力分類、表單欄位、位置適合度權重、回饋網址
 config/formations.toml     11 人制、8 人制陣型（位置、座標）
 config/performance.toml    比賽表現評分的維度與各位置權重（v4 才用）
@@ -71,6 +71,7 @@ docs/V3_0_SETUP.md         v3.0 上線步驟（0015、瀏覽器驗收、Colab �
 docs/V3_0_1_SETUP.md       v3.0.1 上線步驟（0016、三步驟、一格筆記本）
 docs/V3_1_SETUP.md         v3.1 上線步驟（0017、Colab GPU 追蹤、SoccerTrack 打分數、對應球員）
 docs/V3_1_1_SETUP.md       v3.1.1 上線步驟（0018、片段合併、網站修正工具）
+docs/V3_1_2_SETUP.md       v3.1.2 上線步驟（0019、人像小圖、政策重新同意）
 docs/SECURITY.md           金鑰保管、換金鑰、個資外洩處理順序
 docs/SECURITY_REVIEW.md    v2.10 資安檢查報告（OWASP 對照、分級、修了什麼、以後每版要做的）
 docs/HANDOFF.md            交接說明：上一版做了什麼、下一版要做什麼、環境的坑（新工作階段先讀它）
@@ -211,9 +212,12 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - 網站給的「連線碼」= `pv_` 權杖（v3.0.1 起）；Supabase 網址和 publishable key 放 `config/settings.toml` 的 `[colab]`（公開的值，不是秘密）；舊的 JSON 連線碼也能用。筆記本只有一格，呼叫 `analysis/run_job.py` 的 `colab_main`（貼連線碼 → Drive 影片清單選 → 跑），用 `getpass` 讀連線碼，不寫在筆記本裡。筆記本進 repo 前清掉輸出（`test_v30.py` 會檢查）。
 - Colab 只回報檔名（`Path.name`），不送資料夾路徑。產生新連線碼用 `renew_video_token`（舊的立刻失效，一筆工作只有一組權杖）。
 - 網路上的比賽影片有版權：只在自己的 Drive 測，不進 repo、不放網站。
+- **v3.1.2 小圖**：每個編號最多 3 張 64×106 JPEG（base64 存在 `video_track_thumbs`，不用 Storage）；只有 `can_manage` 讀得到、30 天後 RLS 看不到並由 `purge_video_thumbs` 刪；不進 `export_my_data`。網站顯示一律經過 `lib/video.ts` 的 `thumbSrc`（只收 `/9j/` 開頭）。要放大尺寸或給全隊看，先改隱私權政策。
 - **v3.1 追蹤**：YOLO／ByteTrack 只在 `infra/video/tracker.py`（`ultralytics` 很大，函式裡才 import）；整理、分隊在 `domain/tracking.py`，門檻在 `[tracking]`。資料庫只存每個追蹤編號的摘要（`video_tracks`，最多 100 個、沒有畫面）；**每一格的位置不進資料庫**，存在使用者 Drive 的 `<影片>.tracks.csv`。`tracks_payload` 的欄位要跟 0017 `jsonb_to_recordset` 的欄位一樣（`tests/test_v31.py` 會檢查）。畫面位置白話 `screen_area` 有 Python 和 `web/lib/video.ts` 兩份，要一致。
 
 ## 下一步（2026-12-24）
+
+- **v3.1.2 人像小圖：做好在 `v3.1.2` 分支，還沒上線。** 使用者 2026-12-24 選「放在網站上」，四個決定：64×106、只給球隊管理員、30 天自動刪除、不放進下載資料；`POLICY_VERSION = 2026-12-24`（大家要重新同意）。0019 還沒在 Supabase 執行。照 `docs/V3_1_2_SETUP.md` 驗收。發現：看小圖會看到有些編號前後是不同的人（合併或 ByteTrack 換人），之後可能要做「把一個編號從某秒切開」。
 
 - **v3.0 已上線（2026-12-22 合併到 main）。** 0015 早就在 Supabase 執行過，rls_test RLS OK；Colab 用 SoccerTrack v2 的 4 分鐘片段跑通（4096×1080 · 25 fps → 品質合格，網站即時更新）。合併前補了：解析度／幀率／長度不合格直接拒絕、處理中超過 10 分鐘沒回報顯示「可能斷線」、比賽頁直接顯示完整連線碼。**還沒驗收**：不合格影片（720p、很暗）會被拒絕、`evan` 看不到建立表單、同一場建兩次、還沒踢的比賽沒有影片分析；糊／晃／場地線門檻只用一支影片測過。使用者要打標籤 `v3.0`。
 - **v3.1 球員辨識與追蹤：已上線（2026-12-24 合併到 main）**；0017 已在 Supabase 執行、rls_test RLS OK；Colab T4 實跑成功（4 分鐘 4K 全景約 4 分鐘），對應球員重新整理還在。SoccerTrack 118577 打分數：預設 2560＋`config/bytetrack_potato.yaml`＋每秒 10 格，偵測率 93%，但編號切換很多（每 10 分鐘約 820 次、每人約 3.6 個編號／分鐘）→ v3.1.1 追蹤片段合併（`v3.1.1` 分支，另一個討論串）。使用者決定政策不升版本、`video_tracks` 不放進下載資料（等 v3.2）。使用者要打標籤 `v3.1`。下一版 v3.2 場地 4 點校正、跑動距離、熱區圖。
