@@ -46,10 +46,11 @@ def test_updates_page_and_notice_wired():
     assert "showModal" in notice and "try {" in notice  # localStorage 讀不到也不能壞掉
 
 
-def test_latest_update_matches_claude_md_rule():
-    """每版上線要在 lib/updates.ts 最上面加一段（CLAUDE.md 有寫）。"""
+def test_latest_update_matches_agents_md_rule():
+    """每版上線要在 lib/updates.ts 最上面加一段（AGENTS.md 有寫，CLAUDE.md 引用它）。"""
     root = WEB.parent
-    assert "lib/updates.ts" in (root / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "@AGENTS.md" in (root / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "lib/updates.ts" in (root / "AGENTS.md").read_text(encoding="utf-8")
     assert '"v2.7.1"' in _web("lib/updates.ts")   # 最新的一版會一直往前，這裡只確認它還留在紀錄裡(最新版的檢查在 test_v28)
 
 
