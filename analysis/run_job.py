@@ -117,13 +117,19 @@ def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
     extra: dict = {}
 
     if tracking and verdict.grade != REJECT:
-        from infra.video.tracker import track, write_csv
+        from infra.video.tracker import read_csv, track, write_csv
         trules, tools = load_tracking()
-        print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；開始追蹤球員（YOLO＋ByteTrack）")
-        dets = list(track(video, trules.sample_fps, tools.get("model", "yolo11s.pt"), int(tools.get("imgsz", 1280)),
-                          float(tools.get("conf", 0.25)), reporter(30, 99, "追蹤球員"),
-                          tracker=str(tools.get("tracker", "bytetrack.yaml")),
-                          reid_fps=float(tools.get("reid_fps", 0)), reid_weights=str(tools.get("reid_weights", ""))))
+        old_csv = Path(video).with_suffix(".tracks.csv")
+        if old_csv.is_file() and not _has_gpu():
+            # v3.1.2：沒有 GPU（Colab 用量到上限）但上次跑過 → 直接用上次的每格結果，重新合併、分角色、截小圖（幾分鐘）
+            print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；沒有 GPU，用上次的追蹤結果 {old_csv.name}（不重跑 YOLO）")
+            dets = read_csv(old_csv)
+        else:
+            print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；開始追蹤球員（YOLO＋ByteTrack）")
+            dets = list(track(video, trules.sample_fps, tools.get("model", "yolo11s.pt"), int(tools.get("imgsz", 1280)),
+                              float(tools.get("conf", 0.25)), reporter(30, 99, "追蹤球員"),
+                              tracker=str(tools.get("tracker", "bytetrack.yaml")),
+                              reid_fps=float(tools.get("reid_fps", 0)), reid_weights=str(tools.get("reid_weights", ""))))
         srules = load_stitching(aspect=info.width / info.height if info.height else None)
         glued = stitch(dets, srules)
         # v3.1.2：重新分隊（只看色調）＋猜誰是裁判、門將、場邊的人（網站分開列）
@@ -179,6 +185,14 @@ def choose(videos: list[Path], answer: str) -> Path:
     if Path(answer).exists():
         return Path(answer)
     raise ValueError("沒有這個選項：請輸入清單上的數字")
+
+
+def _has_gpu() -> bool:
+    try:
+        import torch
+        return bool(torch.cuda.is_available())
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def colab_main(root: str = "/content/drive/MyDrive", show: int = 15) -> None:
