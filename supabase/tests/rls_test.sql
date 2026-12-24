@@ -1601,8 +1601,10 @@ select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'done', 
 reset role;
 select pg_temp.expect((select count(*) from public.video_track_hints h join public.match_videos v on v.id = h.video_id
                         where v.match_id = '80000000-0000-0000-0000-000000000300'), 2, '提示存下來');
-select set_config('test.hint', (select h.id::text from public.video_track_hints h where h.a_no = 21 and h.b_no = 22), true);
-select set_config('test.trks', (select array_agg(t.id)::text from public.video_tracks t where t.track_no in (21, 22)), true);
+select set_config('test.hint', (select h.id::text from public.video_track_hints h join public.match_videos v on v.id = h.video_id
+                                   where v.match_id = '80000000-0000-0000-0000-000000000300' and h.a_no = 21 and h.b_no = 22), true);
+select set_config('test.trks', (select array_agg(t.id)::text from public.video_tracks t join public.match_videos v on v.id = t.video_id
+                                   where v.match_id = '80000000-0000-0000-0000-000000000300' and t.track_no in (21, 22)), true);
 set local role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-000000000210');
 select pg_temp.expect((select count(*) from public.video_track_hints where a_no = 21), 2, '隊友看得到提示');
@@ -1626,7 +1628,8 @@ select pg_temp.st(public.assign_video_tracks(current_setting('test.trks')::uuid[
 select pg_temp.st(public.answer_video_hint(current_setting('test.hint')::uuid, 'maybe'), 'invalid', '回答只能 yes／no');
 select pg_temp.st(public.answer_video_hint(current_setting('test.hint')::uuid, 'yes'), 'ok', '球隊管理員回答提示');
 reset role;
-select pg_temp.expect((select count(*) from public.video_tracks where track_no in (21, 22)
+select pg_temp.expect((select count(*) from public.video_tracks t join public.match_videos v on v.id = t.video_id
+                        where v.match_id = '80000000-0000-0000-0000-000000000300' and t.track_no in (21, 22)
                         and player_id = '20000000-0000-0000-0000-000000000210' and assigned_at is not null), 2, '兩個編號都對應了');
 select pg_temp.expect((select count(*) from public.video_track_hints where id = current_setting('test.hint')::uuid
                         and answer = 'yes' and answered_at is not null), 1, '回答記下來');
