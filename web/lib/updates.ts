@@ -21,7 +21,7 @@ export const UPDATES: Update[] = [
     ],
   },
   {
-    version: "v3.0.1", date: "2026-12-22", title: "影片分析變簡單", big: false,
+    version: "v3.0.1", date: "2026-12-24", title: "影片分析變簡單", big: false,
     items: [
       "建立影片分析不用再填檔名，Colab 會自動回報你選的影片。",
       "Colab 筆記本只剩一格：貼上連線碼、從清單選影片就開始。",
