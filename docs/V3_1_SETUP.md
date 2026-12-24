@@ -44,6 +44,9 @@ npm.cmd run dev
       !python /content/football/analysis/eval_tracking.py "<影片路徑>" "<影片路徑去掉 .mp4>.tracks.csv" "<gt.txt 路徑>"
       ```
       記下偵測率和編號切換次數告訴助手（沒過門檻也沒關係，先有基準，再調 `[tracking]`）
+- [ ] 標準答案下載（Hugging Face 權杖用 `getpass` 輸入）：`list_repo_files('atomscott/soccertrack-v2', repo_type='dataset')` 找 `mot/<片段>.txt`，`hf_hub_download(..., local_dir='/content/gt')`
+- [ ] 調整設定（可選）：`!cd /content/football && python analysis/tune_tracking.py "<影片>" "<答案>" 60`，同一段影片用幾組設定各跑 60 秒比較
+      2026-12-24 第一輪（118577 全景）：1280／每秒 5 格 偵測率 53%；2560＋放寬配對（`config/bytetrack_potato.yaml`）93%，所以 `[tracking]` 改成 2560、conf 0.1、每秒 10 格。編號切換還是很多（每 10 分鐘約 820 次），v3.1.1 做「追蹤片段合併」改善。
 - [ ] 球隊管理員選幾個「編號 = 哪位球員」→ 重新整理還在；`evan` 看得到結果、不能改
 
 ## 4. 要使用者決定的
