@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # Windows 中文終端機印不出「≤」這類符號
 
 from analysis.eval_tracking import ours_to_frames, read_mot  # noqa: E402
 from domain.stitching import stitch  # noqa: E402
