@@ -119,7 +119,8 @@ def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
         trules, tools = load_tracking()
         print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；開始追蹤球員（YOLO＋ByteTrack）")
         dets = list(track(video, trules.sample_fps, tools.get("model", "yolo11s.pt"), int(tools.get("imgsz", 1280)),
-                          float(tools.get("conf", 0.25)), reporter(30, 99, "追蹤球員")))
+                          float(tools.get("conf", 0.25)), reporter(30, 99, "追蹤球員"),
+                          tracker=str(tools.get("tracker", "bytetrack.yaml"))))
         tracks = summarize(dets, trules)
         extra = {"p_tracks": tracks_payload(tracks)}
         try:   # 每一格的結果存在影片旁邊（使用者自己的 Drive），v3.2 算跑動距離會用到；不送到網站

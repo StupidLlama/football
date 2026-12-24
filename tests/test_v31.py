@@ -108,7 +108,7 @@ def test_run_reports_tracks(monkeypatch, tmp_path):
     monkeypatch.setattr(q, "probe", lambda path: info)
     monkeypatch.setattr(q, "scan", lambda path, every, cb: (cb(0), cb(60), (info, [good] * 5))[-1])
 
-    def fake_track(path, sample_fps, model, imgsz, conf, cb):
+    def fake_track(path, sample_fps, model, imgsz, conf, cb, tracker="bytetrack.yaml"):
         for i in range(200):
             cb(i / 5 * 3)
             yield Detection(i / 5, 3, PLAYER, .2, .8, .02, .06, .9, RED)
@@ -141,3 +141,15 @@ def test_notebook_installs_tracker_and_uses_gpu():
     nb = json.loads((ROOT / "analysis" / "potato_v3.ipynb").read_text(encoding="utf-8"))
     code = "".join(nb["cells"][1]["source"])
     assert "pip -q install ultralytics" in code and nb["metadata"].get("accelerator") == "GPU"
+
+
+def test_tracker_settings_file():
+    """config/ 裡的 ByteTrack 設定欄位要跟 Ultralytics 內建的一樣；沒有的檔名交給 Ultralytics。"""
+    from infra.video.tracker import tracker_file
+    keys = {"tracker_type", "track_high_thresh", "track_low_thresh", "new_track_thresh", "track_buffer",
+            "match_thresh", "fuse_score"}
+    text = (ROOT / "config" / "bytetrack_potato.yaml").read_text(encoding="utf-8")
+    found = {line.split(":")[0].strip() for line in text.splitlines() if line.strip() and not line.startswith("#")}
+    assert found == keys
+    assert tracker_file("bytetrack_potato.yaml").endswith("config/bytetrack_potato.yaml".replace("/", __import__("os").sep))
+    assert tracker_file("bytetrack.yaml") == "bytetrack.yaml"

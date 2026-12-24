@@ -1,0 +1,9 @@
+# ByteTrack 設定（v3.1 調整用）。欄位跟 Ultralytics 內建的 bytetrack.yaml 一樣。
+# 跟內建的差別：遠處球員很小、每秒只看幾格，框前後重疊少，所以配對放寬、丟失的人多等一下。
+tracker_type: bytetrack
+track_high_thresh: 0.25   # 第一輪配對用的信心分數
+track_low_thresh: 0.05    # 第二輪（低信心的框）也拿來接續原本的人
+new_track_thresh: 0.4     # 比較有把握才開新編號，少一點碎片
+track_buffer: 90          # 人不見了等幾格再放棄（以每秒 30 格算；實際等的格數 = 這個數字）
+match_thresh: 0.95        # 配對門檻（1 - IoU 的成本），越大越寬鬆
+fuse_score: True

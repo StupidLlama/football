@@ -30,17 +30,29 @@ def shirt_color(img: np.ndarray, x: float, y: float, w: float, h: float) -> tupl
     return (r, g, b)
 
 
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+
+
+def tracker_file(name: str) -> str:
+    """config/ 裡有這個檔就用它（我們調過的 ByteTrack 設定），沒有就交給 Ultralytics 用內建的（bytetrack.yaml）。"""
+    mine = CONFIG_DIR / name
+    return str(mine) if mine.is_file() else name
+
+
 def track(path: str, sample_fps: float, model: str = "yolo11s.pt", imgsz: int = 1280, conf: float = 0.25,
-          on_progress: Callable[[float], None] | None = None) -> Iterator[Detection]:
-    """跑整支影片，一個一個吐出框。on_progress(看到第幾秒)。"""
+          on_progress: Callable[[float], None] | None = None, tracker: str = "bytetrack.yaml",
+          max_seconds: float | None = None) -> Iterator[Detection]:
+    """跑整支影片（或只跑前 max_seconds 秒），一個一個吐出框。on_progress(看到第幾秒)。"""
     from ultralytics import YOLO   # 很大的套件：只有真的要追蹤才 import
 
     info = probe(path)
     stride = max(1, round(info.fps / sample_fps)) if info.fps else 1
-    results = YOLO(model).track(source=path, stream=True, persist=True, tracker="bytetrack.yaml", imgsz=imgsz,
+    results = YOLO(model).track(source=path, stream=True, persist=True, tracker=tracker_file(tracker), imgsz=imgsz,
                                 conf=conf, classes=[COCO_PERSON, COCO_BALL], vid_stride=stride, verbose=False)
     for i, r in enumerate(results):
         t = round(i * stride / info.fps, 2) if info.fps else float(i)
+        if max_seconds is not None and t > max_seconds:
+            break
         boxes = r.boxes
         if boxes is not None and len(boxes):
             xywhn = boxes.xywhn.tolist()

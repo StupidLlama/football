@@ -124,6 +124,7 @@ sample_every = 10       # 每幾秒取一格來量（Colab 才跑得完整場）
 model = "yolo11s.pt"        # Ultralytics 的現成模型（COCO：人 = 0、球 = 32），第一次跑會自動下載
 imgsz = 1280                # 辨識前把畫面縮到多寬；越大越準越慢（遠處的球員很小，不要低於 1280）
 conf = 0.25                 # 信心分數低於這個的框不要
+tracker = "bytetrack.yaml"  # ByteTrack 設定：config/ 裡有同名檔就用它，沒有就用 Ultralytics 內建的（調整用 analysis/tune_tracking.py）
 sample_fps = 5              # 每秒看幾格（追蹤用，比品質檢查密很多）
 min_track_seconds = 20      # 看得到少於幾秒的追蹤編號不列給球隊管理員
 max_tracks = 60             # 最多列幾個編號
