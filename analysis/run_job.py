@@ -128,8 +128,12 @@ def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
         try:   # v3.1.2 每個編號 3 張小圖（只有球隊管理員看得到、30 天後刪掉）；失敗不影響其他結果
             from domain.snapshots import pick_shots
             from infra.video.thumbs import make_thumbs
+            from domain.stitching import team_labels
+            srules = load_stitching(aspect=info.width / info.height if info.height else None)
+            labels = team_labels([d for d in glued.detections if d.kind == "player" and d.track >= 0], srules)
             shots = pick_shots(glued.detections, [t.track for t in tracks],
-                               aspect=info.width / info.height if info.height else 1.0)
+                               aspect=info.width / info.height if info.height else 1.0,
+                               team_of=lambda d: labels.get(id(d)))   # 混了兩隊的編號，只從主要隊伍挑
             extra["p_thumbs"] = thumbs_payload(make_thumbs(video, shots), tracks)
             print(f"\n小圖：{len(extra['p_thumbs'])} 張")
         except Exception as e:  # noqa: BLE001

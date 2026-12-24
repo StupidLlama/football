@@ -1,0 +1,108 @@
+"""v3.1.2 修正：分隊鎖（不把兩隊的人接成同一個編號）、跑動方向、小圖只從主要隊伍挑。"""
+from dataclasses import replace
+
+import pytest
+
+from domain.snapshots import main_team, pick_shots
+from domain.stitching import Piece, StitchRules, _velocity, cut_pieces, stitch, team_labels, turn
+from domain.tracking import PLAYER, Detection
+
+RED, BEIGE = (200, 40, 40), (200, 180, 150)
+DARK_RED = (100, 20, 20)                    # 同一件紅球衣在陰影下
+FPS = 10
+LOCK = StitchRules(aspect=1.0, team_run=8, max_color=441.0)   # 顏色門檻放到最寬：只靠分隊鎖擋
+
+
+def _run(track, t0, t1, x0, x1, color, y=0.5, h=0.05):
+    n = round((t1 - t0) * FPS)
+    return [Detection(round(t0 + i / FPS, 2), track, PLAYER, x0 + (x1 - x0) * i / n, y, 0.02, h, 0.9, color)
+            for i in range(n + 1)]
+
+
+def _background():
+    """場上其他人：好幾個紅、好幾個米色，2-means 才分得出兩隊。"""
+    out = []
+    for k in range(4):
+        out += _run(100 + k, 0, 10, 0.05 * k, 0.05 * k + 0.01, RED, y=0.1)
+        out += _run(200 + k, 0, 10, 0.05 * k, 0.05 * k + 0.01, BEIGE, y=0.9)
+    return out
+
+
+def _people(res, ids):
+    return sorted(v for v in res.mapping.values() if set(v) & ids)
+
+
+def test_teams_split_by_colour_not_by_shadow():
+    dets = _run(1, 0, 3, 0.1, 0.2, RED) + _run(2, 0, 3, 0.1, 0.2, DARK_RED) + _run(3, 0, 3, 0.1, 0.2, BEIGE) \
+        + _run(4, 0, 3, 0.1, 0.2, BEIGE)
+    lab = team_labels(dets, StitchRules())
+    team = {d.track: lab[id(d)] for d in dets}
+    assert team[1] == team[2] != team[3] == team[4]
+
+
+def test_team_flip_inside_one_id_is_cut_and_never_rejoined():
+    """ByteTrack 的編號 1 前 3 秒是紅隊、後 3 秒變成米色隊的人（擦身而過換錯）→ 切開，兩段不接回去。"""
+    dets = _run(1, 0, 3, 0.40, 0.45, RED) + _run(1, 3.1, 6, 0.45, 0.50, BEIGE) + _background()
+    res = stitch(dets, LOCK)
+    assert _people(res, {1}) == [[1], [1]]
+    off = stitch(dets, replace(LOCK, team_run=0))
+    assert _people(off, {1}) == [[1]]                    # 沒有分隊鎖：一直是同一個（混了兩隊）
+
+
+def test_a_few_odd_frames_do_not_cut():
+    """中間 3 格顏色怪（框到旁邊的人）不算換隊。"""
+    dets = _run(1, 0, 3, 0.40, 0.45, RED) + _run(1, 3.1, 3.3, 0.45, 0.46, BEIGE) + _run(1, 3.4, 6, 0.46, 0.5, RED)
+    pieces = [p for p in cut_pieces(dets + _background(), LOCK) if p.track == 1]
+    assert len(pieces) == 1
+
+
+def test_lost_player_not_glued_to_other_team():
+    dets = _run(1, 0, 5, 0.40, 0.45, RED) + _run(9, 6, 10, 0.46, 0.50, BEIGE) + _background()
+    assert _people(stitch(dets, LOCK), {1, 9}) == [[1], [9]]
+    assert _people(stitch(dets, replace(LOCK, team_run=0)), {1, 9}) == [[1, 9]]
+
+
+def test_velocity_fit_ignores_one_jumpy_box():
+    ds = _run(1, 0, 1, 0.10, 0.20, RED)
+    ds[-1] = replace(ds[-1], x=0.15)                     # 最後一格框抖回去
+    vx, _ = _velocity(Piece(0, 1, ds), at_end=True)
+    assert vx > 0.05                                     # 還是往右跑（舊的「頭尾相減」只剩 0.05）
+
+
+def test_turn():
+    r = StitchRules(aspect=1.0, turn_speed=1.0)
+    assert turn((0.1, 0), (0.1, 0), 0.05, r) == pytest.approx(0)
+    assert turn((0.1, 0), (-0.1, 0), 0.05, r) == pytest.approx(1)
+    assert turn((0.1, 0), (0, 0.1), 0.05, r) == pytest.approx(0.5)
+    assert turn((0.01, 0), (-0.1, 0), 0.05, r) == 0     # 一邊幾乎站著：不看方向
+
+
+def test_turn_penalty_prefers_the_one_running_on():
+    """跟丟 1 秒後，同一帶出現兩段：一個繼續往右、一個往左跑回來 → 有轉彎成本時接繼續往右的。"""
+    dets = (_run(1, 0, 3, 0.30, 0.45, RED) + _run(8, 4, 7, 0.50, 0.65, RED)
+            + _run(9, 4, 7, 0.50, 0.35, RED, y=0.505))
+    res = stitch(dets, StitchRules(aspect=1.0, w_turn=4.0, turn_speed=0.5))
+    assert [1, 8] in res.mapping.values()
+
+
+def test_overlap_trims_only_cut_edges():
+    ds = _run(1, 0, 3, 0.1, 0.2, RED)
+    assert Piece(0, 1, ds).clean(True, 1.0) == ds                      # 自然結束：不扣
+    cut = Piece(0, 1, ds, cut_end=True).clean(True, 1.0)
+    assert cut[-1].t == pytest.approx(2.0) and cut[0] is ds[0]
+
+
+def test_pictures_come_from_the_main_team():
+    ds = _run(5, 0, 4, 0.40, 0.45, RED) + _run(5, 4.1, 8, 0.45, 0.50, BEIGE)
+    team = {RED: 0, BEIGE: 1}
+    keep = main_team(ds, lambda d: team[d.color])
+    assert {d.color for d in keep} == {RED}
+    shots = pick_shots(ds, [5], aspect=1.0, team_of=lambda d: team[d.color])
+    assert len(shots[5]) == 3 and {d.color for d in shots[5]} == {RED}
+    assert {d.color for d in pick_shots(ds, [5], aspect=1.0)[5]} == {RED, BEIGE}   # 不給 team_of：會混
+
+
+def test_settings_turn_the_lock_on():
+    from infra.config import load_stitching
+    r = load_stitching()
+    assert r.team_run > 0 and r.w_turn > 0 and r.overlap_s == 0

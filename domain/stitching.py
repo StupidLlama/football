@@ -12,6 +12,11 @@ ByteTrack 就會換一個新編號。但我們是**賽後**分析，整支影片
    再用整段（前面＋後面很多秒）的顏色和身高重新比一次，選總差異最小的配法；還是分不出來就不接，留給網站讓人選。
 4. 提示（Hint）：沒接的地方，把「最像的下一段」和「交叉的兩人」變成網站上的題目，球隊管理員點一下就修好。
 
+v3.1.2 修正：
+5. 分隊鎖：上衣色調分兩隊，同一段裡連續好幾格換成另一隊 → 切開；兩隊的段一定不接。
+6. 跑動：速度、方向用最後一秒擬合一條直線；接起來要掉頭的成本比較高。
+7. 緩衝區（Evan 的點子）：切開的那頭先扣掉幾秒不拿來判斷（overlap_s，實測還沒變好，預設關）。
+
 門檻都在 config/settings.toml 的 [stitching]。不需要重跑 YOLO：直接吃 .tracks.csv。
 """
 from bisect import bisect_right
@@ -43,6 +48,16 @@ class StitchRules:
     crowd: float = 0.0              # 兩個人靠這麼近（幾個身高）時 ByteTrack 最容易換錯人：進出人群的地方都先切開，0 = 不切
     event: float = 0.0              # 旁邊（幾個身高內）有別的編號剛出現或消失 → 可能兩個人被框成一個又分開，也切開；0 = 不切
     aspect: float = 4096 / 1080     # 畫面寬 ÷ 高（x、y 是畫面比例，要換回同一把尺）
+    # v3.1.2 分隊鎖：球衣顏色分兩隊，同一段裡顏色「換隊」就切開，兩隊的段永遠不接
+    team_run: int = 0               # 連續幾格都是另一隊才算真的換隊（0 = 不用分隊鎖；短短幾格可能是框到旁邊的人）
+    team_sure: float = 0.7          # 一段裡七成以上的格子同一隊，才算「確定是這隊」
+    team_gap: float = 0.15          # 一格離兩隊顏色的距離差不到這麼多成 → 這格不算（擠在一起、看不清楚）
+    # v3.1.2 緩衝區（Evan 的點子）：切開的地方前後 overlap_s 秒先不拿來判斷，用乾淨的格子決定誰接誰，最後再分回去
+    overlap_s: float = 0.0
+    # v3.1.2 跑動：速度、方向用最後 vel_window 秒擬合；接起來要急轉彎的，成本加 w_turn（方向差 180 度 = 加滿）
+    vel_window: float = 1.0
+    w_turn: float = 0.0
+    turn_speed: float = 1.0         # 跑得比這慢（每秒幾個身高）就不看方向（站著的人方向亂跳）
 
 
 @dataclass
@@ -51,6 +66,19 @@ class Piece:
     id: int
     track: int                                       # 原本 ByteTrack 的編號
     dets: list[Detection] = field(default_factory=list)
+    cut_start: bool = False                          # 開頭是我們切的（不是 ByteTrack 自己開始的）→ 開頭幾格可能不乾淨
+    cut_end: bool = False
+    team: int | None = None                          # 0 / 1：確定是哪一隊；None = 分不出來
+
+    def clean(self, at_end: bool, overlap: float) -> list[Detection]:
+        """拿來判斷的格子：切開的那一頭扣掉 overlap 秒（緩衝區）；扣完太少就整段都用。"""
+        if overlap <= 0 or not (self.cut_end if at_end else self.cut_start):
+            return self.dets
+        if at_end:
+            ds = [d for d in self.dets if d.t <= self.end - overlap]
+        else:
+            ds = [d for d in self.dets if d.t >= self.start + overlap]
+        return ds if len(ds) >= 3 else self.dets
 
     @property
     def start(self) -> float:
@@ -65,10 +93,11 @@ class Piece:
             self.__dict__["_h"] = median(d.h for d in self.dets[-5:] + self.dets[:5])
         return self.__dict__["_h"]
 
-    def edge_color(self, at_end: bool):
+    def edge_color(self, at_end: bool, overlap: float = 0.0):
         key = "_ce" if at_end else "_cs"
         if key not in self.__dict__:
-            self.__dict__[key] = self.color(self.dets[-20:] if at_end else self.dets[:20])
+            ds = self.clean(at_end, overlap)
+            self.__dict__[key] = self.color(ds[-20:] if at_end else ds[:20])
         return self.__dict__[key]
 
     def color(self, dets: list[Detection] | None = None) -> tuple[float, float, float] | None:
@@ -155,14 +184,125 @@ def cut_pieces(dets: list[Detection], rules: StitchRules) -> list[Piece]:
                 dt = d.t - prev.t
                 too_far = _hstep(prev, d, rules.aspect) > rules.margin + rules.max_speed * dt
                 if dt > rules.cut_gap_s or too_far or ((id(prev) in crowded) != (id(d) in crowded)):
-                    cur = None
+                    cur.cut_end = True
+                    cur = Piece(len(pieces), tid, cut_start=True)
+                    pieces.append(cur)
             if cur is None:
                 cur = Piece(len(pieces), tid)
                 pieces.append(cur)
             cur.dets.append(d)
     if rules.event > 0:
         pieces = _cut_at_events(pieces, rules)
-    return _cut_at_look_change(pieces, rules) if rules.split_look > 0 else pieces
+    if rules.split_look > 0:
+        pieces = _cut_at_look_change(pieces, rules)
+    if rules.team_run > 0:
+        labels = team_labels(players, rules)
+        pieces = _cut_at_team_flips(pieces, labels, rules)
+        for p in pieces:
+            p.team = _piece_team(p, labels, rules)
+    return pieces
+
+
+def _shirt(d: Detection):
+    """分隊用的上衣「色調」：只看顏色、不看亮暗（陰影、陽光下同一件球衣亮度差很多，會被分成兩隊）。
+    有長相用上衣 Lab 的 a、b；沒有就用 RGB 除以總亮度後的紅−綠、綠−藍（乘 100）。"""
+    if d.look is not None and len(d.look) >= 3:
+        return d.look[1:3]
+    if d.color is not None:
+        r, g, b = d.color
+        s = max(r + g + b, 1)
+        return (100 * (r - g) / s, 100 * (g - b) / s)
+    return None
+
+
+def team_labels(players: list[Detection], rules: StitchRules) -> dict[int, int | None]:
+    """每一格是哪一隊（0 / 1）：上衣顏色分兩群（2-means）。
+    起點用「每個 ByteTrack 編號的中位數顏色」裡離彼此最遠的兩個，比一格一格穩；
+    一格離兩邊差不多（擠在一起、框到兩個人）就記 None，不拿來判斷。"""
+    by_track: dict[int, list] = {}
+    for d in players:
+        c = _shirt(d)
+        if c is not None:
+            by_track.setdefault(d.track, []).append(c)
+    pts = [(tuple(median(c[i] for c in cs) for i in range(len(cs[0]))), len(cs))
+           for cs in by_track.values() if len(cs) >= 5]
+    if len(pts) < 2:
+        return {}
+    centers = _two_means(pts)
+    out: dict[int, int | None] = {}
+    for d in players:
+        c = _shirt(d)
+        if c is None:
+            continue
+        d0, d1 = _color_dist(c, centers[0]) or 0, _color_dist(c, centers[1]) or 0
+        out[id(d)] = None if abs(d0 - d1) < rules.team_gap * max(d0, d1, 1e-6) else (0 if d0 < d1 else 1)
+    return out
+
+
+def _two_means(pts: list[tuple[tuple, int]]) -> list[tuple]:
+    """加權 2-means（權重 = 那個編號有幾格）。起點試「最長的 10 個編號」兩兩一組，挑總誤差最小的：
+    裁判、門將、場邊的人顏色很特別但格數少，不會被選成一隊的中心。"""
+    def d2(a, b):
+        return sum((x - y) ** 2 for x, y in zip(a, b))
+
+    seeds = [p for p, _ in sorted(pts, key=lambda pw: -pw[1])[:10]]
+    best, best_err = None, None
+    for i, a in enumerate(seeds):
+        for b in seeds[i + 1:]:
+            if a == b:
+                continue
+            cs = [a, b]
+            for _ in range(10):
+                g = [[], []]
+                for p, w in pts:
+                    g[0 if d2(p, cs[0]) <= d2(p, cs[1]) else 1].append((p, w))
+                if not g[0] or not g[1]:
+                    break
+                cs = [tuple(sum(p[k] * w for p, w in grp) / sum(w for _, w in grp) for k in range(len(a))) for grp in g]
+            err = sum(w * min(d2(p, cs[0]), d2(p, cs[1])) for p, w in pts)
+            if best_err is None or err < best_err:
+                best, best_err = cs, err
+    return best or [seeds[0], seeds[-1]]
+
+
+def _piece_team(p: Piece, labels: dict[int, int | None], rules: StitchRules) -> int | None:
+    ls = [labels.get(id(d)) for d in p.dets]
+    ls = [x for x in ls if x is not None]
+    if len(ls) < 5:
+        return None
+    ones = sum(ls)
+    share = max(ones, len(ls) - ones) / len(ls)
+    return (1 if ones * 2 > len(ls) else 0) if share >= rules.team_sure else None
+
+
+def _cut_at_team_flips(pieces: list[Piece], labels: dict[int, int | None], rules: StitchRules) -> list[Piece]:
+    """同一段裡，連續 team_run 格都是 A 隊、後來連續 team_run 格都是 B 隊 → 換人了，從兩邊中間切開。
+    中間那幾格（看不清楚、或兩隊混著）就是緩衝區：判斷誰接誰時先不用（overlap_s）。"""
+    out: list[Piece] = []
+    for p in pieces:
+        runs: list[list] = []                       # [隊, 第一格 index, 最後一格 index, 格數]
+        for i, d in enumerate(p.dets):
+            lab = labels.get(id(d))
+            if lab is None:
+                continue
+            if runs and runs[-1][0] == lab:
+                runs[-1][2], runs[-1][3] = i, runs[-1][3] + 1
+            else:
+                runs.append([lab, i, i, 1])
+        sure = [r for r in runs if r[3] >= rules.team_run]
+        cuts = []
+        for r1, r2 in zip(sure, sure[1:]):
+            if r1[0] != r2[0]:
+                cuts.append((r1[2] + r2[1] + 1) // 2)
+        start = 0
+        for k, at in enumerate(cuts + [len(p.dets)]):
+            q = Piece(len(out), p.track, p.dets[start:at],
+                      cut_start=p.cut_start if start == 0 else True,
+                      cut_end=p.cut_end if at == len(p.dets) else True)
+            if q.dets:
+                out.append(q)
+            start = at
+    return out
 
 
 def _cut_at_look_change(pieces: list[Piece], rules: StitchRules, n: int = 12) -> list[Piece]:
@@ -179,10 +319,8 @@ def _cut_at_look_change(pieces: list[Piece], rules: StitchRules, n: int = 12) ->
                 if dist > best:
                     best, at = dist, i
         if at is not None and best > rules.split_look:
-            first, second = Piece(len(out), p.track, p.dets[:at]), None
-            out.append(first)
-            second = Piece(len(out), p.track, p.dets[at:])
-            out.append(second)
+            out.append(Piece(len(out), p.track, p.dets[:at], cut_start=p.cut_start, cut_end=True))
+            out.append(Piece(len(out), p.track, p.dets[at:], cut_start=True, cut_end=p.cut_end))
         else:
             p.id = len(out)
             out.append(p)
@@ -204,26 +342,42 @@ def _cut_at_events(pieces: list[Piece], rules: StitchRules) -> list[Piece]:
                 mine = at.get(t)
                 if pid != p.id and mine is not None and t < p.end and _hstep(mine, d, rules.aspect) <= rules.event:
                     cut_at.add(t)
-        cur = Piece(len(out), p.track)
+        cur = Piece(len(out), p.track, cut_start=p.cut_start)
         out.append(cur)
         for d in p.dets:
             if d.t in cut_at and cur.dets:
-                cur = Piece(len(out), p.track)
+                cur.cut_end = True
+                cur = Piece(len(out), p.track, cut_start=True)
                 out.append(cur)
             cur.dets.append(d)
+        cur.cut_end = p.cut_end
     return out
 
 
-def _velocity(p: Piece, at_end: bool, window: float = 1.0) -> tuple[float, float]:
-    """這段開頭／結尾一秒內的移動速度（畫面比例 / 秒）。"""
+def _velocity(p: Piece, at_end: bool, window: float = 1.0, overlap: float = 0.0) -> tuple[float, float]:
+    """這段開頭／結尾 window 秒內的移動速度（畫面比例 / 秒）。
+    v3.1.2：用那一秒裡每一格擬合一條直線（最小平方法），一格框抖一下不會把方向帶歪；切開的那頭扣掉緩衝區。"""
+    ds = p.clean(at_end, overlap)
     if at_end:
-        seg = [d for d in p.dets if d.t >= p.end - window]
+        seg = [d for d in ds if d.t >= ds[-1].t - window]
     else:
-        seg = [d for d in p.dets if d.t <= p.start + window]
+        seg = [d for d in ds if d.t <= ds[0].t + window]
     if len(seg) < 2 or seg[-1].t == seg[0].t:
         return 0.0, 0.0
-    dt = seg[-1].t - seg[0].t
-    return (seg[-1].x - seg[0].x) / dt, (seg[-1].y - seg[0].y) / dt
+    mt = sum(d.t for d in seg) / len(seg)
+    var = sum((d.t - mt) ** 2 for d in seg)
+    mx, my = sum(d.x for d in seg) / len(seg), sum(d.y for d in seg) / len(seg)
+    return (sum((d.t - mt) * (d.x - mx) for d in seg) / var, sum((d.t - mt) * (d.y - my) for d in seg) / var)
+
+
+def turn(va: tuple[float, float], vb: tuple[float, float], h: float, rules: StitchRules) -> float:
+    """接起來要轉多大的彎：0 = 同方向、1 = 掉頭。有一邊跑太慢（站著）就不算，回傳 0。"""
+    sa = hypot(va[0] * rules.aspect, va[1]) / max(h, 1e-6)
+    sb = hypot(vb[0] * rules.aspect, vb[1]) / max(h, 1e-6)
+    if sa < rules.turn_speed or sb < rules.turn_speed:
+        return 0.0
+    cos = (va[0] * vb[0] * rules.aspect ** 2 + va[1] * vb[1]) / (sa * sb * h * h)
+    return (1 - max(-1.0, min(1.0, cos))) / 2
 
 
 def _color_dist(a, b) -> float | None:
@@ -237,10 +391,9 @@ def link_cost(a: Piece, b: Piece, rules: StitchRules) -> float | None:
     gap = b.start - a.end
     if gap <= 0 or gap > rules.max_gap_s:
         return None
+    if a.team is not None and b.team is not None and a.team != b.team:   # v3.1.2 分隊鎖：兩隊的人一定不是同一個
+        return None
     last, first = a.dets[-1], b.dets[0]
-    vx, vy = _velocity(a, at_end=True)
-    k = min(gap, 1.0)                                    # 速度只往前推一秒，再久就不準了
-    guess = replace(last, x=last.x + vx * k, y=last.y + vy * k)
     reach = rules.margin + rules.max_speed * gap
     if _hstep(last, first, rules.aspect) > reach:        # 用最快速度都跑不到
         return None
@@ -248,12 +401,22 @@ def link_cost(a: Piece, b: Piece, rules: StitchRules) -> float | None:
     size = abs(ha - hb) / max(ha, hb)
     if size > rules.max_size:
         return None
-    cd = _color_dist(a.edge_color(True), b.edge_color(False))
+    cd = _color_dist(a.edge_color(True, rules.overlap_s), b.edge_color(False, rules.overlap_s))
     if cd is not None and cd > rules.max_color:
         return None
-    pos = _hstep(guess, first, rules.aspect)             # 跟預測的位置差幾個身高
+    # 預測位置：從乾淨的最後一格（緩衝區之前）照速度往前推，最多推一秒，再久就不準了
+    ca, cb = a.clean(True, rules.overlap_s), b.clean(False, rules.overlap_s)
+    src, dst = ca[-1], cb[0]
+    va = _velocity(a, True, rules.vel_window, rules.overlap_s)
+    k = min(dst.t - src.t, 1.0)
+    guess = replace(src, x=src.x + va[0] * k, y=src.y + va[1] * k)
+    pos = _hstep(guess, dst, rules.aspect)               # 跟預測的位置差幾個身高
+    bend = 0.0
+    if rules.w_turn > 0:
+        bend = turn(va, _velocity(b, False, rules.vel_window, rules.overlap_s), (ha + hb) / 2, rules)
     same = rules.same_track if a.track == b.track else 0.0
-    return pos + rules.w_gap * gap + rules.w_color * (cd or 0) / rules.max_color + rules.w_size * size - same
+    return (pos + rules.w_gap * gap + rules.w_color * (cd or 0) / rules.max_color + rules.w_size * size
+            + rules.w_turn * bend - same)
 
 def _find(parent: dict[int, int], i: int) -> int:
     while parent[i] != i:
