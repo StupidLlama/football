@@ -1546,7 +1546,8 @@ select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'done', 
 reset role;
 select pg_temp.expect((select count(*) from public.video_tracks t join public.match_videos v on v.id = t.video_id
                         where v.match_id = '80000000-0000-0000-0000-000000000300'), 2, '追蹤編號存下來');
-select set_config('test.trk', (select t.id::text from public.video_tracks t where t.track_no = 7), true);
+select set_config('test.trk', (select t.id::text from public.video_tracks t join public.match_videos v on v.id = t.video_id
+                                  where v.match_id = '80000000-0000-0000-0000-000000000300' and t.track_no = 7), true);
 set local role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-000000000210');
 select pg_temp.expect((select count(*) from public.video_tracks where track_no in (7, 12)), 2, '隊友看得到追蹤編號');
