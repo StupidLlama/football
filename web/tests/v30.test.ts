@@ -47,7 +47,7 @@ import { assignedCount, clock, screenArea, trackLine, type VideoTrack } from "..
 
 const tk: VideoTrack = {
   id: "t1", video_id: "v1", team_id: "t", track_no: 7, team_side: "A", color: "#ff0000", first_s: 185, last_s: 900,
-  seen_s: 1080, x: 0.2, y: 0.8, player_id: null, assigned_at: null,
+  seen_s: 1080, x: 0.2, y: 0.8, player_id: null, assigned_at: null, role: "player", split_from: null, split_at: null,
 };
 
 test("影片時間", () => {

@@ -64,7 +64,7 @@ def test_payload_and_progress():
     rows = summarize(_dets(4, 5, (255, 0, 16)), RULES)
     p = tracks_payload(rows)[0]
     assert p["track_no"] == 4 and p["color"] == "#ff0010" and set(p) == {
-        "track_no", "team", "color", "first_s", "last_s", "seen_s", "x", "y"}
+        "track_no", "team", "color", "first_s", "last_s", "seen_s", "x", "y", "role"}   # role：v3.1.2（0020）
     assert hex_color(None) is None
     info = VideoInfo(1920, 1080, 25, 100)
     assert phase_progress(0, info, 30, 99) == 30 and phase_progress(100, info, 30, 99) == 99

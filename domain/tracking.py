@@ -44,6 +44,7 @@ class TrackSummary:
     y: float
     color: tuple[int, int, int] | None
     team: str | None = None         # A / B；顏色分不出來就是 None
+    role: str = "player"            # v3.1.2：player 球員 / keeper 可能是守門員 / other 裁判、場邊的人（domain/roles.py）
 
 
 def _median_color(colors: list[tuple[int, int, int]]) -> tuple[int, int, int] | None:

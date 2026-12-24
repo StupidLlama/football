@@ -40,7 +40,7 @@ def hex_color(color: tuple[int, int, int] | None) -> str | None:
 def tracks_payload(tracks: list[TrackSummary]) -> list[dict]:
     """追蹤摘要 → report_video_job 的 p_tracks（每個編號一行，沒有畫面、沒有名字）。"""
     return [{"track_no": t.track, "team": t.team, "color": hex_color(t.color), "first_s": t.first_s,
-             "last_s": t.last_s, "seen_s": t.seen_s, "x": t.x, "y": t.y} for t in tracks]
+             "last_s": t.last_s, "seen_s": t.seen_s, "x": t.x, "y": t.y, "role": t.role} for t in tracks]
 
 
 def hints_payload(hints: list, tracks: list[TrackSummary], limit: int = 200) -> list[dict]:

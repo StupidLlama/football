@@ -100,7 +100,7 @@ const COLS = {
   practiceAttendance: "practice_id, player_id, team_id, status, note, updated_by, updated_at",
   message: "id, team_id, author_id, parent_id, kind, body, lineup_id, pinned_at, edited_at, deleted_at, created_at",
   video: "id, team_id, match_id, file_name, status, progress, grade, reasons, width, height, fps, seconds, error, created_at, updated_at",
-  track: "id, video_id, team_id, track_no, team_side, color, first_s, last_s, seen_s, x, y, player_id, assigned_at",
+  track: "id, video_id, team_id, track_no, team_side, color, first_s, last_s, seen_s, x, y, player_id, assigned_at, role, split_from, split_at",
   hint: "id, video_id, team_id, a_no, b_no, kind, t, score, answer, answered_by, answered_at",
   thumb: "video_id, track_no, idx, t, jpeg",
 };
@@ -381,6 +381,11 @@ export async function getVideoThumbs(video: string): Promise<VideoThumb[]> {
 /** v3.1.1 球隊管理員：好幾個編號一次對應到同一位球員（null = 全部清掉）。 */
 export async function assignVideoTracks(tracks: string[], player: string | null): Promise<RpcResult> {
   return rpc("assign_video_tracks", { tracks, player });
+}
+
+/** v3.1.2 球隊管理員把一個編號從 at 秒切成兩個（之後是新的編號）。 */
+export async function splitVideoTrack(track: string, at: number): Promise<RpcResult & { track_no?: number }> {
+  return (await rpc("split_video_track", { track, at })) as RpcResult & { track_no?: number };
 }
 
 /** v3.1.1 球隊管理員回答提示：yes / no，null = 收回回答。 */

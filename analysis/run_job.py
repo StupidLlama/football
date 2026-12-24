@@ -23,10 +23,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from adapters.video import failed, hints_payload, phase_progress, report, thumbs_payload, tracks_payload  # noqa: E402
+from domain.roles import assign_roles  # noqa: E402
 from domain.stitching import stitch  # noqa: E402
 from domain.tracking import summarize  # noqa: E402
 from domain.video import HARD, REJECT, Verdict, VideoInfo, check_info, judge  # noqa: E402
-from infra.config import load_colab, load_stitching, load_tracking, load_video  # noqa: E402
+from infra.config import load_colab, load_roles, load_stitching, load_tracking, load_video  # noqa: E402
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".m4v"}
 
@@ -122,14 +123,15 @@ def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
         dets = list(track(video, trules.sample_fps, tools.get("model", "yolo11s.pt"), int(tools.get("imgsz", 1280)),
                           float(tools.get("conf", 0.25)), reporter(30, 99, "追蹤球員"),
                           tracker=str(tools.get("tracker", "bytetrack.yaml"))))
-        glued = stitch(dets, load_stitching(aspect=info.width / info.height if info.height else None))
-        tracks = summarize(glued.detections, trules)
+        srules = load_stitching(aspect=info.width / info.height if info.height else None)
+        glued = stitch(dets, srules)
+        # v3.1.2：重新分隊（只看色調）＋猜誰是裁判、門將、場邊的人（網站分開列）
+        tracks = assign_roles(glued.detections, summarize(glued.detections, trules), load_roles(), srules)
         extra = {"p_tracks": tracks_payload(tracks), "p_hints": hints_payload(glued.hints, tracks)}
         try:   # v3.1.2 每個編號 3 張小圖（只有球隊管理員看得到、30 天後刪掉）；失敗不影響其他結果
             from domain.snapshots import pick_shots
             from infra.video.thumbs import make_thumbs
             from domain.stitching import team_labels
-            srules = load_stitching(aspect=info.width / info.height if info.height else None)
             labels = team_labels([d for d in glued.detections if d.kind == "player" and d.track >= 0], srules)
             shots = pick_shots(glued.detections, [t.track for t in tracks],
                                aspect=info.width / info.height if info.height else 1.0,

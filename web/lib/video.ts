@@ -12,7 +12,10 @@ export type MatchVideo = {
 export type VideoTrack = {
   id: string; video_id: string; team_id: string; track_no: number; team_side: "A" | "B" | null; color: string | null;
   first_s: number; last_s: number; seen_s: number; x: number; y: number; player_id: string | null; assigned_at: string | null;
+  /** v3.1.2：Colab 猜的角色（player 球員、keeper 可能是守門員、other 裁判或場邊的人）；切出來的編號記從哪個號碼的第幾秒 */
+  role: TrackRole; split_from: number | null; split_at: number | null;
 };
+export type TrackRole = "player" | "keeper" | "other";
 
 /** v3.1.1 片段合併沒把握的地方：「編號 b 可能是編號 a」（same）或「a 跟別人在 t 秒擦身而過，之後可能是 b」（crossing）。 */
 export type VideoHint = {
@@ -103,7 +106,12 @@ export function screenArea(x: number, y: number): string {
 /** 「A 隊 · 3:05 出現 · 看得到 18 分鐘 · 畫面左下」 */
 export function trackLine(t: VideoTrack): string {
   const parts: string[] = [];
-  if (t.team_side) parts.push(`${t.team_side} 隊`);
+  if (t.role === "keeper") parts.push("可能是守門員");
+  else if (t.role === "other") parts.push("可能是裁判或場邊的人");
+  else if (t.team_side) parts.push(`${t.team_side} 隊`);
+  if (t.split_from !== null && t.split_from !== undefined && t.split_at !== null) {
+    parts.push(`從編號 ${t.split_from} 的 ${clock(Number(t.split_at))} 切出來`);
+  }
   parts.push(`${clock(t.first_s)} 出現`);
   const min = Number(t.seen_s) / 60;
   parts.push(min >= 1 ? `看得到 ${Math.round(min)} 分鐘` : `看得到 ${Math.round(Number(t.seen_s))} 秒`);
@@ -119,8 +127,13 @@ export function assignedCount(tracks: VideoTrack[]): { done: number; total: numb
 // ---------- v3.1.1 修正工具 ----------
 
 /** 依球員分組（照名單順序），沒對應的放最後（看得最久的在前面）。 */
+/** 這個編號是不是「可能不是場上球員」（v3.1.2 Colab 猜的；舊資料沒有 role 就當球員）。 */
+export function notPlayer(t: VideoTrack): boolean {
+  return t.role === "keeper" || t.role === "other";
+}
+
 export function groupTracks(tracks: VideoTrack[], playerOrder: string[]):
-  { groups: { player_id: string; tracks: VideoTrack[]; seen_s: number }[]; unmatched: VideoTrack[] } {
+  { groups: { player_id: string; tracks: VideoTrack[]; seen_s: number }[]; unmatched: VideoTrack[]; others: VideoTrack[] } {
   const by = new Map<string, VideoTrack[]>();
   for (const t of tracks) if (t.player_id) by.set(t.player_id, [...(by.get(t.player_id) ?? []), t]);
   const rank = (id: string) => { const i = playerOrder.indexOf(id); return i < 0 ? playerOrder.length : i; };
@@ -130,8 +143,8 @@ export function groupTracks(tracks: VideoTrack[], playerOrder: string[]):
       player_id, tracks: [...ts].sort((a, b) => Number(a.first_s) - Number(b.first_s)),
       seen_s: ts.reduce((n, t) => n + Number(t.seen_s), 0),
     }));
-  const unmatched = tracks.filter((t) => !t.player_id).sort((a, b) => Number(b.seen_s) - Number(a.seen_s));
-  return { groups, unmatched };
+  const open = tracks.filter((t) => !t.player_id).sort((a, b) => Number(b.seen_s) - Number(a.seen_s));
+  return { groups, unmatched: open.filter((t) => !notPlayer(t)), others: open.filter(notPlayer) };
 }
 
 export type SameQuestion = { kind: "same"; hint: VideoHint; a: VideoTrack; b: VideoTrack };
@@ -175,7 +188,7 @@ export function crossingPlan(q: CrossQuestion, swapped: boolean): { track: strin
 
 /** 「還要修幾次」：沒對應的編號＋還沒回答的問題（裁判、對手的編號也算在沒對應裡）。 */
 export function fixesLeft(tracks: VideoTrack[], questions: HintQuestion[]): { unassigned: number; questions: number } {
-  return { unassigned: tracks.filter((t) => !t.player_id).length, questions: questions.length };
+  return { unassigned: tracks.filter((t) => !t.player_id && !notPlayer(t)).length, questions: questions.length };
 }
 
 /** 把握度白話：0.8 →「很像」、0.5 →「有點像」、更低 →「不太確定」。 */
@@ -196,4 +209,30 @@ export function thumbsByTrack(thumbs: VideoThumb[]): Map<number, VideoThumb[]> {
 /** 小圖的網址：只接受 JPEG 的 base64（資料庫也檢查過），其他一律不顯示。 */
 export function thumbSrc(jpeg: string): string | null {
   return /^\/9j\/[A-Za-z0-9+/]+=*$/.test(jpeg) ? `data:image/jpeg;base64,${jpeg}` : null;
+}
+
+// ---------- v3.1.2 把一個編號切成兩個 ----------
+
+/** 「1:23」「83」「1:02:03」「1:23.5」→ 秒數；看不懂就 null（跟 clock 的寫法對得起來）。 */
+export function parseClock(text: string): number | null {
+  const parts = text.trim().split(":");
+  if (parts.length > 3 || parts.some((p) => !/^\d{1,5}(\.\d)?$/.test(p))) return null;
+  const nums = parts.map(Number);
+  if (nums.slice(1).some((n) => n >= 60) || nums.slice(0, -1).some((n) => !Number.isInteger(n))) return null;
+  return nums.reduce((acc, n) => acc * 60 + n, 0);
+}
+
+/** 預設切在哪：第 k 張小圖和前一張的中間（「從這張開始是別人」）。 */
+export function splitGuess(list: VideoThumb[], k: number): number | null {
+  if (k <= 0 || k >= list.length) return null;
+  return Math.round(((Number(list[k - 1].t) + Number(list[k].t)) / 2) * 10) / 10;
+}
+
+/** 切的時間對不對：要在這個編號出現和消失之間（跟資料庫 split_video_track 一樣的規則）。 */
+export function splitProblem(t: VideoTrack, at: number | null): string | null {
+  if (at === null) return "時間看不懂，請寫成 分:秒，例如 1:23";
+  if (at <= Number(t.first_s) || at >= Number(t.last_s)) {
+    return `要在 ${clock(Number(t.first_s))} 和 ${clock(Number(t.last_s))} 之間`;
+  }
+  return null;
 }

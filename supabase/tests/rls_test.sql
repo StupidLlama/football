@@ -1685,6 +1685,55 @@ select public.purge_video_thumbs();
 select pg_temp.expect((select count(*) from public.video_track_thumbs t join public.match_videos v on v.id = t.video_id
                         where v.match_id = '80000000-0000-0000-0000-000000000300'), 1, '超過 30 天的小圖刪掉了，其他的還在');
 
+-- v3.1.2（0020）：誰不是球員（role）、把一個編號切成兩個
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000211');
+select set_config('test.vtok', public.create_video_job('80000000-0000-0000-0000-000000000300', '') ->> 'token', true);
+reset role;
+set local role anon;
+select set_config('request.jwt.claims', '', true);
+select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'done', p_grade => 'ok',
+                  p_tracks => '[{"track_no": 31, "x": 0.5, "y": 0.5, "first_s": 0, "last_s": 30, "seen_s": 30, "role": "coach"}]'),
+                  'invalid', '角色亂填');
+select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'done', p_grade => 'ok',
+                  p_tracks => '[{"track_no": 31, "x": 0.5, "y": 0.5, "first_s": 0, "last_s": 30, "seen_s": 30, "role": "other"},
+                                {"track_no": 33, "x": 0.5, "y": 0.5, "first_s": 0, "last_s": 30, "seen_s": 30}]',
+                  p_thumbs => '[{"track_no": 31, "idx": 0, "t": 1, "jpeg": "/9j/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}, {"track_no": 31, "idx": 1, "t": 20, "jpeg": "/9j/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}]'),
+                  'ok', '回報角色（沒給就是 player）');
+reset role;
+select set_config('test.vid', (select t.video_id::text from public.video_tracks t join public.match_videos v on v.id = t.video_id
+                                where v.match_id = '80000000-0000-0000-0000-000000000300' and t.track_no = 33), true);
+select pg_temp.expect((select count(*) from public.video_tracks t join public.match_videos v on v.id = t.video_id
+                        where v.id = current_setting('test.vid')::uuid
+                          and ((t.track_no = 31 and t.role = 'other') or (t.track_no = 33 and t.role = 'player'))), 2, '角色存下來');
+select set_config('test.trk31', (select t.id::text from public.video_tracks t join public.match_videos v on v.id = t.video_id
+                                   where v.id = current_setting('test.vid')::uuid and t.track_no = 31), true);
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000210');
+select pg_temp.st(public.split_video_track(current_setting('test.trk31')::uuid, 10), 'forbidden', '一般球員不能切編號');
+select pg_temp.login('00000000-0000-0000-0000-00000000000a');
+select pg_temp.st(public.split_video_track(current_setting('test.trk31')::uuid, 10), 'not_found', '別隊不能切編號');
+select pg_temp.login('00000000-0000-0000-0000-000000000211');
+select pg_temp.st(public.split_video_track(current_setting('test.trk31')::uuid, 30), 'invalid', '切的時間要在中間');
+select pg_temp.st(public.split_video_track(current_setting('test.trk31')::uuid, 0), 'invalid', '切在開頭沒有意義');
+select pg_temp.st(public.split_video_track(current_setting('test.trk31')::uuid, 10), 'ok', '球隊管理員切編號');
+reset role;
+select pg_temp.expect((select count(*) from public.video_tracks t join public.match_videos v on v.id = t.video_id
+                        where v.id = current_setting('test.vid')::uuid and t.track_no = 34
+                          and t.split_from = 31 and t.split_at = 10 and t.first_s = 10 and t.last_s = 30 and t.seen_s = 20
+                          and t.role = 'other' and t.player_id is null), 1, '切出來的新編號（最大號碼 + 1）');
+select pg_temp.expect((select count(*) from public.video_tracks where id = current_setting('test.trk31')::uuid
+                        and last_s = 10 and seen_s = 10), 1, '原本的編號只到切的那一秒');
+select pg_temp.expect((select count(*) from (select string_agg(t.track_no || ':' || t.t, ',' order by t.t) as s
+                         from public.video_track_thumbs t join public.match_videos v on v.id = t.video_id
+                        where v.id = current_setting('test.vid')::uuid) x where x.s = '31:1.0,34:20.0'), 1,
+                      '小圖照時間分過去');
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000210');
+select pg_temp.must_fail(format($q$update public.video_tracks set split_from = 1 where id = %L$q$,
+                                current_setting('test.trk31')), '球員直接改切的紀錄');
+reset role;
+
 -- 5. 整個資料庫的總檢查（以後新增的表、函式也會被抓到）
 select pg_temp.expect((select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace
                         and c.relkind = 'r' and not c.relrowsecurity), 0, '沒開 RLS 的表');

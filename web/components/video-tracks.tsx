@@ -4,11 +4,13 @@
 // - 勾好幾個編號 →「都是 某某」一次對應
 // - AI 沒把握的地方變成問題：「編號 b 是不是編號 a？」「擦身而過之後有沒有換人？」
 // - 上面顯示「還要修幾次」。沒有畫面截圖：時間＋畫面位置讓球隊管理員自己對照影片。
+// v3.1.2：小圖（只有球隊管理員）、「可能不是場上球員」分開列、放大小圖時可以把一個編號從某一秒切成兩個。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { answerVideoHint, assignVideoTracks, getVideoHints, getVideoThumbs, getVideoTracks } from "@/lib/api";
+import { answerVideoHint, assignVideoTracks, getVideoHints, getVideoThumbs, getVideoTracks, splitVideoTrack } from "@/lib/api";
 import { useTeamView } from "@/lib/team";
 import {
-  clock, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, screenArea, thumbSrc, thumbsByTrack, trackLine,
+  clock, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, parseClock, screenArea, splitGuess, splitProblem,
+  thumbSrc, thumbsByTrack, trackLine,
   type CrossQuestion, type SameQuestion, type VideoHint, type VideoThumb, type VideoTrack,
 } from "@/lib/video";
 import { Kpi, useToast } from "./ui";
@@ -26,13 +28,14 @@ export function VideoTracks({ videoId }: { videoId: string }) {
   const manage = v.isCoach && !v.archived;
   const players = v.data.players;
 
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let alive = true;
     getVideoTracks(videoId).then((t) => { if (alive) setTracks(t); }).catch(() => { if (alive) setTracks([]); });
     getVideoHints(videoId).then((h) => { if (alive) setHints(h); }).catch(() => { if (alive) setHints([]); });
     getVideoThumbs(videoId).then((t) => { if (alive) setThumbs(t); }).catch(() => { if (alive) setThumbs([]); });
     return () => { alive = false; };
-  }, [videoId]);
+  }, [videoId, reload]);
 
   const questions = useMemo(() => (tracks ? hintQuestions(hints, tracks) : []), [hints, tracks]);
   const pics = useMemo(() => thumbsByTrack(thumbs), [thumbs]);
@@ -42,7 +45,7 @@ export function VideoTracks({ videoId }: { videoId: string }) {
     const p = players.find((x) => x.id === id);
     return p ? `${p.jersey_number ? `#${p.jersey_number} ` : ""}${p.name}` : "還沒對應";
   };
-  const { groups, unmatched } = groupTracks(tracks, players.map((p) => p.id));
+  const { groups, unmatched, others } = groupTracks(tracks, players.map((p) => p.id));
   const left = fixesLeft(tracks, questions);
 
   /** 對應好幾個編號；成功就更新畫面。 */
@@ -66,6 +69,15 @@ export function VideoTracks({ videoId }: { videoId: string }) {
     setBusy(true);
     try { await f(); } finally { setBusy(false); }
   };
+
+  /** 切開成功：重新讀編號和小圖（新編號、小圖換到新編號）。 */
+  const split = (t: VideoTrack, at: number) => run(async () => {
+    const r = await splitVideoTrack(t.id, at);
+    if (r.status !== "ok") { say(r.detail ?? "切不開"); return; }
+    say(`切好了：${clock(at)} 之後是編號 ${r.track_no}`);
+    setZoom(null);
+    setReload((n) => n + 1);
+  });
 
   const toggle = (id: string) => setPicked((s) => {
     const n = new Set(s);
@@ -99,11 +111,12 @@ export function VideoTracks({ videoId }: { videoId: string }) {
 
   return (
     <div className="stack" style={{ gap: 10 }}>
-      <ThumbZoom no={zoom} list={zoom === null ? undefined : pics.get(zoom)} onClose={() => setZoom(null)} />
+      <ThumbZoom no={zoom} list={zoom === null ? undefined : pics.get(zoom)} onClose={() => setZoom(null)}
+                 track={manage ? tracks.find((t) => t.track_no === zoom) : undefined} busy={busy} onSplit={split} />
       <p style={{ margin: 0, fontWeight: 700 }}>追蹤編號</p>
       <div className="kpis">
         <Kpi label="對應好的球員" value={<span className="num">{groups.length}</span>} sub={`${tracks.length - left.unassigned} 個編號`} />
-        <Kpi label="還沒對應" value={<span className="num">{left.unassigned}</span>} sub="裁判、對手不用選" />
+        <Kpi label="還沒對應" value={<span className="num">{left.unassigned}</span>} sub={others.length ? `另外 ${others.length} 個可能不是場上球員` : "裁判、對手不用選"} />
         {manage && <Kpi label="要確認的問題" value={<span className="num">{left.questions}</span>} sub="AI 沒把握的地方" />}
       </div>
 
@@ -166,6 +179,16 @@ export function VideoTracks({ videoId }: { videoId: string }) {
           <ul className="track-list">{unmatched.map(row)}</ul>
         </div>
       )}
+
+      {others.length > 0 && (
+        <div className="stack" style={{ gap: 0 }}>
+          <p style={{ margin: "6px 0 0", fontWeight: 600 }}>可能不是場上球員</p>
+          <p className="faint" style={{ margin: "2px 0 0", fontSize: 13 }}>
+            球衣跟兩隊都不一樣：裁判、邊審、場邊的人，或穿不同顏色的守門員。AI 用猜的，是球員的話一樣可以勾起來對應。
+          </p>
+          <ul className="track-list">{others.map(row)}</ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -199,28 +222,67 @@ function PairPics({ a, b, pics, onOpen }: { a: number; b: number; pics: Pics; on
 }
 
 /** 放大看：原本的大小 ×2，下面寫每張的時間。 */
-function ThumbZoom({ no, list, onClose }: { no: number | null; list?: VideoThumb[]; onClose: () => void }) {
+function ThumbZoom({ no, list, onClose, track, busy, onSplit }: {
+  no: number | null; list?: VideoThumb[]; onClose: () => void;
+  track?: VideoTrack; busy: boolean; onSplit: (t: VideoTrack, at: number) => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [splitting, setSplitting] = useState(false);
+  const [text, setText] = useState("");
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (no !== null && !d.open) { try { d.showModal(); } catch { d.setAttribute("open", ""); } }
     if (no === null && d.open) d.close();
+    setSplitting(false);
+    setText("");
   }, [no]);
+  const pics = list ?? [];
+  const at = parseClock(text);
+  const problem = track && splitting ? splitProblem(track, at) : null;
+  const from = (k: number) => {
+    const g = splitGuess(pics, k);
+    if (g !== null) { setSplitting(true); setText(clock(g)); }
+  };
   return (
     <dialog ref={ref} className="update-pop" aria-labelledby="thumb-zoom-h" onClose={onClose}>
       <h2 id="thumb-zoom-h" style={{ margin: "0 0 12px", fontSize: 22 }}>編號 {no}</h2>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-        {(list ?? []).map((p) => {
+        {pics.map((p, k) => {
           const src = thumbSrc(p.jpeg);
           return src ? (
             <figure key={p.idx} style={{ margin: 0 }}>
               <img src={src} alt={`編號 ${no} 在 ${clock(p.t)}`} width={128} height={212} className="thumb-big" />
               <figcaption className="faint num" style={{ fontSize: 13 }}>{clock(p.t)}</figcaption>
+              {track && k > 0 && (
+                <button type="button" className="btn btn-text btn-sm" onClick={() => from(k)}>從這張開始是別人</button>
+              )}
             </figure>
           ) : null;
         })}
       </div>
+      {track && (
+        splitting ? (
+          <div className="stack" style={{ gap: 6, marginTop: 10 }}>
+            <label htmlFor="split-at" style={{ fontWeight: 600 }}>從第幾秒開始是另一個人？</label>
+            <p className="faint" style={{ margin: 0, fontSize: 13 }}>
+              先填了兩張圖中間的時間；打開影片找到換人的那一刻，改成那個時間更準。之後的部分會變成新的編號。
+            </p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <input id="split-at" className="field num" style={{ width: 110 }} inputMode="decimal" value={text}
+                     onChange={(e) => setText(e.target.value)} placeholder="1:23" />
+              <button className="btn btn-main btn-sm" disabled={busy || !!problem || at === null}
+                      onClick={() => { if (at !== null) onSplit(track, at); }}>切開</button>
+              <button className="btn btn-text btn-sm" onClick={() => setSplitting(false)}>取消</button>
+            </div>
+            {problem && <p className="faint" role="alert" style={{ margin: 0, fontSize: 13 }}>{problem}</p>}
+          </div>
+        ) : (
+          <p style={{ margin: "10px 0 0" }}>
+            <button className="btn btn-line btn-sm" onClick={() => setSplitting(true)}>這個編號其實是兩個人？</button>
+          </p>
+        )
+      )}
       <p className="faint" style={{ fontSize: 13, margin: "10px 0 0" }}>小圖只有球隊管理員看得到，分析完 30 天後自動刪掉。</p>
       <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
         <button className="btn btn-line btn-sm" onClick={() => ref.current?.close()}>關閉</button>

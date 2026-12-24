@@ -6,6 +6,7 @@ import { thumbSrc, thumbsByTrack, type VideoThumb, confidenceText, crossingPlan,
 const tr = (no: number, player: string | null = null, first = 0, seen = 10): VideoTrack => ({
   id: `t${no}`, video_id: "v", team_id: "x", track_no: no, team_side: null, color: null,
   first_s: first, last_s: first + seen, seen_s: seen, x: 0.5, y: 0.5, player_id: player, assigned_at: null,
+  role: "player", split_from: null, split_at: null,
 });
 const hint = (id: string, a: number, b: number, kind: "same" | "crossing", t = 12, score = 0.5, answer: "yes" | "no" | null = null): VideoHint => ({
   id, video_id: "v", team_id: "x", a_no: a, b_no: b, kind, t, score, answer, answered_by: null, answered_at: null,

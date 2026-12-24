@@ -8,6 +8,7 @@ from adapters.form import FormSpec
 from domain.formations import Formation, Slot
 from domain.models import Ability, Category, RatingRules
 from domain.performance import Dimension, PerformanceRules
+from domain.roles import RoleRules
 from domain.stitching import StitchRules
 from domain.tracking import TrackingRules
 from domain.video import VideoRules
@@ -110,6 +111,11 @@ def load_stitching(path: Path = SETTINGS_PATH, aspect: float | None = None) -> S
     if aspect:
         raw["aspect"] = aspect
     return StitchRules(**raw)
+
+
+def load_roles(path: Path = SETTINGS_PATH) -> RoleRules:
+    """[roles]：猜誰不是場上球員（裁判、門將、場邊的人）的門檻（給 domain/roles.py）。"""
+    return RoleRules(**_read(path).get("roles", {}))
 
 
 def load_benchmark(path: Path = SETTINGS_PATH) -> Standard:

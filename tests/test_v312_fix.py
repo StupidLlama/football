@@ -106,3 +106,70 @@ def test_settings_turn_the_lock_on():
     from infra.config import load_stitching
     r = load_stitching()
     assert r.team_run > 0 and r.w_turn > 0 and r.overlap_s == 0
+
+
+# ---------- 誰不是場上球員（domain/roles.py）----------
+import re  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from adapters.video import tracks_payload  # noqa: E402
+from domain.roles import ROLE_KEEPER, ROLE_OTHER, ROLE_PLAYER, RoleRules, assign_roles  # noqa: E402
+from domain.tracking import TrackingRules, summarize  # noqa: E402
+
+BLACK, GREEN = (25, 25, 25), (40, 200, 60)
+MIG20 = (Path(__file__).resolve().parent.parent / "supabase" / "migrations" / "0020_track_roles.sql").read_text(encoding="utf-8")
+
+
+def _match():
+    """紅隊 5 人、米色隊 4 人在中間跑；一個黑衣裁判在中間；一個綠衣門將站在最右邊。"""
+    dets = []
+    for k in range(5):
+        dets += _run(10 + k, 0, 30, 0.30 + 0.05 * k, 0.32 + 0.05 * k, RED, y=0.3 + 0.05 * k)
+    for k in range(4):
+        dets += _run(20 + k, 0, 30, 0.32 + 0.05 * k, 0.34 + 0.05 * k, BEIGE, y=0.35 + 0.05 * k)
+    dets += _run(30, 0, 30, 0.50, 0.52, BLACK, y=0.5)
+    dets += _run(31, 0, 30, 0.95, 0.96, GREEN, y=0.5)
+    return dets
+
+
+def test_roles_find_referee_and_keeper():
+    dets = _match()
+    rows = assign_roles(dets, summarize(dets, TrackingRules(sample_fps=10, min_track_seconds=5)), RoleRules(),
+                        StitchRules(aspect=1.0))
+    role = {r.track: r.role for r in rows}
+    team = {r.track: r.team for r in rows}
+    assert role[30] == ROLE_OTHER and role[31] == ROLE_KEEPER
+    assert all(role[t] == ROLE_PLAYER for t in list(range(10, 15)) + list(range(20, 24)))
+    assert {team[t] for t in range(10, 15)} == {"A"} and {team[t] for t in range(20, 24)} == {"B"}   # 人多的叫 A
+    assert team[30] is None and team[31] is None
+
+
+def test_shadowed_shirt_is_still_a_player():
+    shade = (160, 32, 32)                                  # 同一件紅衣在陰影下暗一點
+    dets = _match() + _run(15, 0, 30, 0.40, 0.42, shade, y=0.6)
+    rows = assign_roles(dets, summarize(dets, TrackingRules(sample_fps=10, min_track_seconds=5)), RoleRules(),
+                        StitchRules(aspect=1.0))
+    r15 = next(r for r in rows if r.track == 15)
+    assert r15.role == ROLE_PLAYER and r15.team == "A"
+
+
+def test_payload_role_matches_0020():
+    cols = re.findall(r"as r\((.*?)\);", MIG20, re.S)
+    names = {c.strip().split()[0] for c in cols[-1].split(",")}
+    assert names == set(tracks_payload(summarize(_match(), TrackingRules(sample_fps=10, min_track_seconds=5)))[0])
+    assert "'player', 'keeper', 'other'" in MIG20
+
+
+def test_0020_permissions():
+    fn = MIG20.split("create or replace function public.split_video_track")[1]
+    assert "security definer" in fn and "set search_path = public" in fn
+    assert "can_manage(tr.team_id)" in fn and "is_member(tr.team_id)" in fn
+    assert "revoke all on function public.split_video_track(uuid, numeric) from public, anon" in MIG20
+    assert "grant execute on function public.split_video_track(uuid, numeric) to authenticated" in MIG20
+    assert not re.search(r"grant [^;]*(insert|update|delete)[^;]* on public\.video_tracks", MIG20)
+
+
+def test_roles_settings():
+    from infra.config import load_roles
+    r = load_roles()
+    assert r.other_hue > 0 and r.darker > 0 and 0 < r.keeper_edge < 0.5
