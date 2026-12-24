@@ -131,6 +131,19 @@ max_tracks = 60             # 最多列幾個編號
 min_detection = 0.9         # 驗收：球員偵測率（SPEC）
 max_switches_per_10min = 5  # 驗收：每 10 分鐘編號切換幾次以內（SPEC）
 
+# ---------- 追蹤片段合併（v3.1.1，domain/stitching.py）----------
+# 把 ByteTrack 的短片段接成一個人一個編號。用身高當尺：遠的人小、近的人大。
+[stitching]
+max_gap_s = 4.0          # 斷掉幾秒內還可以接
+cut_gap_s = 0.6          # 同一個編號中間斷超過這麼久，先切開重新判斷
+max_speed = 5.5          # 一秒最多跑幾個身高（約 10 m/s）
+margin = 1.0             # 位置誤差容許幾個身高
+max_color = 60.0         # 上半身顏色差多少以內才可能是同一人（RGB 距離 0–441）
+max_size = 0.35          # 框的高度差幾成以內
+w_color = 1.0            # 成本裡顏色的比重
+w_gap = 0.1              # 成本裡「斷越久越不確定」的比重（每秒）
+tie = 0.15               # 兩種配法差不到這個 → 分不出來，記成待定
+
 # ---------- 追蹤設定的標準成績單（v3.1.1，stats/benchmark.py、analysis/tune_tracking.py）----------
 # 排名：先過門檻（偵測率、速度）→ HOTA 高 → 每場要修的少 → 跑得快。研究報告在專案檔案 tracking-research/reports/。
 [benchmark]

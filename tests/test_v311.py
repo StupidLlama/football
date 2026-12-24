@@ -99,3 +99,85 @@ def test_rank_gates_then_hota_then_fixes_then_speed():
 def test_standard_from_settings():
     std = load_benchmark()
     assert std.min_recall == 0.9 and std.max_realtime == 1.5 and std.max_fixes_per_match == 30
+
+
+# ---------- 追蹤片段合併（domain/stitching.py）----------
+from domain.stitching import StitchRules, cut_pieces, stitch  # noqa: E402
+from domain.tracking import BALL, PLAYER, Detection  # noqa: E402
+
+RED, BLUE = (200, 30, 30), (30, 30, 200)
+RULES = StitchRules(aspect=1.0)
+FPS = 10
+
+
+def _run(track, t0, t1, x0, x1, color, y=0.5, h=0.05):
+    """track 這個編號從 t0 到 t1 秒，x 從 x0 走到 x1（每秒 10 格）。"""
+    n = round((t1 - t0) * FPS)
+    return [Detection(round(t0 + i / FPS, 2), track, PLAYER, x0 + (x1 - x0) * i / n, y, 0.02, h, 0.9, color)
+            for i in range(n + 1)]
+
+
+def _people(res):
+    return sorted(res.mapping.values())
+
+
+def test_lost_player_is_glued_back():
+    """跟丟 2 秒，在跑得到的地方出現新編號、顏色一樣 → 接回同一個人。"""
+    dets = _run(1, 0, 5, 0.10, 0.20, RED) + _run(9, 7, 12, 0.24, 0.34, RED)
+    res = stitch(dets, RULES)
+    assert _people(res) == [[1, 9]] and res.people == 1
+
+
+def test_too_far_or_wrong_colour_stays_apart():
+    far = _run(1, 0, 5, 0.10, 0.20, RED) + _run(2, 6, 10, 0.90, 0.95, RED)    # 1 秒跑 70 個身高
+    assert _people(stitch(far, RULES)) == [[1], [2]]
+    other = _run(1, 0, 5, 0.10, 0.20, RED) + _run(2, 6, 10, 0.21, 0.25, BLUE)
+    assert _people(stitch(other, RULES)) == [[1], [2]]
+
+
+def test_same_time_means_different_people():
+    dets = _run(1, 0, 5, 0.10, 0.20, RED) + _run(2, 3, 8, 0.21, 0.30, RED)
+    assert _people(stitch(dets, RULES)) == [[1], [2]]
+
+
+def test_cut_when_id_jumps_to_someone_else():
+    """ByteTrack 把編號 1 從左邊的人直接換到右邊的人（中間沒斷）→ 切成兩段。"""
+    dets = _run(1, 0, 3, 0.10, 0.15, RED) + _run(1, 3.1, 6, 0.80, 0.85, RED)
+    res = stitch(dets, RULES)
+    assert res.pieces == 2 and res.people == 2
+
+
+def test_crossing_players_solved_by_colour():
+    """紅往右、藍往左，交叉時兩個都跟丟，之後兩個新編號在同一帶出現：顏色決定誰是誰。"""
+    dets = (_run(1, 0, 5, 0.30, 0.49, RED) + _run(2, 0, 5, 0.70, 0.51, BLUE)
+            + _run(3, 6, 10, 0.51, 0.70, BLUE) + _run(4, 6, 10, 0.49, 0.30, RED))
+    assert _people(stitch(dets, RULES)) == [[1, 4], [2, 3]]
+
+
+def test_crossing_teammates_solved_by_elimination():
+    """隊友 No.7、No.10 一樣顏色，交叉後分不出誰往哪；整段看身高（一個比較高）決定，不留待定。"""
+    tall, short = 0.06, 0.05
+    dets = (_run(7, 0, 8, 0.30, 0.49, RED, h=tall) + _run(10, 0, 8, 0.70, 0.51, RED, h=short)
+            + _run(21, 9, 17, 0.50, 0.30, RED, h=short) + _run(22, 9, 17, 0.50, 0.70, RED, h=tall))
+    res = stitch(dets, RULES)
+    assert _people(res) == [[7, 22], [10, 21]] and not res.undecided
+
+
+def test_identical_teammates_are_left_undecided():
+    dets = (_run(7, 0, 5, 0.40, 0.49, RED) + _run(10, 0, 5, 0.60, 0.51, RED)
+            + _run(21, 6, 10, 0.50, 0.40, RED) + _run(22, 6, 10, 0.50, 0.60, RED))
+    res = stitch(dets, RULES)
+    assert res.people == 2 and len(res.undecided) == 1 and res.undecided[0].t == 6
+
+
+def test_ball_and_untracked_boxes_are_kept():
+    ball = Detection(1.0, 5, BALL, 0.5, 0.5, 0.01, 0.01, 0.8)
+    loose = Detection(1.0, -1, PLAYER, 0.5, 0.5, 0.02, 0.05, 0.3)
+    res = stitch(_run(1, 0, 2, 0.1, 0.12, RED) + [ball, loose], RULES)
+    assert ball in res.detections and loose in res.detections and len(res.detections) == 23
+
+
+def test_stitch_settings_from_toml():
+    from infra.config import load_stitching
+    r = load_stitching(aspect=16 / 9)
+    assert r.max_speed == 5.5 and r.aspect == pytest.approx(16 / 9)
