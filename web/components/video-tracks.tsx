@@ -109,9 +109,14 @@ export function VideoTracks({ videoId }: { videoId: string }) {
             {questions.slice(0, 10).map((q) => (q.kind === "same"
               ? <SameRow key={q.hint.id} q={q} nameOf={nameOf} playerSelect={playerSelect} busy={busy}
                          onYes={(player) => run(async () => {
-                           if (await assign([q.a, q.b].filter((t) => !t.player_id).map((t) => t.id), player)) await answer([q.hint], "yes");
+                           if (player && !(await assign([q.a, q.b].filter((t) => !t.player_id).map((t) => t.id), player))) return;
+                           await answer([q.hint], "yes");
                          })}
-                         onNo={() => run(() => answer([q.hint], "no"))} />
+                         onNo={(pa, pb) => run(async () => {
+                           if (pa && !(await assign([q.a.id], pa))) return;
+                           if (pb && !(await assign([q.b.id], pb))) return;
+                           await answer([q.hint], "no");
+                         })} />
               : <CrossRow key={q.hints[0].id} q={q} nameOf={nameOf} busy={busy}
                           onPick={(swapped) => run(async () => {
                             const plan = crossingPlan(q, swapped);
@@ -161,28 +166,53 @@ export function VideoTracks({ videoId }: { videoId: string }) {
 
 type NameOf = (id: string | null) => string;
 
+/** 先問「是不是同一個人」；選「是」再選是誰（可以跳過），選「不是」再分別選兩個編號是誰（不知道可以空著）。 */
 function SameRow({ q, nameOf, playerSelect, busy, onYes, onNo }: {
   q: SameQuestion; nameOf: NameOf; busy: boolean;
   playerSelect: (value: string, onChange: (id: string) => void, label: string, empty?: string) => ReactNode;
-  onYes: (player: string) => void; onNo: () => void;
+  onYes: (player: string | null) => void; onNo: (a: string | null, b: string | null) => void;
 }) {
   const known = q.a.player_id ?? q.b.player_id;
+  const [step, setStep] = useState<"ask" | "yes" | "no">("ask");
   const [pick, setPick] = useState("");
-  const who = known ?? pick;
+  const [pa, setPa] = useState(q.a.player_id ?? "");
+  const [pb, setPb] = useState(q.b.player_id ?? "");
+  const tag = (t: VideoTrack) => `編號 ${t.track_no}${t.player_id ? `（${nameOf(t.player_id)}）` : ""}`;
+  const buttons = { display: "flex", gap: 8, flexWrap: "wrap" as const, alignItems: "center", marginTop: 8 };
   return (
     <li style={{ display: "block" }}>
-      <div>
-        <span className="num" style={{ fontWeight: 600 }}>{clock(q.hint.t)}</span>{" "}
-        編號 {q.a.track_no} 不見了，編號 {q.b.track_no} 在畫面{screenArea(Number(q.b.x), Number(q.b.y))}出現：
-        是同一個人嗎？<span className="faint" style={{ fontSize: 13 }}>（{confidenceText(Number(q.hint.score))}）</span>
+      <div style={{ fontWeight: 600 }}>{tag(q.a)} 和 {tag(q.b)} 是同一個人嗎？</div>
+      <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>
+        看影片 <span className="num">{clock(q.hint.t)}</span> 左右、畫面{screenArea(Number(q.b.x), Number(q.b.y))}：
+        編號 {q.a.track_no} 跟丟之後，編號 {q.b.track_no} 出現。AI 覺得{confidenceText(Number(q.hint.score))}。
       </div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 6 }}>
-        {!known && playerSelect(pick, setPick, `編號 ${q.a.track_no} 和 ${q.b.track_no} 是哪位球員`)}
-        <button className="btn btn-line btn-sm" disabled={busy || !who} onClick={() => onYes(who)}>
-          是{known ? `，都是 ${nameOf(known)}` : ""}
-        </button>
-        <button className="btn btn-line btn-sm" disabled={busy} onClick={onNo}>不是</button>
-      </div>
+      {step === "ask" && (
+        <div style={buttons}>
+          <button className="btn btn-line btn-sm" disabled={busy}
+                  onClick={() => (known ? onYes(known) : setStep("yes"))}>
+            是{known ? `，都是 ${nameOf(known)}` : ""}
+          </button>
+          <button className="btn btn-line btn-sm" disabled={busy} onClick={() => setStep("no")}>不是</button>
+        </div>
+      )}
+      {step === "yes" && (
+        <div style={buttons}>
+          <span>是哪位球員？</span>
+          {playerSelect(pick, setPick, `編號 ${q.a.track_no} 和 ${q.b.track_no} 是哪位球員`)}
+          <button className="btn btn-main btn-sm" disabled={busy || !pick} onClick={() => onYes(pick)}>確定</button>
+          <button className="btn btn-text btn-sm" disabled={busy} onClick={() => onYes(null)}>不知道，先跳過</button>
+          <button className="btn btn-text btn-sm" disabled={busy} onClick={() => setStep("ask")}>返回</button>
+        </div>
+      )}
+      {step === "no" && (
+        <div style={buttons}>
+          {!q.a.player_id && <><span>編號 {q.a.track_no} 是</span>{playerSelect(pa, setPa, `編號 ${q.a.track_no} 是哪位球員`, "不知道")}</>}
+          {!q.b.player_id && <><span>編號 {q.b.track_no} 是</span>{playerSelect(pb, setPb, `編號 ${q.b.track_no} 是哪位球員`, "不知道")}</>}
+          <button className="btn btn-main btn-sm" disabled={busy}
+                  onClick={() => onNo(q.a.player_id ? null : pa || null, q.b.player_id ? null : pb || null)}>確定</button>
+          <button className="btn btn-text btn-sm" disabled={busy} onClick={() => setStep("ask")}>返回</button>
+        </div>
+      )}
     </li>
   );
 }
