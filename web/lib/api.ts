@@ -7,7 +7,7 @@ import type { Scores } from "./rating";
 import type { CareerResult } from "./career";
 import type { ProgressResult, TeamProgressResult } from "./progress";
 import type { PracticeRow } from "./practice-import";
-import type { MatchVideo, VideoTrack } from "./video";
+import type { MatchVideo, VideoHint, VideoTrack } from "./video";
 
 export type Role = "player" | "coach";
 export type Team = {
@@ -101,6 +101,7 @@ const COLS = {
   message: "id, team_id, author_id, parent_id, kind, body, lineup_id, pinned_at, edited_at, deleted_at, created_at",
   video: "id, team_id, match_id, file_name, status, progress, grade, reasons, width, height, fps, seconds, error, created_at, updated_at",
   track: "id, video_id, team_id, track_no, team_side, color, first_s, last_s, seen_s, x, y, player_id, assigned_at",
+  hint: "id, video_id, team_id, a_no, b_no, kind, t, score, answer, answered_by, answered_at",
 };
 
 // 欄位清單是變數（COLS），supabase-js 沒辦法從字串推出型別，所以在這裡統一轉成我們自己定義的型別。
@@ -361,6 +362,23 @@ export async function getVideoTracks(video: string): Promise<VideoTrack[]> {
 /** v3.1 球隊管理員：追蹤編號 = 哪位球員（null = 清掉）。 */
 export async function assignVideoTrack(track: string, player: string | null): Promise<RpcResult> {
   return rpc("assign_video_track", { track, player });
+}
+
+/** v3.1.1 片段合併沒把握的地方（擦身而過的在前，再來是最像的）。 */
+export async function getVideoHints(video: string): Promise<VideoHint[]> {
+  const r = await supabase().from("video_track_hints").select(COLS.hint).eq("video_id", video)
+    .order("kind", { ascending: true }).order("score", { ascending: false });
+  return must<VideoHint[]>(r, "提示");
+}
+
+/** v3.1.1 球隊管理員：好幾個編號一次對應到同一位球員（null = 全部清掉）。 */
+export async function assignVideoTracks(tracks: string[], player: string | null): Promise<RpcResult> {
+  return rpc("assign_video_tracks", { tracks, player });
+}
+
+/** v3.1.1 球隊管理員回答提示：yes / no，null = 收回回答。 */
+export async function answerVideoHint(hint: string, answer: "yes" | "no" | null): Promise<RpcResult> {
+  return rpc("answer_video_hint", { hint, answer });
 }
 
 /** 重新整理後連線碼不見了：產生一組新的，舊的立刻失效。 */

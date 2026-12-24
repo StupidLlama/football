@@ -120,10 +120,11 @@ def test_run_reports_tracks(monkeypatch, tmp_path):
     video.write_bytes(b"")
     rj.run(str(video), {}, tracking=True)
     done = sent[-1]
-    assert done["p_status"] == "done" and {t["track_no"] for t in done["p_tracks"]} == {3, 4}
+    assert done["p_status"] == "done" and {t["track_no"] for t in done["p_tracks"]} == {1, 2}   # v3.1.1 合併後重新編號
     assert all(p["p_progress"] <= 99 for p in sent[:-1]) and max(p["p_progress"] for p in sent[:-1]) >= 90
     assert (tmp_path / "比賽.tracks.csv").exists()
     assert len(tr.read_csv(tmp_path / "比賽.tracks.csv")) == 400
+    assert len(tr.read_csv(tmp_path / "比賽.stitched.csv")) == 400      # v3.1.1 合併後的
 
 
 def test_eval_reads_mot(tmp_path):

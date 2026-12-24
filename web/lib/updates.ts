@@ -13,6 +13,14 @@ export type Update = {
 
 export const UPDATES: Update[] = [
   {
+    version: "v3.1.1", date: "2026-12-24", title: "追蹤編號更好修", big: false,
+    items: [
+      "分析會把同一個人被切斷的編號接起來，要對應的編號變少了。",
+      "比賽頁的追蹤編號依球員分組；可以勾好幾個編號，一次選「都是 某某」。",
+      "AI 沒把握的地方（兩個人擦身而過、跟丟又出現）會變成問題，按「是／不是」就好。",
+    ],
+  },
+  {
     version: "v3.1", date: "2026-12-24", title: "影片分析：找出每位球員", big: true,
     items: [
       "Colab 分析會用 AI（YOLO）找出畫面裡的每個人和球，並幫每個人編號、一路跟著跑。",

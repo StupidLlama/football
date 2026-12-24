@@ -1,67 +1,246 @@
 "use client";
-// v3.1 比賽頁的「追蹤編號」：YOLO＋ByteTrack 找到的每個編號（什麼時候出現、看得到多久、在畫面哪裡、球衣顏色），
-// 球隊管理員對照自己的影片，把「編號 = 哪位球員」選好；隊友只看得到對應結果。
-import { useEffect, useState } from "react";
-import { assignVideoTrack, getVideoTracks } from "@/lib/api";
+// v3.1 比賽頁的「追蹤編號」；v3.1.1 改成修正工具：
+// - 依球員分組（同一人可以有好幾個編號），沒對應的放最下面
+// - 勾好幾個編號 →「都是 某某」一次對應
+// - AI 沒把握的地方變成問題：「編號 b 是不是編號 a？」「擦身而過之後有沒有換人？」
+// - 上面顯示「還要修幾次」。沒有畫面截圖：時間＋畫面位置讓球隊管理員自己對照影片。
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { answerVideoHint, assignVideoTracks, getVideoHints, getVideoTracks } from "@/lib/api";
 import { useTeamView } from "@/lib/team";
-import { assignedCount, trackLine, type VideoTrack } from "@/lib/video";
-import { useToast } from "./ui";
+import {
+  clock, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, screenArea, trackLine,
+  type CrossQuestion, type SameQuestion, type VideoHint, type VideoTrack,
+} from "@/lib/video";
+import { Kpi, useToast } from "./ui";
 
 export function VideoTracks({ videoId }: { videoId: string }) {
   const v = useTeamView();
   const say = useToast();
   const [tracks, setTracks] = useState<VideoTrack[] | null>(null);
+  const [hints, setHints] = useState<VideoHint[]>([]);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [target, setTarget] = useState("");
+  const [busy, setBusy] = useState(false);
   const manage = v.isCoach && !v.archived;
+  const players = v.data.players;
 
   useEffect(() => {
     let alive = true;
     getVideoTracks(videoId).then((t) => { if (alive) setTracks(t); }).catch(() => { if (alive) setTracks([]); });
+    getVideoHints(videoId).then((h) => { if (alive) setHints(h); }).catch(() => { if (alive) setHints([]); });
     return () => { alive = false; };
   }, [videoId]);
 
+  const questions = useMemo(() => (tracks ? hintQuestions(hints, tracks) : []), [hints, tracks]);
   if (!tracks || tracks.length === 0) return null;
-  const players = v.data.players;
+
   const nameOf = (id: string | null) => {
     const p = players.find((x) => x.id === id);
     return p ? `${p.jersey_number ? `#${p.jersey_number} ` : ""}${p.name}` : "還沒對應";
   };
-  const { done, total } = assignedCount(tracks);
+  const { groups, unmatched } = groupTracks(tracks, players.map((p) => p.id));
+  const left = fixesLeft(tracks, questions);
 
-  const assign = async (t: VideoTrack, player: string) => {
-    const pid = player || null;
-    const r = await assignVideoTrack(t.id, pid);
-    if (r.status === "ok") setTracks((ts) => ts && ts.map((x) => (x.id === t.id ? { ...x, player_id: pid } : x)));
-    else say(r.detail ?? "對應失敗");
+  /** 對應好幾個編號；成功就更新畫面。 */
+  const assign = async (ids: string[], player: string | null): Promise<boolean> => {
+    if (ids.length === 0) return true;
+    const r = await assignVideoTracks(ids, player);
+    if (r.status !== "ok") { say(r.detail ?? "對應失敗"); return false; }
+    setTracks((ts) => ts && ts.map((x) => (ids.includes(x.id) ? { ...x, player_id: player } : x)));
+    return true;
+  };
+  const answer = async (hs: VideoHint[], a: "yes" | "no") => {
+    for (const h of hs) {
+      const r = await answerVideoHint(h.id, a);
+      if (r.status !== "ok") { say(r.detail ?? "回答失敗"); return; }
+    }
+    const ids = hs.map((h) => h.id);
+    setHints((xs) => xs.map((x) => (ids.includes(x.id) ? { ...x, answer: a } : x)));
+  };
+  const run = async (f: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
+    try { await f(); } finally { setBusy(false); }
   };
 
-  return (
-    <div className="stack" style={{ gap: 6 }}>
-      <p style={{ margin: 0, fontWeight: 700 }}>
-        追蹤編號 <span className="muted num" style={{ fontWeight: 400, fontSize: 14 }}>已對應 {done} / {total}</span>
-      </p>
+  const toggle = (id: string) => setPicked((s) => {
+    const n = new Set(s);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    return n;
+  });
+  const bulk = () => run(async () => {
+    if (await assign([...picked], target || null)) { setPicked(new Set()); setTarget(""); }
+  });
+
+  const playerSelect = (value: string, onChange: (id: string) => void, label: string, empty = "選球員") => (
+    <select className="field" style={{ width: "auto", maxWidth: 200 }} value={value} aria-label={label}
+            onChange={(e) => onChange(e.target.value)}>
+      <option value="">{empty}</option>
+      {players.map((p) => <option key={p.id} value={p.id}>{nameOf(p.id)}</option>)}
+    </select>
+  );
+
+  const row = (t: VideoTrack) => (
+    <li key={t.id}>
       {manage && (
-        <p className="faint" style={{ margin: 0, fontSize: 13 }}>
-          打開你的影片，跳到「出現」的時間、看畫面那個位置，選出是哪位球員。同一位球員可以對應好幾個編號（跟丟又找回來會換號）；裁判、對手不用選。
-        </p>
+        <input type="checkbox" checked={picked.has(t.id)} onChange={() => toggle(t.id)}
+               aria-label={`選編號 ${t.track_no}`} style={{ width: 18, height: 18 }} />
       )}
-      <ul className="track-list">
-        {tracks.map((t) => (
-          <li key={t.id}>
-            <span className="swatch" style={{ background: t.color ?? "transparent" }} aria-hidden />
-            <span className="num" style={{ fontWeight: 600, minWidth: 48 }}>編號 {t.track_no}</span>
-            <span className="muted" style={{ fontSize: 13, flex: 1, minWidth: 0 }}>{trackLine(t)}</span>
-            {manage ? (
-              <select className="field" style={{ width: "auto", maxWidth: 180 }} value={t.player_id ?? ""}
-                      aria-label={`編號 ${t.track_no} 是哪位球員`} onChange={(e) => { void assign(t, e.target.value); }}>
-                <option value="">還沒對應</option>
-                {players.map((p) => <option key={p.id} value={p.id}>{nameOf(p.id)}</option>)}
-              </select>
-            ) : (
-              <span style={{ fontSize: 14 }}>{nameOf(t.player_id)}</span>
-            )}
-          </li>
-        ))}
-      </ul>
+      <span className="swatch" style={{ background: t.color ?? "transparent" }} aria-hidden />
+      <span className="num" style={{ fontWeight: 600, minWidth: 48 }}>編號 {t.track_no}</span>
+      <span className="muted" style={{ fontSize: 13, flex: 1, minWidth: 0 }}>{trackLine(t)}</span>
+    </li>
+  );
+
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <p style={{ margin: 0, fontWeight: 700 }}>追蹤編號</p>
+      <div className="kpis">
+        <Kpi label="對應好的球員" value={<span className="num">{groups.length}</span>} sub={`${tracks.length - left.unassigned} 個編號`} />
+        <Kpi label="還沒對應" value={<span className="num">{left.unassigned}</span>} sub="裁判、對手不用選" />
+        {manage && <Kpi label="要確認的問題" value={<span className="num">{left.questions}</span>} sub="AI 沒把握的地方" />}
+      </div>
+
+      {manage && questions.length > 0 && (
+        <div className="stack" style={{ gap: 4 }}>
+          <p style={{ margin: 0, fontWeight: 600 }}>AI 沒把握的地方</p>
+          <p className="faint" style={{ margin: 0, fontSize: 13 }}>跳到影片那個時間、看畫面那個位置，回答下面的問題。答一題通常就省掉好幾次對應。</p>
+          <ul className="track-list">
+            {questions.slice(0, 10).map((q) => (q.kind === "same"
+              ? <SameRow key={q.hint.id} q={q} nameOf={nameOf} playerSelect={playerSelect} busy={busy}
+                         onYes={(player) => run(async () => {
+                           if (player && !(await assign([q.a, q.b].filter((t) => !t.player_id).map((t) => t.id), player))) return;
+                           await answer([q.hint], "yes");
+                         })}
+                         onNo={(pa, pb) => run(async () => {
+                           if (pa && !(await assign([q.a.id], pa))) return;
+                           if (pb && !(await assign([q.b.id], pb))) return;
+                           await answer([q.hint], "no");
+                         })} />
+              : <CrossRow key={q.hints[0].id} q={q} nameOf={nameOf} busy={busy}
+                          onPick={(swapped) => run(async () => {
+                            const plan = crossingPlan(q, swapped);
+                            for (const p of plan) if (!(await assign([p.track], p.player))) return;
+                            await answer(q.hints, swapped ? "no" : "yes");
+                          })} />))}
+          </ul>
+          {questions.length > 10 && <p className="faint" style={{ margin: 0, fontSize: 13 }}>還有 {questions.length - 10} 題，答完上面的就會出現。</p>}
+        </div>
+      )}
+
+      {manage && picked.size > 0 && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <span>選了 <span className="num">{picked.size}</span> 個編號，都是</span>
+          {playerSelect(target, setTarget, "選了的編號都是哪位球員", "（清掉對應）")}
+          <button className="btn btn-main btn-sm" disabled={busy} onClick={() => { void bulk(); }}>確定</button>
+          <button className="btn btn-text btn-sm" onClick={() => setPicked(new Set())}>取消</button>
+        </div>
+      )}
+
+      {groups.map((g) => (
+        <div key={g.player_id} className="stack" style={{ gap: 0 }}>
+          <p style={{ margin: "6px 0 0", fontWeight: 600 }}>
+            {nameOf(g.player_id)}{" "}
+            <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>
+              {g.tracks.length} 個編號 · 看得到 {Math.round(g.seen_s / 60)} 分鐘
+            </span>
+          </p>
+          <ul className="track-list">{g.tracks.map(row)}</ul>
+        </div>
+      ))}
+
+      {unmatched.length > 0 && (
+        <div className="stack" style={{ gap: 0 }}>
+          <p style={{ margin: "6px 0 0", fontWeight: 600 }}>還沒對應</p>
+          {manage && (
+            <p className="faint" style={{ margin: "2px 0 0", fontSize: 13 }}>
+              打開你的影片，跳到「出現」的時間、看畫面那個位置。同一位球員的編號可以一起勾，再選「都是 某某」。
+            </p>
+          )}
+          <ul className="track-list">{unmatched.map(row)}</ul>
+        </div>
+      )}
     </div>
+  );
+}
+
+type NameOf = (id: string | null) => string;
+
+/** 先問「是不是同一個人」；選「是」再選是誰（可以跳過），選「不是」再分別選兩個編號是誰（不知道可以空著）。 */
+function SameRow({ q, nameOf, playerSelect, busy, onYes, onNo }: {
+  q: SameQuestion; nameOf: NameOf; busy: boolean;
+  playerSelect: (value: string, onChange: (id: string) => void, label: string, empty?: string) => ReactNode;
+  onYes: (player: string | null) => void; onNo: (a: string | null, b: string | null) => void;
+}) {
+  const known = q.a.player_id ?? q.b.player_id;
+  const [step, setStep] = useState<"ask" | "yes" | "no">("ask");
+  const [pick, setPick] = useState("");
+  const [pa, setPa] = useState(q.a.player_id ?? "");
+  const [pb, setPb] = useState(q.b.player_id ?? "");
+  const tag = (t: VideoTrack) => `編號 ${t.track_no}${t.player_id ? `（${nameOf(t.player_id)}）` : ""}`;
+  const buttons = { display: "flex", gap: 8, flexWrap: "wrap" as const, alignItems: "center", marginTop: 8 };
+  return (
+    <li style={{ display: "block" }}>
+      <div style={{ fontWeight: 600 }}>{tag(q.a)} 和 {tag(q.b)} 是同一個人嗎？</div>
+      <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>
+        看影片 <span className="num">{clock(q.hint.t)}</span> 左右、畫面{screenArea(Number(q.b.x), Number(q.b.y))}：
+        編號 {q.a.track_no} 跟丟之後，編號 {q.b.track_no} 出現。AI 覺得{confidenceText(Number(q.hint.score))}。
+      </div>
+      {step === "ask" && (
+        <div style={buttons}>
+          <button className="btn btn-line btn-sm" disabled={busy}
+                  onClick={() => (known ? onYes(known) : setStep("yes"))}>
+            是{known ? `，都是 ${nameOf(known)}` : ""}
+          </button>
+          <button className="btn btn-line btn-sm" disabled={busy} onClick={() => setStep("no")}>不是</button>
+        </div>
+      )}
+      {step === "yes" && (
+        <div style={buttons}>
+          <span>是哪位球員？</span>
+          {playerSelect(pick, setPick, `編號 ${q.a.track_no} 和 ${q.b.track_no} 是哪位球員`)}
+          <button className="btn btn-main btn-sm" disabled={busy || !pick} onClick={() => onYes(pick)}>確定</button>
+          <button className="btn btn-text btn-sm" disabled={busy} onClick={() => onYes(null)}>不知道，先跳過</button>
+          <button className="btn btn-text btn-sm" disabled={busy} onClick={() => setStep("ask")}>返回</button>
+        </div>
+      )}
+      {step === "no" && (
+        <div style={buttons}>
+          {!q.a.player_id && <><span>編號 {q.a.track_no} 是</span>{playerSelect(pa, setPa, `編號 ${q.a.track_no} 是哪位球員`, "不知道")}</>}
+          {!q.b.player_id && <><span>編號 {q.b.track_no} 是</span>{playerSelect(pb, setPb, `編號 ${q.b.track_no} 是哪位球員`, "不知道")}</>}
+          <button className="btn btn-main btn-sm" disabled={busy}
+                  onClick={() => onNo(q.a.player_id ? null : pa || null, q.b.player_id ? null : pb || null)}>確定</button>
+          <button className="btn btn-text btn-sm" disabled={busy} onClick={() => setStep("ask")}>返回</button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function CrossRow({ q, nameOf, busy, onPick }: {
+  q: CrossQuestion; nameOf: NameOf; busy: boolean; onPick: (swapped: boolean) => void;
+}) {
+  const ready = Boolean(q.a1.player_id && q.a2.player_id);
+  const n1 = q.a1.player_id ? nameOf(q.a1.player_id) : `編號 ${q.a1.track_no}`;
+  const n2 = q.a2.player_id ? nameOf(q.a2.player_id) : `編號 ${q.a2.track_no}`;
+  return (
+    <li style={{ display: "block" }}>
+      <div>
+        <span className="num" style={{ fontWeight: 600 }}>{clock(q.t)}</span>{" "}
+        {n1} 和 {n2} 在畫面{screenArea(Number(q.b1.x), Number(q.b1.y))}擦身而過，之後是誰？
+      </div>
+      {ready ? (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+          <button className="btn btn-line btn-sm" disabled={busy} onClick={() => onPick(false)}>
+            編號 {q.b1.track_no} = {n1}、{q.b2.track_no} = {n2}
+          </button>
+          <button className="btn btn-line btn-sm" disabled={busy} onClick={() => onPick(true)}>
+            反過來
+          </button>
+        </div>
+      ) : (
+        <p className="faint" style={{ margin: "4px 0 0", fontSize: 13 }}>先在下面對應編號 {q.a1.track_no} 和 {q.a2.track_no}，再回來回答。</p>
+      )}
+    </li>
   );
 }
