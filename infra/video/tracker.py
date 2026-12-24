@@ -15,7 +15,7 @@ from domain.tracking import BALL, PLAYER, Detection
 from infra.video.quality import probe
 
 COCO_PERSON, COCO_BALL = 0, 32
-CSV_FIELDS = ("t", "track", "kind", "x", "y", "w", "h", "conf", "r", "g", "b")
+CSV_FIELDS = ("t", "track", "kind", "x", "y", "w", "h", "conf", "r", "g", "b", "look")
 
 
 def shirt_color(img: np.ndarray, x: float, y: float, w: float, h: float) -> tuple[int, int, int] | None:
@@ -28,6 +28,32 @@ def shirt_color(img: np.ndarray, x: float, y: float, w: float, h: float) -> tupl
         return None
     b, g, r = (int(v) for v in np.median(crop.reshape(-1, 3), axis=0))
     return (r, g, b)
+
+
+LOOK_PARTS = ((0.10, 0.45), (0.45, 0.70), (0.70, 1.0))   # 框的高度比例：上衣、褲子、腿（襪子）
+
+
+def look(img: np.ndarray, x: float, y: float, w: float, h: float) -> tuple[float, ...] | None:
+    """長相（v3.1.1）：上衣、褲子、腿三塊各自的平均顏色（Lab，9 個數字），扣掉草地的綠色像素。
+    比 shirt_color 多看褲子和襪子，用來分辨同隊的人和接回追丟的片段。img 是 BGR（OpenCV／Ultralytics 的原圖）。"""
+    import cv2
+    H, W = img.shape[:2]
+    x0, x1 = int((x - w / 2) * W), int((x + w / 2) * W)
+    y0, y1 = int((y - h / 2) * H), int((y + h / 2) * H)
+    crop = img[max(0, y0):max(0, y1), max(0, x0):max(0, x1)]
+    if crop.size == 0:
+        return None
+    crop = cv2.resize(crop, (16, 40), interpolation=cv2.INTER_AREA)[:, 3:13]     # 只看中間，少一點背景
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    lab = cv2.cvtColor(crop, cv2.COLOR_BGR2LAB).astype(np.float32)
+    keep = ~((hsv[..., 0] >= 30) & (hsv[..., 0] <= 90) & (hsv[..., 1] > 60))     # 不是草地
+    out: list[float] = []
+    for a, b in LOOK_PARTS:
+        r0, r1 = int(a * 40), int(b * 40)
+        m = keep[r0:r1]
+        part = lab[r0:r1][m] if m.any() else lab[r0:r1].reshape(-1, 3)
+        out.extend(round(float(v), 1) for v in part.mean(axis=0))
+    return tuple(out)
 
 
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
@@ -62,7 +88,9 @@ def track(path: str, sample_fps: float, model: str = "yolo11s.pt", imgsz: int = 
             for (x, y, w, h), c, p, tid in zip(xywhn, classes, confs, ids):
                 kind = BALL if int(c) == COCO_BALL else PLAYER
                 color = shirt_color(r.orig_img, x, y, w, h) if kind == PLAYER else None
-                yield Detection(t, int(tid), kind, round(x, 4), round(y, 4), round(w, 4), round(h, 4), round(p, 3), color)
+                shape = look(r.orig_img, x, y, w, h) if kind == PLAYER else None
+                yield Detection(t, int(tid), kind, round(x, 4), round(y, 4), round(w, 4), round(h, 4), round(p, 3), color,
+                                shape)
         if on_progress:
             on_progress(t)
 
@@ -74,7 +102,7 @@ def write_csv(path: str | Path, detections: list[Detection]) -> Path:
         out.writerow(CSV_FIELDS)
         for d in detections:
             r, g, b = d.color or ("", "", "")
-            out.writerow((d.t, d.track, d.kind, d.x, d.y, d.w, d.h, d.conf, r, g, b))
+            out.writerow((d.t, d.track, d.kind, d.x, d.y, d.w, d.h, d.conf, r, g, b, " ".join(map(str, d.look or ()))))
     return path
 
 
@@ -83,6 +111,7 @@ def read_csv(path: str | Path) -> list[Detection]:
     with Path(path).open(encoding="utf-8") as f:
         for row in csv.DictReader(f):
             color = (int(row["r"]), int(row["g"]), int(row["b"])) if row["r"] else None
+            shape = tuple(float(v) for v in row["look"].split()) if row.get("look") else None   # v3.1 的檔沒有這欄
             rows.append(Detection(float(row["t"]), int(row["track"]), row["kind"], float(row["x"]), float(row["y"]),
-                                  float(row["w"]), float(row["h"]), float(row["conf"]), color))
+                                  float(row["w"]), float(row["h"]), float(row["conf"]), color, shape))
     return rows

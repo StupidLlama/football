@@ -31,6 +31,7 @@ class Detection:
     h: float
     conf: float
     color: tuple[int, int, int] | None = None   # 上半身的球衣顏色 RGB
+    look: tuple[float, ...] | None = None       # v3.1.1 長相：上衣、褲子、腿三塊的顏色（Lab，扣掉草地），比 color 準
 
 
 @dataclass(frozen=True)

@@ -32,6 +32,9 @@ class StitchRules:
     w_color: float = 0.1            # 成本裡顏色的比重（小球員顏色很雜，主要拿來擋不同隊，不太拿來比）
     w_gap: float = 1.5              # 成本裡「斷越久越不確定」的比重（每秒算幾個身高）
     w_size: float = 0.0             # 成本裡身高差的比重
+    split_look: float = 0.0         # 同一段裡前 1 秒和後 1 秒長相差超過這個 → 可能換了人，切開（0 = 不切；研究報告的 GTA 方法）
+    max_look: float = 60.0          # 有「長相」（look：上衣、褲子、腿三塊顏色）時，用這兩個取代 max_color、w_color
+    w_look: float = 1.0
     sure: float = 0.0               # 只接「明顯最像」的：第二像的成本要多這麼多（前後兩邊都要），不然寧可不接（少接一次 = 管理員點一次；接錯 = 點兩次）
     same_track: float = 0.5         # 原本就是同一個 ByteTrack 編號（被我們切開的）→ 成本減這麼多（ByteTrack 大部分時候是對的）
     tie: float = 0.15               # 兩種配法成本差不到這個 → 算分不出來，記成待定
@@ -67,8 +70,9 @@ class Piece:
         return self.__dict__[key]
 
     def color(self, dets: list[Detection] | None = None) -> tuple[float, float, float] | None:
-        cs = [d.color for d in (dets if dets is not None else self.dets) if d.color is not None]
-        return tuple(median(c[i] for c in cs) for i in range(3)) if cs else None   # type: ignore[return-value]
+        cs = [_appearance(d) for d in (dets if dets is not None else self.dets)]
+        cs = [c for c in cs if c is not None]
+        return tuple(median(c[i] for c in cs) for i in range(len(cs[0]))) if cs else None   # type: ignore[return-value]
 
 
 @dataclass(frozen=True)
@@ -92,6 +96,11 @@ class StitchResult:
     undecided: list[Undecided]
     pieces: int                     # 切段後有幾段
     people: int                     # 合併後剩幾個編號
+
+
+def _appearance(d: Detection):
+    """長相：有 look（三塊顏色）用 look，沒有就用上半身顏色。"""
+    return d.look if d.look is not None else d.color
 
 
 def _hstep(a: Detection, b: Detection, aspect: float) -> float:
@@ -140,7 +149,33 @@ def cut_pieces(dets: list[Detection], rules: StitchRules) -> list[Piece]:
                 cur = Piece(len(pieces), tid)
                 pieces.append(cur)
             cur.dets.append(d)
-    return _cut_at_events(pieces, rules) if rules.event > 0 else pieces
+    if rules.event > 0:
+        pieces = _cut_at_events(pieces, rules)
+    return _cut_at_look_change(pieces, rules) if rules.split_look > 0 else pieces
+
+
+def _cut_at_look_change(pieces: list[Piece], rules: StitchRules, n: int = 12) -> list[Piece]:
+    """GTA 的「切」：一段裡某一格前後各 n 格的長相（中位數）差很多，就從差最多的地方切開。只切一次。"""
+    out: list[Piece] = []
+    for p in pieces:
+        looks = [_appearance(d) for d in p.dets]
+        best, at = 0.0, None
+        if len(looks) >= 2 * n and all(c is not None for c in looks):
+            for i in range(n, len(looks) - n + 1, max(1, n // 3)):
+                a = [median(c[k] for c in looks[i - n:i]) for k in range(len(looks[0]))]
+                b = [median(c[k] for c in looks[i:i + n]) for k in range(len(looks[0]))]
+                dist = _color_dist(a, b) or 0.0
+                if dist > best:
+                    best, at = dist, i
+        if at is not None and best > rules.split_look:
+            first, second = Piece(len(out), p.track, p.dets[:at]), None
+            out.append(first)
+            second = Piece(len(out), p.track, p.dets[at:])
+            out.append(second)
+        else:
+            p.id = len(out)
+            out.append(p)
+    return out
 
 
 def _cut_at_events(pieces: list[Piece], rules: StitchRules) -> list[Piece]:
@@ -217,6 +252,8 @@ def _find(parent: dict[int, int], i: int) -> int:
 
 
 def stitch(dets: list[Detection], rules: StitchRules = StitchRules()) -> StitchResult:
+    if any(d.look is not None for d in dets):            # 新的 .tracks.csv 有長相：顏色門檻換成長相的
+        rules = replace(rules, max_color=rules.max_look, w_color=rules.w_look)
     pieces = cut_pieces(dets, rules)
     by_id = {p.id: p for p in pieces}
     cands = []
@@ -305,8 +342,8 @@ def stitch(dets: list[Detection], rules: StitchRules = StitchRules()) -> StitchR
             cur = nxt[cur].b
 
     def looks(ds: list[Detection]) -> tuple:
-        cs = [d.color for d in ds if d.color is not None]
-        col = tuple(median(c[i] for c in cs) for i in range(3)) if cs else None
+        cs = [c for c in (_appearance(d) for d in ds) if c is not None]
+        col = tuple(median(c[i] for c in cs) for i in range(len(cs[0]))) if cs else None
         return col, median(d.h for d in ds)
 
     def diff(x, y) -> float:

@@ -102,6 +102,8 @@ def test_standard_from_settings():
 
 
 # ---------- 追蹤片段合併（domain/stitching.py）----------
+from dataclasses import replace  # noqa: E402
+
 from domain.stitching import StitchRules, cut_pieces, stitch  # noqa: E402
 from domain.tracking import BALL, PLAYER, Detection  # noqa: E402
 
@@ -189,3 +191,38 @@ def test_read_mot_zero_based_frames(tmp_path):
     gt = tmp_path / "gt.txt"
     gt.write_text("0,1,10,10,20,40,-1,-1,-1,-1\n1,1,12,10,20,40,-1,-1,-1,-1\n")
     assert sorted(read_mot(gt)) == [1, 2] and read_mot(gt)[1][1] == (10, 10, 20, 40)
+
+
+def test_tracks_csv_keeps_look_and_reads_old_files(tmp_path):
+    from infra.video.tracker import read_csv, write_csv
+    d = Detection(1.0, 3, PLAYER, 0.5, 0.5, 0.02, 0.05, 0.9, RED, (50.0, 160.0, 150.0, 90.0, 128.0, 128.0, 60.0, 140.0, 140.0))
+    path = write_csv(tmp_path / "a.tracks.csv", [d, Detection(1.0, 7, BALL, 0.4, 0.5, 0.01, 0.01, 0.5)])
+    back = read_csv(path)
+    assert back[0] == d and back[1].look is None
+    old = tmp_path / "old.tracks.csv"           # v3.1 的檔沒有 look 這欄
+    old.write_text("t,track,kind,x,y,w,h,conf,r,g,b\n0.0,1,player,0.4,0.4,0.01,0.09,0.87,65,92,82\n", encoding="utf-8")
+    assert read_csv(old)[0].look is None and read_csv(old)[0].color == (65, 92, 82)
+
+
+def test_look_glues_teammates_by_shorts():
+    """上衣一樣紅，褲子不同：有長相時分得出來（只看上衣顏色時是待定）。"""
+    red_white = (50.0, 170.0, 150.0, 95.0, 128.0, 128.0, 60.0, 150.0, 140.0)
+    red_black = (50.0, 170.0, 150.0, 20.0, 128.0, 128.0, 60.0, 150.0, 140.0)
+    def run(track, t0, t1, x0, x1, shape):
+        return [replace(d, look=shape) for d in _run(track, t0, t1, x0, x1, RED)]
+    dets = (run(7, 0, 5, 0.40, 0.49, red_white) + run(10, 0, 5, 0.60, 0.51, red_black)
+            + run(21, 6, 10, 0.50, 0.40, red_black) + run(22, 6, 10, 0.50, 0.60, red_white))
+    res = stitch(dets, RULES)
+    assert _people(res) == [[7, 22], [10, 21]] and not res.undecided
+
+
+def test_look_function_ignores_grass():
+    cv2 = pytest.importorskip("cv2")
+    import numpy as np
+    from infra.video.tracker import look
+    img = np.zeros((100, 100, 3), np.uint8)
+    img[:] = (40, 160, 40)                       # 草地（BGR 綠）
+    img[20:50, 45:55] = (30, 30, 200)            # 紅上衣
+    shape = look(img, 0.5, 0.5, 0.2, 0.8)
+    red_lab = cv2.cvtColor(np.uint8([[[30, 30, 200]]]), cv2.COLOR_BGR2LAB)[0, 0]
+    assert len(shape) == 9 and abs(shape[1] - red_lab[1]) < 15          # 上衣那塊是紅色，不是綠色
