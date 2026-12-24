@@ -172,6 +172,12 @@
 - `video_tracks`：本隊看得到；寫入只能經過函式；掛 `season_guard`。沒有畫面、沒有名字；球員對應只存 `player_id`，只有球隊管理員能改、只能對應到本隊球員（`assign_video_track`）。
 - 每一格的位置（一場幾十萬筆）不進資料庫，存在使用者自己 Drive 的 CSV。
 
+## v3.1.1：`report_video_job` 多 `p_hints`、`assign_video_tracks`、`answer_video_hint`（2026-12-24）
+
+- `report_video_job` 換成多 `p_hints jsonb` 的新版（0018 先刪 0017 版再建，重新 grant 給 anon）：只有完成時收、而且一定要跟 `p_tracks` 一起送；最多 200 個；每個檢查種類（`same`／`crossing`）、兩個編號不同而且都在這次的 `p_tracks` 裡、秒數 0–86400、把握度 0–1、不能重複；不合格整包退回 `invalid`。能做的事沒變多：還是只能寫權杖對到的那一筆分析。給 anon 的函式還是只有 `get_shared_lineup`、`report_video_job` 兩個。
+- `video_track_hints`：本隊看得到；寫入只能經過函式；掛 `season_guard`；只有編號、秒數、把握度，沒有畫面、沒有名字。不放進 `export_my_data`（不是某個人的資料）。
+- `assign_video_tracks`（一次 1–100 個）：全部都要找得到、屬於同一隊、球隊管理員、球員也是本隊的，不然整批不做。`answer_video_hint`：只有球隊管理員、回答只能 yes／no／null。
+
 ## 以後每一版要做的
 
 - 新資料表：開 RLS、在 migration 收回 anon、明確 grant 給 authenticated；屬於球隊的掛 `season_guard`；決定要不要放進 `export_my_data`（`tests/test_v210.py` 會擋）。

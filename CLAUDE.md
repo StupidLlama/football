@@ -47,7 +47,7 @@ web/                       v2.2 Next.js 網站（Tools shell，TypeScript）：�
   lib/config.json          由 config/settings.toml 產生：py web/scripts/sync_config.py（不要手改）
   tests/                   node --test 的計算測試（npm test）
 backend/                   v2 後端（Tools shell）：main.py（FastAPI）、accounts.py（v2.1 帳號 API：加入、教練碼、認領、教練管理）、db.py（as_user = 用使用者身分查詢，RLS 生效）、auth.py（驗證 Supabase JWT）、importer.py（v1 資料匯入）、scripts/（migrate、rls_check）；v2.2 起網站不經過這個 API
-supabase/migrations/       v2 資料表與 RLS 的 SQL，編號只能往後加（0017_tracks.sql：v3.1 追蹤編號 video_tracks、report_video_job 多 p_tracks、assign_video_track；0016_video_ux.sql：v3.0.1 不用填檔名、回報真檔名 p_file_name、renew_video_token；0015_video.sql：v3.0 影片分析 match_videos、權杖 video_tokens、create / cancel / report_video_job；0014_security.sql：v2.10 資安修補（能力表只能用函式寫、資料表字數上限、下載資料補齊）；0013_feedback.sql：聯絡我們升級成意見回饋、set_feedback_status / reply_feedback / mark_feedback_read；0012_seasons.sql：賽季系列 lineage_id、開新賽季 start_new_season、舊賽季唯讀 season_guard、進步資料 get_progress；0010_roster.sql：球隊管理員新增球員、改姓名／背號／隊長；0004_web.sql：網站用的資料表權限、submit_self_rating；0005_privacy.sql：同意紀錄、刪除帳號、下載資料、聯絡訊息；0006_career.sql：生涯開關 career_shared、set_career_shared、get_career）；supabase/tests/ 是權限測試
+supabase/migrations/       v2 資料表與 RLS 的 SQL，編號只能往後加（0018_track_fixes.sql：v3.1.1 提示 video_track_hints、report_video_job 多 p_hints、assign_video_tracks、answer_video_hint；0017_tracks.sql：v3.1 追蹤編號 video_tracks、report_video_job 多 p_tracks、assign_video_track；0016_video_ux.sql：v3.0.1 不用填檔名、回報真檔名 p_file_name、renew_video_token；0015_video.sql：v3.0 影片分析 match_videos、權杖 video_tokens、create / cancel / report_video_job；0014_security.sql：v2.10 資安修補（能力表只能用函式寫、資料表字數上限、下載資料補齊）；0013_feedback.sql：聯絡我們升級成意見回饋、set_feedback_status / reply_feedback / mark_feedback_read；0012_seasons.sql：賽季系列 lineage_id、開新賽季 start_new_season、舊賽季唯讀 season_guard、進步資料 get_progress；0010_roster.sql：球隊管理員新增球員、改姓名／背號／隊長；0004_web.sql：網站用的資料表權限、submit_self_rating；0005_privacy.sql：同意紀錄、刪除帳號、下載資料、聯絡訊息；0006_career.sql：生涯開關 career_shared、set_career_shared、get_career）；supabase/tests/ 是權限測試
 config/settings.toml       能力分類、表單欄位、位置適合度權重、回饋網址
 config/formations.toml     11 人制、8 人制陣型（位置、座標）
 config/performance.toml    比賽表現評分的維度與各位置權重（v4 才用）
@@ -70,6 +70,7 @@ docs/V2_10_SETUP.md        v2.10 上線步驟（舊資料檢查 v210_precheck.sq
 docs/V3_0_SETUP.md         v3.0 上線步驟（0015、瀏覽器驗收、Colab 驗收、校正品質門檻）
 docs/V3_0_1_SETUP.md       v3.0.1 上線步驟（0016、三步驟、一格筆記本）
 docs/V3_1_SETUP.md         v3.1 上線步驟（0017、Colab GPU 追蹤、SoccerTrack 打分數、對應球員）
+docs/V3_1_1_SETUP.md       v3.1.1 上線步驟（0018、片段合併、網站修正工具）
 docs/SECURITY.md           金鑰保管、換金鑰、個資外洩處理順序
 docs/SECURITY_REVIEW.md    v2.10 資安檢查報告（OWASP 對照、分級、修了什麼、以後每版要做的）
 docs/HANDOFF.md            交接說明：上一版做了什麼、下一版要做什麼、環境的坑（新工作階段先讀它）
@@ -216,7 +217,7 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 
 - **v3.0 已上線（2026-12-22 合併到 main）。** 0015 早就在 Supabase 執行過，rls_test RLS OK；Colab 用 SoccerTrack v2 的 4 分鐘片段跑通（4096×1080 · 25 fps → 品質合格，網站即時更新）。合併前補了：解析度／幀率／長度不合格直接拒絕、處理中超過 10 分鐘沒回報顯示「可能斷線」、比賽頁直接顯示完整連線碼。**還沒驗收**：不合格影片（720p、很暗）會被拒絕、`evan` 看不到建立表單、同一場建兩次、還沒踢的比賽沒有影片分析；糊／晃／場地線門檻只用一支影片測過。使用者要打標籤 `v3.0`。
 - **v3.1 球員辨識與追蹤：已上線（2026-12-24 合併到 main）**；0017 已在 Supabase 執行、rls_test RLS OK；Colab T4 實跑成功（4 分鐘 4K 全景約 4 分鐘），對應球員重新整理還在。SoccerTrack 118577 打分數：預設 2560＋`config/bytetrack_potato.yaml`＋每秒 10 格，偵測率 93%，但編號切換很多（每 10 分鐘約 820 次、每人約 3.6 個編號／分鐘）→ v3.1.1 追蹤片段合併（`v3.1.1` 分支，另一個討論串）。使用者決定政策不升版本、`video_tracks` 不放進下載資料（等 v3.2）。使用者要打標籤 `v3.1`。下一版 v3.2 場地 4 點校正、跑動距離、熱區圖。
-- **v3.1.1 追蹤片段合併：做到一半在 `v3.1.1` 分支（2026-12-24）。** `domain/stitching.py`（切段、接段、消去法）、`stats/benchmark.py`（標準成績單：HOTA、IDF1、每場要修幾次、速度）、`analysis/stitch_eval.py`（同一份 .tracks.csv 合併前後打分數，不用 GPU）。SoccerTrack 答案格號從 0 開始，`read_mot` 會 +1（之前差 1 格）。118577 實測：每場要修 6301 → 5580（加了長相 look：`infra/video/tracker.py` 的 `look`，舊檔用 `analysis/add_looks.py` 補）；就算接法完全正確，現在的片段最好也只到約 520（進出人群、旁邊有編號出現消失時切開的話）。只用位置＋顏色接，最好的猜法 95% 對，不夠。下一步：加 re-ID「長相」特徵（研究報告的 GTA 方法），再打開 `crowd`／`event` 切段。
+- **v3.1.1 追蹤片段合併：做好在 `v3.1.1` 分支、還沒上線（2026-12-24）。** `domain/stitching.py`（切段、接段、消去法）、`stats/benchmark.py`（標準成績單：HOTA、IDF1、每場要修幾次、速度）、`analysis/stitch_eval.py`（同一份 .tracks.csv 合併前後打分數，不用 GPU）。SoccerTrack 答案格號從 0 開始，`read_mot` 會 +1（之前差 1 格）。118577 實測：每場要修 6301 → 5580（加了長相 look：`infra/video/tracker.py` 的 `look`，舊檔用 `analysis/add_looks.py` 補）；就算接法完全正確，現在的片段最好也只到約 520（進出人群、旁邊有編號出現消失時切開的話）。只用位置＋顏色接，最好的猜法 95% 對，不夠。下一步：加 re-ID「長相」特徵（研究報告的 GTA 方法），再打開 `crowd`／`event` 切段。 **網站修正工具（使用者選「不放截圖」）：** 接不確定的地方不硬接，變成提示（`StitchResult.hints`，`adapters/video.py` 的 `hints_payload`）；0018 `video_track_hints`、`report_video_job` 多 `p_hints`、`assign_video_tracks`（一次多個）、`answer_video_hint`；比賽頁 `components/video-tracks.tsx` 依球員分組、勾選一次對應、回答提示（計算在 `lib/video.ts`）。上線步驟 `docs/V3_1_1_SETUP.md`；0018 還沒在 Supabase 執行。
 - **v3.0.1 讓球隊管理員更好用：已上線（2026-12-24 合併到 main）**，0016 已在 Supabase 執行、rls_test RLS OK，Colab 一格筆記本＋選影片＋回報真檔名驗收通過。使用者要打標籤 `v3.0.1`。之後想做：網站用 Google Picker 選／上傳 Drive 影片（檢查副檔名＋檔頭 `ftyp`＋大小），Colab 只要貼連線碼（使用者 2026-12-24 提出，建議 v3.1 之後）。
 
 - **v3.0 影片分析排隊＋品質檢查＋Colab：做好在 `v3.0` 分支，還沒上線。** 0015 還沒在 Supabase 執行；照 `docs/V3_0_SETUP.md` 驗收（含用網路影片校正品質門檻）。使用者 2026-10-29 的決定：權杖給 Colab（第二個 anon 函式）、網路影片自己放 Drive、轉播影片照規格標「可信度低」、進度 = 秒數 ÷ 總長、政策只補文字不升版本。下一版 v3.1 YOLO＋ByteTrack。

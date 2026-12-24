@@ -1572,6 +1572,65 @@ reset role;
 select pg_temp.expect((select count(*) from public.video_tracks where id = current_setting('test.trk')::uuid
                         and player_id is null and assigned_at is null), 1, '清掉後沒有對應');
 
+-- v3.1.1（0018）：提示、一次對應好幾個編號、回答提示
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000211');
+select set_config('test.vtok', public.create_video_job('80000000-0000-0000-0000-000000000300', '') ->> 'token', true);
+reset role;
+set local role anon;
+select set_config('request.jwt.claims', '', true);
+select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'done', p_grade => 'ok',
+                  p_hints => '[{"a_no": 1, "b_no": 2, "kind": "same", "t": 5, "score": 0.5}]'),
+                  'invalid', '提示要跟追蹤編號一起送');
+select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'done', p_grade => 'ok',
+                  p_tracks => '[{"track_no": 21, "x": 0.5, "y": 0.5, "first_s": 0, "last_s": 10, "seen_s": 10}]',
+                  p_hints => '[{"a_no": 21, "b_no": 99, "kind": "same", "t": 5, "score": 0.5}]'),
+                  'invalid', '提示的編號不在這次的追蹤編號裡');
+select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'done', p_grade => 'ok',
+                  p_tracks => '[{"track_no": 21, "x": 0.5, "y": 0.5, "first_s": 0, "last_s": 10, "seen_s": 10},
+                                {"track_no": 22, "x": 0.5, "y": 0.5, "first_s": 12, "last_s": 30, "seen_s": 18}]',
+                  p_hints => '[{"a_no": 21, "b_no": 22, "kind": "guess", "t": 12, "score": 0.5}]'),
+                  'invalid', '提示種類亂填');
+select pg_temp.st(public.report_video_job(current_setting('test.vtok'), 'done', p_grade => 'ok',
+                  p_tracks => '[{"track_no": 21, "x": 0.5, "y": 0.5, "first_s": 0, "last_s": 10, "seen_s": 10},
+                                {"track_no": 22, "x": 0.5, "y": 0.5, "first_s": 12, "last_s": 30, "seen_s": 18},
+                                {"track_no": 23, "x": 0.6, "y": 0.5, "first_s": 12, "last_s": 30, "seen_s": 18}]',
+                  p_hints => '[{"a_no": 21, "b_no": 22, "kind": "same", "t": 12, "score": 0.8},
+                               {"a_no": 21, "b_no": 23, "kind": "crossing", "t": 12, "score": 0.5}]'),
+                  'ok', '完成時回報提示');
+reset role;
+select pg_temp.expect((select count(*) from public.video_track_hints h join public.match_videos v on v.id = h.video_id
+                        where v.match_id = '80000000-0000-0000-0000-000000000300'), 2, '提示存下來');
+select set_config('test.hint', (select h.id::text from public.video_track_hints h where h.a_no = 21 and h.b_no = 22), true);
+select set_config('test.trks', (select array_agg(t.id)::text from public.video_tracks t where t.track_no in (21, 22)), true);
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000210');
+select pg_temp.expect((select count(*) from public.video_track_hints where a_no = 21), 2, '隊友看得到提示');
+select pg_temp.st(public.answer_video_hint(current_setting('test.hint')::uuid, 'yes'), 'forbidden', '球員不能回答提示');
+select pg_temp.st(public.assign_video_tracks(current_setting('test.trks')::uuid[], '20000000-0000-0000-0000-000000000210'),
+                  'forbidden', '球員不能一次對應');
+select pg_temp.must_fail(format($q$update public.video_track_hints set answer = 'yes' where id = %L$q$,
+                                current_setting('test.hint')), '球員直接改提示');
+select pg_temp.login('00000000-0000-0000-0000-00000000000a');
+select pg_temp.expect((select count(*) from public.video_track_hints where a_no = 21), 0, '別隊看不到提示');
+select pg_temp.st(public.answer_video_hint(current_setting('test.hint')::uuid, 'yes'), 'not_found', '別隊不能回答提示');
+select pg_temp.st(public.assign_video_tracks(current_setting('test.trks')::uuid[], null), 'not_found', '別隊不能一次對應');
+select pg_temp.login('00000000-0000-0000-0000-000000000211');
+select pg_temp.st(public.assign_video_tracks(current_setting('test.trks')::uuid[], '20000000-0000-0000-0000-0000000000a1'),
+                  'invalid', '一次對應也不能對到別隊球員');
+select pg_temp.st(public.assign_video_tracks(array[current_setting('test.trk')::uuid, gen_random_uuid()], null),
+                  'not_found', '有一個編號找不到就整批不做');
+select pg_temp.st(public.assign_video_tracks('{}'::uuid[], null), 'invalid', '至少一個編號');
+select pg_temp.st(public.assign_video_tracks(current_setting('test.trks')::uuid[], '20000000-0000-0000-0000-000000000210'),
+                  'ok', '球隊管理員一次對應兩個編號');
+select pg_temp.st(public.answer_video_hint(current_setting('test.hint')::uuid, 'maybe'), 'invalid', '回答只能 yes／no');
+select pg_temp.st(public.answer_video_hint(current_setting('test.hint')::uuid, 'yes'), 'ok', '球隊管理員回答提示');
+reset role;
+select pg_temp.expect((select count(*) from public.video_tracks where track_no in (21, 22)
+                        and player_id = '20000000-0000-0000-0000-000000000210' and assigned_at is not null), 2, '兩個編號都對應了');
+select pg_temp.expect((select count(*) from public.video_track_hints where id = current_setting('test.hint')::uuid
+                        and answer = 'yes' and answered_at is not null), 1, '回答記下來');
+
 -- 5. 整個資料庫的總檢查（以後新增的表、函式也會被抓到）
 select pg_temp.expect((select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace
                         and c.relkind = 'r' and not c.relrowsecurity), 0, '沒開 RLS 的表');

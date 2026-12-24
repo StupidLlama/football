@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from adapters.video import failed, phase_progress, report, tracks_payload  # noqa: E402
+from adapters.video import failed, hints_payload, phase_progress, report, tracks_payload  # noqa: E402
 from domain.stitching import stitch  # noqa: E402
 from domain.tracking import summarize  # noqa: E402
 from domain.video import HARD, REJECT, Verdict, VideoInfo, check_info, judge  # noqa: E402
@@ -123,9 +123,10 @@ def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
                           float(tools.get("conf", 0.25)), reporter(30, 99, "追蹤球員"),
                           tracker=str(tools.get("tracker", "bytetrack.yaml"))))
         glued = stitch(dets, load_stitching(aspect=info.width / info.height if info.height else None))
-        print(f"\n片段合併：{glued.pieces} 段 → {glued.people} 個編號（{len(glued.undecided)} 組交叉分不出來）")
         tracks = summarize(glued.detections, trules)
-        extra = {"p_tracks": tracks_payload(tracks)}
+        extra = {"p_tracks": tracks_payload(tracks), "p_hints": hints_payload(glued.hints, tracks)}
+        print(f"\n片段合併：{glued.pieces} 段 → {glued.people} 個編號；列出 {len(tracks)} 個，"
+              f"{len(extra['p_hints'])} 題留給球隊管理員")
         try:   # 每一格的結果存在影片旁邊（使用者自己的 Drive），v3.2 算跑動距離會用到；不送到網站
             saved = write_csv(Path(video).with_suffix(".tracks.csv"), dets)                # 原始（調整合併規則用）
             write_csv(Path(video).with_suffix(".stitched.csv"), glued.detections)          # 合併後（網站用這個）

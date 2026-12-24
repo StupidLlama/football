@@ -9,7 +9,8 @@ ByteTrack 就會換一個新編號。但我們是**賽後**分析，整支影片
    - 像：上半身顏色（不假設有球衣、號碼；穿便服也能比）、框的高度。
    - 同時出現在畫面上的兩段一定是不同人（一個人不會在兩個地方）。
 3. 交叉配對（Evan 的「消去法」）：兩個人交叉後分不出誰是誰，先記成一組「待定」，
-   再用整段（前面＋後面很多秒）的顏色和身高重新比一次，選總差異最小的配法；還是分不出來就留給網站讓人選。
+   再用整段（前面＋後面很多秒）的顏色和身高重新比一次，選總差異最小的配法；還是分不出來就不接，留給網站讓人選。
+4. 提示（Hint）：沒接的地方，把「最像的下一段」和「交叉的兩人」變成網站上的題目，球隊管理員點一下就修好。
 
 門檻都在 config/settings.toml 的 [stitching]。不需要重跑 YOLO：直接吃 .tracks.csv。
 """
@@ -37,7 +38,8 @@ class StitchRules:
     w_look: float = 1.0
     sure: float = 0.0               # 只接「明顯最像」的：第二像的成本要多這麼多（前後兩邊都要），不然寧可不接（少接一次 = 管理員點一次；接錯 = 點兩次）
     same_track: float = 0.5         # 原本就是同一個 ByteTrack 編號（被我們切開的）→ 成本減這麼多（ByteTrack 大部分時候是對的）
-    tie: float = 0.15               # 兩種配法成本差不到這個 → 算分不出來，記成待定
+    tie: float = 0.15               # 兩種配法成本差不到這個 → 算分不出來：兩邊都不接，變成網站上的一題
+    max_hints: int = 200            # 最多給幾題（網站一題一題問）
     crowd: float = 0.0              # 兩個人靠這麼近（幾個身高）時 ByteTrack 最容易換錯人：進出人群的地方都先切開，0 = 不切
     event: float = 0.0              # 旁邊（幾個身高內）有別的編號剛出現或消失 → 可能兩個人被框成一個又分開，也切開；0 = 不切
     aspect: float = 4096 / 1080     # 畫面寬 ÷ 高（x、y 是畫面比例，要換回同一把尺）
@@ -82,18 +84,27 @@ class Link:
     cost: float
 
 
+SAME, CROSSING = "same", "crossing"
+
+
 @dataclass(frozen=True)
-class Undecided:
-    """消去法還分不出來的一組：這兩個人在第 t 秒交叉後，可能互換了。網站可以讓人選「要不要從這裡對調」。"""
-    people: tuple[int, int]         # 合併後的兩個編號
-    t: float                        # 大約第幾秒
+class Hint:
+    """給球隊管理員的提示（網站上變成一題）：合併後的編號 a 結束後，b 很可能是同一個人。
+    - same：沒把握所以沒接，但 b 是 a 最像的下一段（「編號 31 是不是編號 12？」）
+    - crossing：a、另一個人在第 t 秒交叉，分不出誰是誰，所以都沒接；同一個 t 有兩題，是比較可能的配法
+      （網站問：「交叉後誰是誰？」對 → 照這樣配；相反 → 對調）"""
+    a: int
+    b: int
+    kind: str
+    t: float                        # b 出現的秒數（管理員跳到這裡看）
+    score: float                    # 多有把握 0–1
 
 
 @dataclass(frozen=True)
 class StitchResult:
     detections: list[Detection]     # 編號換成合併後的（球、沒編號的框原樣保留）
     mapping: dict[int, list[int]]   # 合併後的編號 → 原本 ByteTrack 的哪些編號
-    undecided: list[Undecided]
+    hints: list[Hint]
     pieces: int                     # 切段後有幾段
     people: int                     # 合併後剩幾個編號
 
@@ -350,16 +361,20 @@ def stitch(dets: list[Detection], rules: StitchRules = StitchRules()) -> StitchR
         cd = _color_dist(x[0], y[0])
         return (cd or 0) / rules.max_color + abs(x[1] - y[1]) / max(x[1], y[1])
 
-    unsure = []
+    unsure: list[tuple[int, int, int, int]] = []
     for a1, a2, b1, b2 in undecided_pairs:
         A1, A2 = looks(chain_before(a1)), looks(chain_before(a2))
         B1, B2 = looks(chain_after(b1)), looks(chain_after(b2))
         keep, swap = diff(A1, B1) + diff(A2, B2), diff(A1, B2) + diff(A2, B1)
         if swap < keep:
-            nxt[a1], nxt[a2] = Link(a1, b2, cost_of[(a1, b2)]), Link(a2, b1, cost_of[(a2, b1)])
-            prv[b2], prv[b1] = nxt[a1], nxt[a2]
-        if abs(swap - keep) <= rules.tie:
-            unsure.append((a1, a2, nxt[a1].b, nxt[a2].b))
+            b1, b2 = b2, b1
+        if abs(swap - keep) <= rules.tie:              # 分不出來：兩邊都不接，留給人選
+            for a in (a1, a2):
+                prv.pop(nxt.pop(a).b, None)
+            unsure.append((a1, a2, b1, b2))
+        else:
+            nxt[a1], nxt[a2] = Link(a1, b1, cost_of[(a1, b1)]), Link(a2, b2, cost_of[(a2, b2)])
+            prv[b1], prv[b2] = nxt[a1], nxt[a2]
 
     groups = chains()
     new_id = {}
@@ -370,5 +385,20 @@ def stitch(dets: list[Detection], rules: StitchRules = StitchRules()) -> StitchR
         mapping[n] = sorted({by_id[pid].track for pid in seq})
     owner = {id(d): new_id[p.id] for p in pieces for d in p.dets}
     out = [replace(d, track=owner[id(d)]) if id(d) in owner else d for d in dets]
-    und = [Undecided((new_id[a1], new_id[a2]), by_id[b1].start) for a1, a2, b1, _ in unsure if new_id[a1] != new_id[a2]]
-    return StitchResult(out, mapping, und, len(pieces), len(groups))
+
+    hints: list[Hint] = []
+    asked: set[tuple[int, int]] = set()
+    for a1, a2, b1, b2 in unsure:
+        for a, b in ((a1, b1), (a2, b2)):
+            hints.append(Hint(new_id[a], new_id[b], CROSSING, by_id[b].start, 0.5))
+            asked.add((a, b))
+    seen_tail: set[int] = set()
+    for l in cands:                                     # 便宜的先：每個斷掉的人，最像的下一段問一次
+        if l.a in nxt or l.b in prv or l.a in seen_tail or (l.a, l.b) in asked:
+            continue
+        seen_tail.add(l.a)
+        hints.append(Hint(new_id[l.a], new_id[l.b], SAME, by_id[l.b].start, round(1 / (1 + max(0.0, l.cost)), 3)))
+    crossing = [h for h in hints if h.kind == CROSSING]
+    same = sorted((h for h in hints if h.kind == SAME), key=lambda h: -h.score)
+    hints = (crossing + same)[:rules.max_hints]
+    return StitchResult(out, mapping, hints, len(pieces), len(groups))

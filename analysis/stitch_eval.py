@@ -40,7 +40,7 @@ def main() -> None:
     fps = float(sys.argv[4]) if len(sys.argv) > 4 else 25.0
     before, after, glued = compare(sys.argv[1], sys.argv[2], w, h, fps)
     print(f"比了 {before.minutes:.1f} 分鐘；切成 {glued.pieces} 段 → 合併成 {glued.people} 個編號，"
-          f"{len(glued.undecided)} 組交叉分不出來\n")
+          f"{len(glued.hints)} 題留給球隊管理員\n")
     print(f"{'':<8}{'HOTA':>7}{'IDF1':>7}{'偵測率':>7}{'合併':>6}{'拆開':>6}{'每場要修':>8}")
     for b in (before, after):
         print(f"{b.name:<8}{b.hota:>7.1%}{b.idf1:>7.1%}{b.recall:>7.1%}{b.merges:>6}{b.splits:>6}{b.fixes_per_match:>8.0f}")

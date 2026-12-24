@@ -103,8 +103,9 @@ def test_standard_from_settings():
 
 # ---------- 追蹤片段合併（domain/stitching.py）----------
 from dataclasses import replace  # noqa: E402
+from pathlib import Path  # noqa: E402
 
-from domain.stitching import StitchRules, cut_pieces, stitch  # noqa: E402
+from domain.stitching import CROSSING, SAME, StitchRules, cut_pieces, stitch  # noqa: E402
 from domain.tracking import BALL, PLAYER, Detection  # noqa: E402
 
 RED, BLUE = (200, 30, 30), (30, 30, 200)
@@ -162,14 +163,27 @@ def test_crossing_teammates_solved_by_elimination():
     dets = (_run(7, 0, 8, 0.30, 0.49, RED, h=tall) + _run(10, 0, 8, 0.70, 0.51, RED, h=short)
             + _run(21, 9, 17, 0.50, 0.30, RED, h=short) + _run(22, 9, 17, 0.50, 0.70, RED, h=tall))
     res = stitch(dets, RULES)
-    assert _people(res) == [[7, 22], [10, 21]] and not res.undecided
+    assert _people(res) == [[7, 22], [10, 21]] and not [h for h in res.hints if h.kind == CROSSING]
 
 
-def test_identical_teammates_are_left_undecided():
+def test_identical_teammates_become_a_crossing_question():
     dets = (_run(7, 0, 5, 0.40, 0.49, RED) + _run(10, 0, 5, 0.60, 0.51, RED)
             + _run(21, 6, 10, 0.50, 0.40, RED) + _run(22, 6, 10, 0.50, 0.60, RED))
     res = stitch(dets, RULES)
-    assert res.people == 2 and len(res.undecided) == 1 and res.undecided[0].t == 6
+    crossing = [h for h in res.hints if h.kind == CROSSING]
+    assert res.people == 4                       # 分不出來就不接
+    assert len(crossing) == 2 and {h.t for h in crossing} == {6}
+    by_old = {old[0]: new for new, old in res.mapping.items()}
+    assert {(h.a, h.b) for h in crossing} in ({(by_old[7], by_old[21]), (by_old[10], by_old[22])},
+                                              {(by_old[7], by_old[22]), (by_old[10], by_old[21])})
+
+
+def test_unsure_gap_becomes_same_question():
+    """跟丟 3 秒，下一段在跑得到的地方但第二像的也差不多 → 用 sure 不接，變成「是不是同一個人」的題目。"""
+    dets = _run(1, 0, 5, 0.10, 0.20, RED) + _run(9, 8, 12, 0.26, 0.34, RED) + _run(8, 8, 12, 0.20, 0.12, RED)
+    res = stitch(dets, replace(RULES, sure=5.0))
+    same = [h for h in res.hints if h.kind == SAME]
+    assert res.people == 3 and same and same[0].t == 8 and 0 < same[0].score <= 1
 
 
 def test_ball_and_untracked_boxes_are_kept():
@@ -213,7 +227,7 @@ def test_look_glues_teammates_by_shorts():
     dets = (run(7, 0, 5, 0.40, 0.49, red_white) + run(10, 0, 5, 0.60, 0.51, red_black)
             + run(21, 6, 10, 0.50, 0.40, red_black) + run(22, 6, 10, 0.50, 0.60, red_white))
     res = stitch(dets, RULES)
-    assert _people(res) == [[7, 22], [10, 21]] and not res.undecided
+    assert _people(res) == [[7, 22], [10, 21]] and not [h for h in res.hints if h.kind == CROSSING]
 
 
 def test_look_function_ignores_grass():
@@ -226,3 +240,42 @@ def test_look_function_ignores_grass():
     shape = look(img, 0.5, 0.5, 0.2, 0.8)
     red_lab = cv2.cvtColor(np.uint8([[[30, 30, 200]]]), cv2.COLOR_BGR2LAB)[0, 0]
     assert len(shape) == 9 and abs(shape[1] - red_lab[1]) < 15          # 上衣那塊是紅色，不是綠色
+
+
+# ---------- 修正工具：提示、0018 權限 ----------
+import re  # noqa: E402
+
+from adapters.video import hints_payload  # noqa: E402
+from domain.stitching import Hint  # noqa: E402
+from domain.tracking import TrackSummary  # noqa: E402
+
+MIG18 = (Path(__file__).resolve().parent.parent / "supabase" / "migrations" / "0018_track_fixes.sql").read_text(encoding="utf-8")
+
+
+def test_hints_payload_only_for_listed_tracks():
+    tracks = [TrackSummary(n, 0, 30, 30, 0.5, 0.5, None) for n in (3, 5)]
+    hints = [Hint(3, 5, SAME, 12.34, 0.81234), Hint(3, 9, SAME, 20, 0.5), Hint(3, 5, CROSSING, 12, 0.5)]
+    out = hints_payload(hints, tracks)
+    assert out == [{"a_no": 3, "b_no": 5, "kind": "same", "t": 12.3, "score": 0.812}]   # 9 沒列出來；重複的只送一次
+
+
+def test_hints_payload_keys_match_database():
+    cols = re.findall(r"as h\((.*?)\);", MIG18, re.S)[-1]
+    assert {c.strip().split()[0] for c in cols.split(",")} == {"a_no", "b_no", "kind", "t", "score"}
+    assert set(hints_payload([Hint(1, 2, SAME, 1, 0.5)], [TrackSummary(n, 0, 1, 1, .5, .5, None) for n in (1, 2)])[0]) == {
+        "a_no", "b_no", "kind", "t", "score"}
+
+
+def test_0018_permissions():
+    assert "alter table public.video_track_hints enable row level security" in MIG18
+    assert "create trigger video_track_hints_season_guard" in MIG18
+    assert not re.search(r"grant [^;]*(insert|update|delete)[^;]* on public\.video_track_hints", MIG18)
+    revoked = re.search(r"revoke all on function(.*?)from public, anon;", MIG18, re.S).group(1)
+    for fn in ("assign_video_tracks(", "answer_video_hint(", "report_video_job("):
+        assert f"public.{fn}" in revoked
+    assert re.search(r"grant execute on function public\.assign_video_tracks\(uuid\[\], uuid\), "
+                     r"public\.answer_video_hint\(uuid, text\) to authenticated;", MIG18)
+    assert "drop function if exists public.report_video_job(text, text, int, text, text[], int, int, numeric, numeric, text, text, jsonb);" in MIG18
+    for fn in ("assign_video_tracks", "answer_video_hint"):
+        body = MIG18.split(f"function public.{fn}(")[1].split("end $$;")[0]
+        assert "can_manage(" in body and "set search_path = public" in body

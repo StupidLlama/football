@@ -41,3 +41,15 @@ def tracks_payload(tracks: list[TrackSummary]) -> list[dict]:
     """追蹤摘要 → report_video_job 的 p_tracks（每個編號一行，沒有畫面、沒有名字）。"""
     return [{"track_no": t.track, "team": t.team, "color": hex_color(t.color), "first_s": t.first_s,
              "last_s": t.last_s, "seen_s": t.seen_s, "x": t.x, "y": t.y} for t in tracks]
+
+
+def hints_payload(hints: list, tracks: list[TrackSummary], limit: int = 200) -> list[dict]:
+    """片段合併的提示（domain/stitching.py 的 Hint）→ report_video_job 的 p_hints。
+    只送兩個編號都有列給球隊管理員的（太短的碎片網站上看不到，問了也沒辦法答）。"""
+    shown = {t.track for t in tracks}
+    out, seen = [], set()
+    for h in hints:
+        if h.a in shown and h.b in shown and h.a != h.b and (h.a, h.b) not in seen:
+            seen.add((h.a, h.b))
+            out.append({"a_no": h.a, "b_no": h.b, "kind": h.kind, "t": round(h.t, 1), "score": round(h.score, 3)})
+    return out[:limit]

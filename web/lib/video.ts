@@ -14,6 +14,12 @@ export type VideoTrack = {
   first_s: number; last_s: number; seen_s: number; x: number; y: number; player_id: string | null; assigned_at: string | null;
 };
 
+/** v3.1.1 片段合併沒把握的地方：「編號 b 可能是編號 a」（same）或「a 跟別人在 t 秒擦身而過，之後可能是 b」（crossing）。 */
+export type VideoHint = {
+  id: string; video_id: string; team_id: string; a_no: number; b_no: number; kind: "same" | "crossing";
+  t: number; score: number; answer: "yes" | "no" | null; answered_by: string | null; answered_at: string | null;
+};
+
 export const REASON_TEXT: Record<string, string> = {
   resolution: "解析度不到 1080p",
   fps: "幀率要在每秒 25–60 格",
@@ -105,4 +111,71 @@ export function trackLine(t: VideoTrack): string {
 /** 已對應幾個：「已對應 5 / 22」 */
 export function assignedCount(tracks: VideoTrack[]): { done: number; total: number } {
   return { done: tracks.filter((t) => t.player_id).length, total: tracks.length };
+}
+
+// ---------- v3.1.1 修正工具 ----------
+
+/** 依球員分組（照名單順序），沒對應的放最後（看得最久的在前面）。 */
+export function groupTracks(tracks: VideoTrack[], playerOrder: string[]):
+  { groups: { player_id: string; tracks: VideoTrack[]; seen_s: number }[]; unmatched: VideoTrack[] } {
+  const by = new Map<string, VideoTrack[]>();
+  for (const t of tracks) if (t.player_id) by.set(t.player_id, [...(by.get(t.player_id) ?? []), t]);
+  const rank = (id: string) => { const i = playerOrder.indexOf(id); return i < 0 ? playerOrder.length : i; };
+  const groups = [...by.entries()]
+    .sort((a, b) => rank(a[0]) - rank(b[0]))
+    .map(([player_id, ts]) => ({
+      player_id, tracks: [...ts].sort((a, b) => Number(a.first_s) - Number(b.first_s)),
+      seen_s: ts.reduce((n, t) => n + Number(t.seen_s), 0),
+    }));
+  const unmatched = tracks.filter((t) => !t.player_id).sort((a, b) => Number(b.seen_s) - Number(a.seen_s));
+  return { groups, unmatched };
+}
+
+export type SameQuestion = { kind: "same"; hint: VideoHint; a: VideoTrack; b: VideoTrack };
+export type CrossQuestion = { kind: "crossing"; hints: [VideoHint, VideoHint]; a1: VideoTrack; a2: VideoTrack; b1: VideoTrack; b2: VideoTrack; t: number };
+export type HintQuestion = SameQuestion | CrossQuestion;
+
+/** 還要問的問題：回答過的、編號不在名單裡的、兩邊都已經對應好的都不問；擦身而過的兩條提示合成一題。 */
+export function hintQuestions(hints: VideoHint[], tracks: VideoTrack[]): HintQuestion[] {
+  const no = new Map(tracks.map((t) => [t.track_no, t]));
+  const open = hints.filter((h) => !h.answer && no.has(h.a_no) && no.has(h.b_no));
+  const out: HintQuestion[] = [];
+  const crossing = open.filter((h) => h.kind === "crossing");
+  const used = new Set<string>();
+  for (const h of crossing) {
+    if (used.has(h.id)) continue;
+    const mate = crossing.find((x) => !used.has(x.id) && x.id !== h.id && Number(x.t) === Number(h.t)
+      && x.a_no !== h.a_no && x.b_no !== h.b_no);
+    if (!mate) continue;
+    used.add(h.id); used.add(mate.id);
+    const [b1, b2] = [no.get(h.b_no)!, no.get(mate.b_no)!];
+    if (b1.player_id && b2.player_id) continue;
+    out.push({ kind: "crossing", hints: [h, mate], a1: no.get(h.a_no)!, a2: no.get(mate.a_no)!, b1, b2, t: Number(h.t) });
+  }
+  for (const h of open) {
+    if (h.kind !== "same") continue;
+    const a = no.get(h.a_no)!, b = no.get(h.b_no)!;
+    if (a.player_id && b.player_id) continue;
+    out.push({ kind: "same", hint: h, a, b });
+  }
+  return out;
+}
+
+/** 擦身而過：照猜的（swapped = false）或反過來，之後的編號給誰。前面的編號還沒對應就沒辦法給。 */
+export function crossingPlan(q: CrossQuestion, swapped: boolean): { track: string; player: string }[] {
+  const [p1, p2] = swapped ? [q.a2.player_id, q.a1.player_id] : [q.a1.player_id, q.a2.player_id];
+  const out: { track: string; player: string }[] = [];
+  if (p1 && !q.b1.player_id) out.push({ track: q.b1.id, player: p1 });
+  if (p2 && !q.b2.player_id) out.push({ track: q.b2.id, player: p2 });
+  return out;
+}
+
+/** 「還要修幾次」：沒對應的編號＋還沒回答的問題（裁判、對手的編號也算在沒對應裡）。 */
+export function fixesLeft(tracks: VideoTrack[], questions: HintQuestion[]): { unassigned: number; questions: number } {
+  return { unassigned: tracks.filter((t) => !t.player_id).length, questions: questions.length };
+}
+
+/** 把握度白話：0.8 →「很像」、0.5 →「有點像」、更低 →「不太確定」。 */
+export function confidenceText(score: number): string {
+  return score >= 0.7 ? "很像" : score >= 0.45 ? "有點像" : "不太確定";
 }

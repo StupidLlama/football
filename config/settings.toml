@@ -127,7 +127,7 @@ conf = 0.1                  # 信心分數低於這個的框不要（低一點�
 tracker = "bytetrack_potato.yaml"  # ByteTrack 設定：config/ 裡有同名檔就用它，沒有就用 Ultralytics 內建的（調整用 analysis/tune_tracking.py）
 sample_fps = 10             # 每秒看幾格（追蹤用；T4 上 2560 畫面約 0.9 倍影片長度，90 分鐘一場約 80 分鐘）
 min_track_seconds = 20      # 看得到少於幾秒的追蹤編號不列給球隊管理員
-max_tracks = 60             # 最多列幾個編號
+max_tracks = 100            # 最多列幾個編號（資料庫最多收 100 個；v3.1.1 從 60 調高）
 min_detection = 0.9         # 驗收：球員偵測率（SPEC）
 max_switches_per_10min = 5  # 驗收：每 10 分鐘編號切換幾次以內（SPEC）
 
