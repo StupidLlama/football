@@ -32,6 +32,7 @@ class Detection:
     conf: float
     color: tuple[int, int, int] | None = None   # 上半身的球衣顏色 RGB
     look: tuple[float, ...] | None = None       # v3.1.1 長相：上衣、褲子、腿三塊的顏色（Lab，扣掉草地），比 color 準
+    emb: bytes | None = None                    # v3.1.2 re-ID 指紋（infra/video/reid.py）：512 個 −127～127 的數字，每秒一格才有
 
 
 @dataclass(frozen=True)

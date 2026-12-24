@@ -28,11 +28,11 @@
 
 ```
 app.py                     入口：頁面導覽、隊伍密碼（網站名稱 Football Analysis Potato 🥔）；v2.9 起 [site] moved_to 有值就只顯示搬家公告
-domain/                    Core：snapshots.py（v3.1.2 每個編號挑哪幾格當小圖）、models.py、rating.py、positions.py、foot.py（慣用腳）、formations.py（陣型）、performance.py（表現評分權重）、fixture.py（聯賽比賽、裁判任務）、video.py（v3.0 影片品質規則）、tracking.py（v3.1 追蹤編號整理、球衣顏色分隊）
+domain/                    Core：snapshots.py（v3.1.2 每個編號挑哪幾格當小圖）、roles.py（v3.1.2 猜誰不是場上球員：裁判、門將、場邊）、models.py、rating.py、positions.py、foot.py（慣用腳）、formations.py（陣型）、performance.py（表現評分權重）、fixture.py（聯賽比賽、裁判任務）、video.py（v3.0 影片品質規則）、tracking.py（v3.1 追蹤編號整理、球衣顏色分隊）
 stats/                     Inner shell：player.py、team.py、match.py、ranking.py（排行榜）、lineup.py + assignment.py（自動排人）、schedule.py（戰績、裁判任務）、referee.py（抽裁判，Picker 可替換）、tracking_eval.py（v3.1 追蹤準確度：偵測率、編號切換）、benchmark.py（v3.1.1 追蹤設定成績單：HOTA 簡化版、IDF1、每場要修幾次、速度門檻、排名；標準在 `[benchmark]`）
 adapters/                  Translate shell：form.py（表單翻譯）、repository.py（資料庫讀寫）、schedule.py（系際聯賽賽程表 → Fixture，修年份、合併儲存格）、video.py（品質結果 → report_video_job 參數、進度）
 infra/config.py            讀 config/*.toml → RatingRules、FormSpec、陣型、表現評分規則、影片門檻 [video]
-infra/video/               v3.0 OpenCV：quality.py（讀影片資訊、取樣量模糊／亮度／晃動／場地線）；v3.1 tracker.py（Ultralytics YOLO＋ByteTrack、球衣顏色、每格結果 CSV）；v3.1.2 thumbs.py（切人像小圖、JPEG base64）
+infra/video/               v3.0 OpenCV：quality.py（讀影片資訊、取樣量模糊／亮度／晃動／場地線）；v3.1 tracker.py（Ultralytics YOLO＋ByteTrack、球衣顏色、每格結果 CSV）；v3.1.2 thumbs.py（切人像小圖、JPEG base64）、reid.py（OSNet re-ID 指紋，torchreid 層名，Colab 下載權重）
 infra/db.py                SQLite 連線；MIGRATIONS 只能往後加
 infra/sources.py           Google 試算表（有 secrets 時）/ data/team.xlsx
 infra/pipeline.py          組裝：來源 → 翻譯 → 資料庫
@@ -47,7 +47,7 @@ web/                       v2.2 Next.js 網站（Tools shell，TypeScript）：�
   lib/config.json          由 config/settings.toml 產生：py web/scripts/sync_config.py（不要手改）
   tests/                   node --test 的計算測試（npm test）
 backend/                   v2 後端（Tools shell）：main.py（FastAPI）、accounts.py（v2.1 帳號 API：加入、教練碼、認領、教練管理）、db.py（as_user = 用使用者身分查詢，RLS 生效）、auth.py（驗證 Supabase JWT）、importer.py（v1 資料匯入）、scripts/（migrate、rls_check）；v2.2 起網站不經過這個 API
-supabase/migrations/       v2 資料表與 RLS 的 SQL，編號只能往後加（0019_track_thumbs.sql：v3.1.2 人像小圖 video_track_thumbs（只給球隊管理員、30 天刪）、report_video_job 多 p_thumbs、purge_video_thumbs；0018_track_fixes.sql：v3.1.1 提示 video_track_hints、report_video_job 多 p_hints、assign_video_tracks、answer_video_hint；0017_tracks.sql：v3.1 追蹤編號 video_tracks、report_video_job 多 p_tracks、assign_video_track；0016_video_ux.sql：v3.0.1 不用填檔名、回報真檔名 p_file_name、renew_video_token；0015_video.sql：v3.0 影片分析 match_videos、權杖 video_tokens、create / cancel / report_video_job；0014_security.sql：v2.10 資安修補（能力表只能用函式寫、資料表字數上限、下載資料補齊）；0013_feedback.sql：聯絡我們升級成意見回饋、set_feedback_status / reply_feedback / mark_feedback_read；0012_seasons.sql：賽季系列 lineage_id、開新賽季 start_new_season、舊賽季唯讀 season_guard、進步資料 get_progress；0010_roster.sql：球隊管理員新增球員、改姓名／背號／隊長；0004_web.sql：網站用的資料表權限、submit_self_rating；0005_privacy.sql：同意紀錄、刪除帳號、下載資料、聯絡訊息；0006_career.sql：生涯開關 career_shared、set_career_shared、get_career）；supabase/tests/ 是權限測試
+supabase/migrations/       v2 資料表與 RLS 的 SQL，編號只能往後加（0020_track_roles.sql：v3.1.2 video_tracks 多 role、split_from、split_at，split_video_track；0019_track_thumbs.sql：v3.1.2 人像小圖 video_track_thumbs（只給球隊管理員、30 天刪）、report_video_job 多 p_thumbs、purge_video_thumbs；0018_track_fixes.sql：v3.1.1 提示 video_track_hints、report_video_job 多 p_hints、assign_video_tracks、answer_video_hint；0017_tracks.sql：v3.1 追蹤編號 video_tracks、report_video_job 多 p_tracks、assign_video_track；0016_video_ux.sql：v3.0.1 不用填檔名、回報真檔名 p_file_name、renew_video_token；0015_video.sql：v3.0 影片分析 match_videos、權杖 video_tokens、create / cancel / report_video_job；0014_security.sql：v2.10 資安修補（能力表只能用函式寫、資料表字數上限、下載資料補齊）；0013_feedback.sql：聯絡我們升級成意見回饋、set_feedback_status / reply_feedback / mark_feedback_read；0012_seasons.sql：賽季系列 lineage_id、開新賽季 start_new_season、舊賽季唯讀 season_guard、進步資料 get_progress；0010_roster.sql：球隊管理員新增球員、改姓名／背號／隊長；0004_web.sql：網站用的資料表權限、submit_self_rating；0005_privacy.sql：同意紀錄、刪除帳號、下載資料、聯絡訊息；0006_career.sql：生涯開關 career_shared、set_career_shared、get_career）；supabase/tests/ 是權限測試
 config/settings.toml       能力分類、表單欄位、位置適合度權重、回饋網址
 config/formations.toml     11 人制、8 人制陣型（位置、座標）
 config/performance.toml    比賽表現評分的維度與各位置權重（v4 才用）
@@ -213,10 +213,12 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - Colab 只回報檔名（`Path.name`），不送資料夾路徑。產生新連線碼用 `renew_video_token`（舊的立刻失效，一筆工作只有一組權杖）。
 - 網路上的比賽影片有版權：只在自己的 Drive 測，不進 repo、不放網站。
 - **v3.1.2 小圖**：每個編號最多 3 張 64×106 JPEG（base64 存在 `video_track_thumbs`，不用 Storage）；只有 `can_manage` 讀得到、30 天後 RLS 看不到並由 `purge_video_thumbs` 刪；不進 `export_my_data`。網站顯示一律經過 `lib/video.ts` 的 `thumbSrc`（只收 `/9j/` 開頭）。要放大尺寸或給全隊看，先改隱私權政策。
+- **v3.1.2 角色、切編號、re-ID**：`role` 只能是 player／keeper／other，三邊一致（`domain/roles.py` 的 `ROLES`、0020 的 check、`web/lib/video.ts` 的 `TrackRole`）。切編號只能經過 `split_video_track`。re-ID 指紋跟每格位置一樣**只存在使用者 Drive**，不進網站和資料庫；`infra/video/reid.py` 的層名不要改（權重對不上，`tests/test_v312_fix.py` 有 torch 時會檢查）。
 - **v3.1 追蹤**：YOLO／ByteTrack 只在 `infra/video/tracker.py`（`ultralytics` 很大，函式裡才 import）；整理、分隊在 `domain/tracking.py`，門檻在 `[tracking]`。資料庫只存每個追蹤編號的摘要（`video_tracks`，最多 100 個、沒有畫面）；**每一格的位置不進資料庫**，存在使用者 Drive 的 `<影片>.tracks.csv`。`tracks_payload` 的欄位要跟 0017 `jsonb_to_recordset` 的欄位一樣（`tests/test_v31.py` 會檢查）。畫面位置白話 `screen_area` 有 Python 和 `web/lib/video.ts` 兩份，要一致。
 
 ## 下一步（2026-12-24）
 
+- **v3.1.2 追加（同一分支，Evan「全部都做」）**：`domain/roles.py` 猜誰不是球員（門檻 `[roles]`，網站另外列「可能不是場上球員」）；0020 `split_video_track`（放大小圖切編號，小圖照時間分過去；Drive 的 CSV 不改，看 `split_from`／`split_at`）；re-ID `infra/video/reid.py`（每秒一格、512 bytes 存在 `.tracks.csv` 的 `emb`，`[tracking] reid_fps`、`[stitching] w_reid`；**還沒用真的權重跑過**，用 `analysis/stitch_eval.py --reid` 調）。0020 還沒在 Supabase 執行；v3.2 的 migration 變 0021。
 - **v3.1.2 修正（同一分支）：分隊鎖＋跑動方向**：`domain/stitching.py` 的 `team_labels`（上衣只看色調、加權 2-means）、`team_run` 連續 8 格換隊就切、兩隊不接、`w_turn` 掉頭成本、速度用 1 秒最小平方法；`overlap_s` 緩衝區（Evan 的點子）實測略差預設 0；小圖用 `snapshots.main_team` 只挑主要隊伍。118577：要修 5671 → 4793、HOTA 41 → 46%。
 - **v3.1.2 人像小圖：做好在 `v3.1.2` 分支，還沒上線。** 使用者 2026-12-24 選「放在網站上」，四個決定：64×106、只給球隊管理員、30 天自動刪除、不放進下載資料；`POLICY_VERSION = 2026-12-24`（大家要重新同意）。0019 還沒在 Supabase 執行。照 `docs/V3_1_2_SETUP.md` 驗收。發現：看小圖會看到有些編號前後是不同的人（合併或 ByteTrack 換人），之後可能要做「把一個編號從某秒切開」。
 

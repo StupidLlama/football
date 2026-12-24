@@ -184,6 +184,12 @@
 - 寫入只能經過 `report_video_job`（權杖只能寫自己那一筆）：最多 300 張、編號要在這次的 `p_tracks` 裡、`(編號, 第幾張)` 不能重複、每張 100–8000 字而且一定是 `/9j/` 開頭的 base64（JPEG），資料表本身也有同樣的 check。網站顯示前再檢查一次（`lib/video.ts` 的 `thumbSrc`），只做成 `data:image/jpeg;base64,` 的 `<img>`，不會被當成 SVG／HTML 執行；CSP 本來就允許 `img-src data:`。
 - `purge_video_thumbs` 是 security definer，從 public、anon、authenticated 都收回：只有 `report_video_job` 和 pg_cron 呼叫。給 anon 的函式還是只有 `get_shared_lineup`、`report_video_job`。
 
+## v3.1.2 追加：角色 `role`、切編號 `split_video_track`（0020）、re-ID 指紋（2026-12-24）
+
+- `video_tracks` 多 `role`（player／keeper／other，check 限制）和 `split_from`、`split_at`（範圍 check）。`role` 只能經過 `report_video_job` 寫（`p_tracks` 每行多一欄，值不對就整批 `invalid`）；參數個數沒變，用 `create or replace` 換內容，權限沿用。
+- `split_video_track(track, at)`：security definer、固定 `search_path`；別隊回 `not_found`（不透露有沒有這筆）、一般球員 `forbidden`、只有 `can_manage`；時間一定要在那個編號出現和消失之間；一支影片最多 150 個編號。從 public、anon 收回，只給 authenticated。舊賽季由 `season_guard` 擋（改到 `video_tracks`、`video_track_thumbs`）。
+- re-ID 指紋（OSNet，每秒一格、每人 512 bytes）**只存在使用者自己 Drive 的 `.tracks.csv`**，不送到網站、不進資料庫；跟每一格的位置一樣。模型權重由 Colab 從 torchreid 的模型庫下載（Google Drive），只在 Colab 裡跑；載入失敗就不用 re-ID，照常追蹤。
+
 ## 以後每一版要做的
 
 - 新資料表：開 RLS、在 migration 收回 anon、明確 grant 給 authenticated；屬於球隊的掛 `season_guard`；決定要不要放進 `export_my_data`（`tests/test_v210.py` 會擋）。

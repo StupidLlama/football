@@ -173,3 +173,67 @@ def test_roles_settings():
     from infra.config import load_roles
     r = load_roles()
     assert r.other_hue > 0 and r.darker > 0 and 0 < r.keeper_edge < 0.5
+
+
+# ---------- re-ID 指紋（infra/video/reid.py、domain/stitching.py）----------
+from domain.stitching import mean_emb, reid_dist  # noqa: E402
+
+
+def _emb(seed: int) -> bytes:
+    """假的指紋：不同 seed 幾乎不像，同一個 seed 一模一樣。"""
+    import random
+    rnd = random.Random(seed)
+    return bytes((rnd.randint(-120, 120)) % 256 for _ in range(64))
+
+
+def _with_emb(dets, seed):
+    return [replace(d, emb=_emb(seed)) if i % 10 == 0 else d for i, d in enumerate(dets)]
+
+
+def test_reid_distance():
+    a, b = mean_emb([_emb(1)]), mean_emb([_emb(2)])
+    assert reid_dist(a, a) == pytest.approx(0, abs=1e-9)
+    assert 0.6 < reid_dist(a, b) < 1.4                       # 隨便兩個人：差不多沒關係
+    assert reid_dist(a, None) is None and mean_emb([]) is None
+    neg = bytes((-(v - 256 if v > 127 else v)) % 256 for v in _emb(1))
+    assert reid_dist(a, mean_emb([neg])) == pytest.approx(2, abs=1e-6)
+
+
+def test_reid_decides_between_two_lookalikes():
+    """跟丟後同一帶出現兩個顏色一樣的人：指紋像的那個才是。"""
+    dets = (_with_emb(_run(1, 0, 3, 0.30, 0.45, RED), 7) + _with_emb(_run(8, 4, 7, 0.50, 0.55, RED), 3)
+            + _with_emb(_run(9, 4, 7, 0.50, 0.55, RED, y=0.51), 7))
+    on = stitch(dets, StitchRules(aspect=1.0, w_reid=8.0))
+    assert [1, 9] in on.mapping.values()
+    gate = stitch(dets, StitchRules(aspect=1.0, w_reid=0.0, max_reid=0.5))
+    assert [1, 8] not in gate.mapping.values()               # 擋掉長相差太多的
+
+
+def test_csv_keeps_reid(tmp_path):
+    pytest.importorskip("numpy")
+    from infra.video.reid import pack, quantize, unpack
+    from infra.video.tracker import read_csv, write_csv
+    import numpy as np
+    v = np.ones(512, dtype=np.float32) / np.sqrt(512)
+    raw = quantize(v)
+    assert len(raw) == 512 and unpack(pack(raw)) == raw and pack(None) == "" and unpack("") is None
+    d = Detection(1.0, 3, PLAYER, 0.5, 0.5, 0.02, 0.05, 0.9, RED, None, raw)
+    back = read_csv(write_csv(tmp_path / "x.tracks.csv", [d, replace(d, t=1.1, emb=None)]))
+    assert back[0].emb == raw and back[1].emb is None
+
+
+def test_osnet_matches_torchreid_layer_names():
+    """OSNet 照原作者的層名寫，torchreid 的權重才載得進來（Colab 才有 torch）。"""
+    pytest.importorskip("torch")
+    from infra.video.reid import _build
+    _, model = _build()
+    keys = set(model.state_dict())
+    assert {"conv1.conv.weight", "conv2.0.conv2d.3.conv2.weight", "conv2.0.gate.fc1.weight", "conv4.1.conv3.bn.running_var",
+            "conv5.conv.weight", "fc.0.weight", "fc.1.running_mean"} <= keys
+    assert len(keys) == 565
+
+
+def test_reid_settings():
+    from infra.config import load_stitching, load_tracking
+    _, tools = load_tracking()
+    assert float(tools["reid_fps"]) > 0 and load_stitching().w_reid > 0

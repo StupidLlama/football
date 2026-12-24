@@ -122,7 +122,8 @@ def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
         print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；開始追蹤球員（YOLO＋ByteTrack）")
         dets = list(track(video, trules.sample_fps, tools.get("model", "yolo11s.pt"), int(tools.get("imgsz", 1280)),
                           float(tools.get("conf", 0.25)), reporter(30, 99, "追蹤球員"),
-                          tracker=str(tools.get("tracker", "bytetrack.yaml"))))
+                          tracker=str(tools.get("tracker", "bytetrack.yaml")),
+                          reid_fps=float(tools.get("reid_fps", 0)), reid_weights=str(tools.get("reid_weights", ""))))
         srules = load_stitching(aspect=info.width / info.height if info.height else None)
         glued = stitch(dets, srules)
         # v3.1.2：重新分隊（只看色調）＋猜誰是裁判、門將、場邊的人（網站分開列）

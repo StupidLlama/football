@@ -4,6 +4,7 @@
 用法：
     py analysis/stitch_eval.py <影片.tracks.csv> <標準答案 gt.txt> [寬x高，預設 4096x1080] [fps，預設 25]
     （Colab：!cd /content/football && python analysis/stitch_eval.py "/content/drive/MyDrive/比賽影片/118577.tracks.csv" /content/gt/mot/118577.txt）
+    最後加 --reid：v3.1.2 的 .tracks.csv 有 re-ID 指紋時，試幾種 w_reid、max_reid，挑每場要修最少的填回 [stitching]。
 """
 import sys
 from pathlib import Path
@@ -33,11 +34,26 @@ def compare(tracks_csv: str, gt: str, width: int = 4096, height: int = 1080, fps
     return before, after, glued
 
 
+def reid_sweep(tracks_csv: str, gt: str, width: int, height: int, fps: float) -> None:
+    """re-ID 的比重試幾種：每場要修幾次、HOTA、IDF1。"""
+    from dataclasses import replace
+    base = load_stitching(aspect=width / height)
+    print(f"{'w_reid':>7}{'max_reid':>9}{'HOTA':>7}{'IDF1':>7}{'每場要修':>8}")
+    for w_reid, max_reid in ((0, 0), (2, 0), (4, 0), (8, 0), (4, 0.6), (8, 0.6), (4, 0.4)):
+        _, after, _ = compare(tracks_csv, gt, width, height, fps, replace(base, w_reid=w_reid, max_reid=max_reid))
+        print(f"{w_reid:>7}{max_reid:>9}{after.hota:>7.1%}{after.idf1:>7.1%}{after.fixes_per_match:>8.0f}")
+
+
 def main() -> None:
+    sweep = "--reid" in sys.argv
+    if sweep:
+        sys.argv.remove("--reid")
     if len(sys.argv) < 3:
         raise SystemExit(__doc__)
     w, h = (int(v) for v in (sys.argv[3] if len(sys.argv) > 3 else "4096x1080").lower().split("x"))
     fps = float(sys.argv[4]) if len(sys.argv) > 4 else 25.0
+    if sweep:
+        return reid_sweep(sys.argv[1], sys.argv[2], w, h, fps)
     before, after, glued = compare(sys.argv[1], sys.argv[2], w, h, fps)
     print(f"比了 {before.minutes:.1f} 分鐘；切成 {glued.pieces} 段 → 合併成 {glued.people} 個編號，"
           f"{len(glued.hints)} 題留給球隊管理員\n")

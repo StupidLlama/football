@@ -130,6 +130,8 @@ min_track_seconds = 20      # 看得到少於幾秒的追蹤編號不列給球�
 max_tracks = 100            # 最多列幾個編號（資料庫最多收 100 個；v3.1.1 從 60 調高）
 min_detection = 0.9         # 驗收：球員偵測率（SPEC）
 max_switches_per_10min = 5  # 驗收：每 10 分鐘編號切換幾次以內（SPEC）
+reid_fps = 1                # v3.1.2 re-ID 長相指紋：每秒幾格幫每個球員算（OSNet x0.25，infra/video/reid.py）；0 = 不算
+reid_weights = ""           # 空的 = 用 torchreid 的 osnet_x0_25_msmt17（第一次自動下載）；也可以填 Drive 上自己的 .pth 路徑
 
 # ---------- 追蹤片段合併（v3.1.1，domain/stitching.py）----------
 # 把 ByteTrack 的短片段接成一個人一個編號。用身高當尺：遠的人小、近的人大。
@@ -160,6 +162,8 @@ overlap_s = 0.0          # 緩衝區（Evan 的點子）：切開處前後幾秒
 vel_window = 1.0         # 速度、方向用最後 1 秒擬合一條直線
 w_turn = 4.0             # 接起來要掉頭的成本（幾個身高）；兩邊都跑得比 turn_speed 快才算
 turn_speed = 1.0         # 每秒幾個身高（站著的人方向亂跳，不看）
+w_reid = 4.0             # re-ID 指紋差（0–2）× 這個 = 成本（幾個身高）；Colab 跑完用 analysis/stitch_eval.py --reid 試幾個值
+max_reid = 0.0           # 指紋差超過這個就一定不接（0 = 不擋，等實測）
 
 # ---------- 誰不是場上球員（v3.1.2，domain/roles.py）----------
 # 118577 實測：11 個不是球員的編號抓到 10 個，真正的球員 0 個被當成不是

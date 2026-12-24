@@ -16,6 +16,7 @@ v3.1.2 修正：
 5. 分隊鎖：上衣色調分兩隊，同一段裡連續好幾格換成另一隊 → 切開；兩隊的段一定不接。
 6. 跑動：速度、方向用最後一秒擬合一條直線；接起來要掉頭的成本比較高。
 7. 緩衝區（Evan 的點子）：切開的那頭先扣掉幾秒不拿來判斷（overlap_s，實測還沒變好，預設關）。
+8. re-ID 指紋：Colab 用 OSNet 每秒幫每個人算一個「長相指紋」，接段和消去法都多看指紋像不像（w_reid）。
 
 門檻都在 config/settings.toml 的 [stitching]。不需要重跑 YOLO：直接吃 .tracks.csv。
 """
@@ -58,6 +59,9 @@ class StitchRules:
     vel_window: float = 1.0
     w_turn: float = 0.0
     turn_speed: float = 1.0         # 跑得比這慢（每秒幾個身高）就不看方向（站著的人方向亂跳）
+    # v3.1.2 re-ID 指紋（Detection.emb，Colab 每秒算一格）：越不像成本越高；max_reid > 0 時太不像就不接
+    w_reid: float = 0.0
+    max_reid: float = 0.0
 
 
 @dataclass
@@ -98,6 +102,15 @@ class Piece:
         if key not in self.__dict__:
             ds = self.clean(at_end, overlap)
             self.__dict__[key] = self.color(ds[-20:] if at_end else ds[:20])
+        return self.__dict__[key]
+
+    def edge_emb(self, at_end: bool, overlap: float = 0.0, n: int = 5):
+        """開頭／結尾（扣掉緩衝區）最多 n 個有指紋的格子，平均起來的指紋；這段都沒有指紋就 None。"""
+        key = "_ee" if at_end else "_es"
+        if key not in self.__dict__:
+            ds = self.clean(at_end, overlap)
+            embs = [d.emb for d in (reversed(ds) if at_end else ds) if d.emb]
+            self.__dict__[key] = mean_emb(embs[:n])
         return self.__dict__[key]
 
     def color(self, dets: list[Detection] | None = None) -> tuple[float, float, float] | None:
@@ -380,6 +393,27 @@ def turn(va: tuple[float, float], vb: tuple[float, float], h: float, rules: Stit
     return (1 - max(-1.0, min(1.0, cos))) / 2
 
 
+def mean_emb(embs: list[bytes]) -> tuple[float, ...] | None:
+    """幾個 re-ID 指紋（−127～127 的位元組）平均、再縮成長度 1。"""
+    if not embs:
+        return None
+    n = min(len(e) for e in embs)
+    total = [0.0] * n
+    for e in embs:
+        for i in range(n):
+            v = e[i]
+            total[i] += v - 256 if v > 127 else v          # bytes 是 0–255，換回有正負號的 int8
+    norm = sum(v * v for v in total) ** 0.5 or 1.0
+    return tuple(v / norm for v in total)
+
+
+def reid_dist(a, b) -> float | None:
+    """兩個指紋多不像：0 = 一模一樣，1 = 沒關係，2 = 完全相反（1 − cos）。"""
+    if a is None or b is None:
+        return None
+    return max(0.0, 1.0 - sum(x * y for x, y in zip(a, b)))
+
+
 def _color_dist(a, b) -> float | None:
     if a is None or b is None:
         return None
@@ -414,9 +448,14 @@ def link_cost(a: Piece, b: Piece, rules: StitchRules) -> float | None:
     bend = 0.0
     if rules.w_turn > 0:
         bend = turn(va, _velocity(b, False, rules.vel_window, rules.overlap_s), (ha + hb) / 2, rules)
+    rd = None
+    if rules.w_reid > 0 or rules.max_reid > 0:
+        rd = reid_dist(a.edge_emb(True, rules.overlap_s), b.edge_emb(False, rules.overlap_s))
+        if rd is not None and rules.max_reid > 0 and rd > rules.max_reid:   # 長相差太多：一定不是同一人
+            return None
     same = rules.same_track if a.track == b.track else 0.0
     return (pos + rules.w_gap * gap + rules.w_color * (cd or 0) / rules.max_color + rules.w_size * size
-            + rules.w_turn * bend - same)
+            + rules.w_turn * bend + rules.w_reid * (rd or 0) - same)
 
 def _find(parent: dict[int, int], i: int) -> int:
     while parent[i] != i:
@@ -518,11 +557,13 @@ def stitch(dets: list[Detection], rules: StitchRules = StitchRules()) -> StitchR
     def looks(ds: list[Detection]) -> tuple:
         cs = [c for c in (_appearance(d) for d in ds) if c is not None]
         col = tuple(median(c[i] for c in cs) for i in range(len(cs[0]))) if cs else None
-        return col, median(d.h for d in ds)
+        embs = [d.emb for d in ds if d.emb][:: max(1, sum(1 for d in ds if d.emb) // 30)][:30] if rules.w_reid > 0 else []
+        return col, median(d.h for d in ds), mean_emb(embs)
 
     def diff(x, y) -> float:
         cd = _color_dist(x[0], y[0])
-        return (cd or 0) / rules.max_color + abs(x[1] - y[1]) / max(x[1], y[1])
+        rd = reid_dist(x[2], y[2]) or 0.0
+        return (cd or 0) / rules.max_color + abs(x[1] - y[1]) / max(x[1], y[1]) + rules.w_reid * rd
 
     unsure: list[tuple[int, int, int, int]] = []
     for a1, a2, b1, b2 in undecided_pairs:
