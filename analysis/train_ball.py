@@ -34,6 +34,7 @@ SOURCE = "https://www.kaggle.com/api/v1/datasets/download/atomscott/soccertrack"
 CROP = 256                       # 每次看多大一塊
 SMALLEST = 3.5                   # 縮小以後球至少幾個像素，再小就只剩雜訊
 SCALE = (0.4, 1.15)              # 原片 6500 寬、球的中位數 11 像素；我們的影片 4096 寬、5–12 像素 → 縮小看居多
+KEYFRAME = 250                   # 這批影片每 250 格一個關鍵格
 HARD_ALPHA, HARD_BETA = 2.0, 4.0
 
 
@@ -172,7 +173,7 @@ def hard_spots(data: Path) -> dict[str, list[list[float]]]:
 class Crops(IterableDataset):
     """一直從隨機的影片、隨機的時間拿連續 3 格，切成小塊（一半有球，一半沒有），打散後交出去。"""
 
-    def __init__(self, data: Path, names: list[str], pool: int = 500):
+    def __init__(self, data: Path, names: list[str], pool: int = 700):
         self.data, self.names, self.pool = data, names, pool
 
     def __iter__(self):
@@ -195,20 +196,21 @@ class Crops(IterableDataset):
         notes = self.data / "annotations" / f"{name}.csv"
         where, feet = balls(notes), people(notes)
         empty, hard = empty_pitch(self.data, name), hard_spots(self.data).get(name, [])
-        cap = cv2.VideoCapture(str(self.data / "videos" / f"{name}.mp4"))
-        cap.set(cv2.CAP_PROP_POS_FRAMES, rng.randrange(0, 650))
-        first = int(cap.get(cv2.CAP_PROP_POS_FRAMES))
+        # 每條自己只用 2 條執行緒解影片：不然 8 條 × 16 條搶同一顆 CPU，記憶體也會被吃光
+        cap = cv2.VideoCapture(str(self.data / "videos" / f"{name}.mp4"), cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, 2])
+        cap.set(cv2.CAP_PROP_POS_FRAMES, rng.choice((0, KEYFRAME, 2 * KEYFRAME)))   # 從關鍵格開始讀：跳到中間要先解前面兩百多格
+        first, odd = int(cap.get(cv2.CAP_PROP_POS_FRAMES)), rng.randrange(2)
         gap, kept = rng.choice((1, 2, 2)), []                # 分析時每秒 12.5 格 = 隔 2 格
-        for i in range(first, min(first + 200, len(where))):
+        for i in range(first, min(first + KEYFRAME, len(where))):
             ok, img = cap.read()
             if not ok:
                 break
             kept = (kept + [img])[-(2 * gap + 1):]
             mid = i - gap
-            if len(kept) < 2 * gap + 1 or i % 2:
+            if len(kept) < 2 * gap + 1 or i % 2 != odd:
                 continue
             wrong = [(x, y) for i0, x, y in hard if abs(i0 - mid) <= 12]
-            for want in (True, True, True, False, False, False):
+            for want in (True, False) * 6:
                 item = self._cut([kept[0], kept[gap], kept[-1], empty], where[mid], wrong if wrong and rng.random() < 0.4 else feet[mid], want, rng, nrng)
                 if item:
                     yield item
