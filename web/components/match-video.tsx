@@ -1,5 +1,5 @@
 "use client";
-// v3.0 比賽頁的「影片分析」：狀態和進度（自動更新）、結果和白話原因；球隊管理員建立／取消分析。
+// v3.0 「影片分析」（v3.3 起放在自己的一頁 /analyse，比賽頁只剩 MatchVideoLink）：狀態和進度（自動更新）、結果和白話原因；球隊管理員建立／取消分析。
 // 影片本身不經過網站：管理員在 Colab 筆記本貼上這裡給的連線碼，筆記本從自己的 Google Drive 讀影片。
 // v3.0.1：不用填檔名（Colab 回報真檔名）；連線碼只剩 pv_ 權杖；重新整理後可以「產生新連線碼」；三步驟說明。
 import Link from "next/link";
@@ -8,6 +8,7 @@ import { cancelVideoJob, cloudReady, createVideoJob, renewVideoToken, subscribeV
 import { useAuth } from "@/lib/auth";
 import { useTeamView } from "@/lib/team";
 import { NOTEBOOK_URL, isActive, isStalled, latestVideo, reasonText, videoInfo, videoLabel, type OurSide, type VideoTrack } from "@/lib/video";
+import { analyseState } from "@/lib/analyse";
 import { waitText } from "@/lib/cloud";
 import { driveReady } from "@/lib/drive-client";
 import { CloudCheckBox } from "./cloud-check";
@@ -17,7 +18,21 @@ import { MatchMap } from "./match-map";
 import { VideoTracks } from "./video-tracks";
 import { useToast } from "./ui";
 
-export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean }) {
+/** 比賽頁上的一行：現在到哪一步，按了去「影片分析」頁。 */
+export function MatchVideoLink({ matchId, ended }: { matchId: string; ended: boolean }) {
+  const v = useTeamView(), video = latestVideo(v.data.videos, matchId), manage = v.isCoach && !v.archived;
+  if (!ended || (!video && !manage)) return null;
+  const s = analyseState(video, false, manage);
+  return (
+    <div className="panel pad" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 14px" }}>
+      <span style={{ flex: 1, minWidth: 0 }}><b>影片分析</b> <span className="muted" style={{ marginLeft: 6 }}>{video ? videoLabel(video) : "還沒有影片"}</span></span>
+      <Link className="btn btn-line btn-sm" href={`/t/${v.data.team.id}/analyse?match=${matchId}`}>{s.tone === "ready" ? "看結果" : s.tone === "busy" ? "看進度" : "去分析影片"}</Link>
+    </div>
+  );
+}
+
+/** auto = 使用者剛剛親手選了這場：影片已經在 Drive 的話就直接開始。 */
+export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; ended: boolean; auto?: boolean }) {
   const v = useTeamView();
   const say = useToast();
   const { profile } = useAuth();
@@ -26,7 +41,6 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
   const [token, setToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<{ tracks: VideoTrack[]; our: OurSide | null } | null>(null);
-  const [mapOpen, setMapOpen] = useState(false);
   const [moved, setMoved] = useState(0);   // 球場圖改了編號 → 下面的清單重讀
   const [cloud, setCloud] = useState(false);   // v3.3 雲端分析設定好了嗎
   useEffect(() => { if (driveReady()) void cloudReady().then(setCloud); }, []);
@@ -74,9 +88,7 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
   };
 
   return (
-    <div className="panel pad stack" style={{ gap: 10 }}>
-      <p style={{ margin: 0, fontWeight: 700 }}>影片分析</p>
-
+    <div className="stack" style={{ gap: 12 }}>
       {video && (
         <div className="stack" style={{ gap: 6 }}>
           <p style={{ margin: 0 }}>
@@ -104,9 +116,9 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
             </ul>
           )}
           {video.status === "failed" && <p className="muted" style={{ margin: 0 }}>{video.error || "分析時出錯了，可以重新開始一次。"}</p>}
-          {video.status === "done" && video.grade !== "reject" && found && found.tracks.length > 0 && (mapOpen
-            ? <MatchMap key={video.id} videoId={video.id} fileName={video.file_name} tracks={found.tracks} our={found.our} onMoved={() => setMoved((n) => n + 1)} />
-            : <p style={{ margin: "4px 0" }}><button type="button" className="btn btn-main" onClick={() => setMapOpen(true)}>看影片＋球場圖</button></p>)}
+          {video.status === "done" && video.grade !== "reject" && found && found.tracks.length > 0 && (
+            <MatchMap key={video.id} videoId={video.id} fileName={video.file_name} tracks={found.tracks} our={found.our} onMoved={() => setMoved((n) => n + 1)} />
+          )}
           {video.status === "done" && video.grade !== "reject" && <VideoTracks key={`t${video.id}`} videoId={video.id} ourSide={video.our_side ?? null} onState={onState} refresh={moved} />}
           {(video.grade === "low" || video.grade === "reject") && (
             <Link href="/video-guide" style={{ fontSize: 14 }}>怎麼拍才拍得好？</Link>
@@ -142,21 +154,21 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
       )}
 
       {manage && driveReady() && (
-        <DriveUpload key={matchId} matchId={matchId} cloud={cloud} active={active} onStarted={reload} />
+        <DriveUpload key={matchId} matchId={matchId} cloud={cloud} active={active} onStarted={reload} video={video} auto={auto} />
       )}
       {manage && cloud && !active && profile?.is_admin && <CloudCheckBox matchId={matchId} />}
 
       {manage && !active && (
-        <div className="stack" style={{ gap: 6 }}>
-          {cloud && <p className="faint" style={{ margin: "6px 0 0", fontSize: 13 }}>也可以不用雲端，自己在 Google Colab 跑：</p>}
-          <div className="chips">
+        <details open={!cloud}>
+          <summary className="faint" style={{ cursor: "pointer", fontSize: 14 }}>{cloud ? "不用雲端，自己在 Google Colab 分析" : "用 Google Colab 分析"}</summary>
+          <div className="chips" style={{ marginTop: 8 }}>
             <button type="button" className={cloud ? "btn btn-line btn-sm" : "btn btn-sm"} disabled={busy} onClick={create}>
               {cloud ? "用 Colab 分析" : video ? "重新分析" : "建立影片分析"}
             </button>
             <Link className="btn btn-line btn-sm" href="/video-guide">怎麼拍比賽影片</Link>
           </div>
-          <p className="faint" style={{ margin: 0, fontSize: 13 }}>影片不用上傳到網站，放在你自己的 Google Drive 就好。</p>
-        </div>
+          <p className="faint" style={{ margin: "6px 0 0", fontSize: 13 }}>影片不用上傳到網站，放在你自己的 Google Drive 就好。</p>
+        </details>
       )}
     </div>
   );

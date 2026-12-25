@@ -236,14 +236,47 @@ textarea.field { padding: 10px 12px; min-height: 96px; resize: vertical; line-he
 .who:disabled { cursor: not-allowed; opacity: .55; }
 .live-view { display: grid; gap: 14px; }
 .live-view > *, .points-side > * { min-width: 0; }
-@media (min-width: 1000px) { .live-view.side { grid-template-columns: 1fr 1fr; align-items: start; } }
 .live-map { display: grid; gap: 8px; }
 .live-map > * { min-width: 0; }
-@media (min-width: 760px) { .live-view:not(.side) .live-map { grid-template-columns: minmax(0, min(66%, 100vh)) 1fr; gap: 16px; align-items: start; } }
+/* v3.3 影片和球場圖同時看得到（不用全螢幕）：
+   全景影片（很寬）→ 影片在上、球場圖在下，球場圖用剩下的高度，說明在右邊自己捲；
+   一般影片（16:9）→ 左影片、右球場圖，說明在下面。--ar = 影片寬÷高，--pr = 球場圖寬÷高 */
+.live-wrap { container-type: inline-size; scroll-margin-top: 8px; }
+.live-side { align-content: start; }
+.live-side > * { flex-shrink: 0; }
+@container (min-width: 640px) {
+  .live-wrap .play-bar { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 12px; }
+  .live-wrap .play-bar input[type=range] { grid-column: auto; order: 3; margin: 0; }
+  .live-wrap .play-keys { order: 1; gap: 4px; }
+  .live-wrap .play-time { order: 2; }
+  .live-wrap .play-speed { order: 4; min-height: 40px; }
+  .live-wrap .play-main { width: 44px; height: 44px; }
+  .live-wrap .play-jump { width: 40px; height: 40px; }
+  .live-view { gap: 10px; }
+  .live-view:not(.side) { --map-w: max(330px, min(68cqw, (100dvh - 100cqw / var(--ar) - 84px) * var(--pr))); }
+  .live-view:not(.side) .live-map { grid-template-columns: var(--map-w) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .live-view:not(.side) .live-side { max-height: calc(var(--map-w) / var(--pr)); overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; }
+  .live-view.side { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 10px 14px; }
+  .live-view.side .live-map { display: contents; }
+  .live-view.side .live-side { grid-column: 1 / -1; }
+}
 .points-side { display: grid; gap: 14px; }
 @media (min-width: 760px) { .points-side { grid-template-columns: 1fr 1fr; align-items: center; } }
 .heat-table { width: 100%; max-width: 360px; border-collapse: collapse; font-size: 15px; }
 .heat-table td { padding: 6px 0; border-top: 1px solid var(--line); }
+/* v3.3 影片分析頁：選比賽（一列一場，分隔線，不用卡片） */
+.pick-list { display: grid; }
+.pick-row { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 170px minmax(0, 1fr) auto 14px; align-items: center; gap: 14px; min-height: 60px; padding: 8px 10px; border-top: 1px solid var(--line); cursor: pointer; }
+.pick-row:last-child { border-bottom: 1px solid var(--line); }
+.pick-row b { font-size: 18px; overflow-wrap: anywhere; }
+.pick-row:hover { background: var(--panel); }
+.pick-row:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
+.pick-state { font-size: 15px; font-weight: 600; text-align: right; }
+.pick-state.ready { color: #4ADE80; }
+.pick-state.busy { color: var(--orange); }
+.pick-state.todo { color: var(--blue); }
+.pick-state.bad { color: var(--red); }
+@media (max-width: 640px) { .pick-row { grid-template-columns: minmax(0, 1fr) 14px; gap: 2px 10px; } .pick-row > :not(:last-child) { grid-column: 1; text-align: left; } .pick-row > :last-child { grid-column: 2; grid-row: 1 / 4; } }
 .live-dot { cursor: pointer; }
 .live-dot:focus-visible { outline: none; }
 .live-dot:focus-visible circle:last-of-type { stroke: var(--orange); }

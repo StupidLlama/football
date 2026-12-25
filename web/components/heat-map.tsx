@@ -1,6 +1,6 @@
 "use client";
 // v3.3 熱區圖：一隊或一個人平常待在球場哪裡（計算在 lib/heatmap.ts）。畫在跟即時球場圖同一個框裡，方向也一樣。
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { findSides, heatColor, heatOf, type Heat, type Spot } from "@/lib/heatmap";
 import type { Size } from "@/lib/pitch";
 import { clock, type OurSide } from "@/lib/video";
@@ -22,8 +22,9 @@ function picture(heat: Heat, color: [number, number, number]): string {
 
 export type Person = { id: string; label: string; numbers: number[] };
 
-export function HeatMap({ size, spots, our, people, selected, time, length }: {
-  size: Size; spots: Spot[]; our: OurSide | null; people: Person[]; selected: number | null; time: number; length: number;
+export function HeatMap({ head, size, spots, our, people, selected, time, length }: {
+  /** 即時位置／熱區圖的切換：放在說明那一欄最上面，球場圖才能緊貼著影片 */
+  head: ReactNode; size: Size; spots: Spot[]; our: OurSide | null; people: Person[]; selected: number | null; time: number; length: number;
 }) {
   const known = our === "A" || our === "B", mine = known ? our : "A", other = mine === "A" ? "B" : "A";
   const [who, setWho] = useState(selected === null ? "mine" : "number");
@@ -74,7 +75,8 @@ export function HeatMap({ size, spots, our, people, selected, time, length }: {
           <rect width={size.length} height={size.width} fill="transparent" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setSpot(null)} />
         </PitchBase>
       </div>
-      <div className="stack" style={{ gap: 12 }}>
+      <div className="stack live-side" style={{ gap: 12 }}>
+        {head}
         <label className="stack" style={{ gap: 4 }}>
           <span className="muted" style={{ fontSize: 13 }}>看誰</span>
           <select className="field" value={pickNumber || person || who === "other" ? who : "mine"} onChange={(e) => setWho(e.target.value)}>

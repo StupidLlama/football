@@ -65,10 +65,16 @@ async function folder(token: string): Promise<string> {
   return made.id;
 }
 
+/** 這場比賽在 Drive 裡的影片，最新的在前面。 */
+const uploaded = async (token: string, matchId: string): Promise<DriveFile[]> =>
+  (await api<List<DriveFile>>(token, `${API}/files?${new URLSearchParams({ q: videoQuery(matchId), fields: "files(id,name,size)", orderBy: "createdTime desc", pageSize: "50" })}`)).files;
+
+/** 最近上傳的那一支（在別台電腦傳的也找得到）。 */
+export const uploadedFor = async (token: string, matchId: string): Promise<DriveFile | null> => (await uploaded(token, matchId))[0] ?? null;
+
 /** 這場比賽已經上傳過的影片（同名、同大小就不用再傳一次）。 */
 export async function uploadedBefore(token: string, matchId: string, file: File): Promise<DriveFile | null> {
-  const r = await api<List<DriveFile>>(token, `${API}/files?${new URLSearchParams({ q: videoQuery(matchId), fields: "files(id,name,size)", pageSize: "50" })}`);
-  return r.files.find((f) => f.name === file.name && Number(f.size) === file.size) ?? null;
+  return (await uploaded(token, matchId)).find((f) => f.name === file.name && Number(f.size) === file.size) ?? null;
 }
 
 /** 記住的那支影片還在 Drive 嗎（被刪掉、丟進垃圾桶就 false）。 */

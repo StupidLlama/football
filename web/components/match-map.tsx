@@ -1,7 +1,7 @@
 "use client";
 // v3.2 影片＋即時球場圖：選自己電腦上的影片和 Colab 存的 .stitched.csv，影片播到哪，球場圖就顯示那一刻每個人在哪。
 // 兩個檔案都只在這個瀏覽器裡打開（blob: 網址、File 物件），不上傳、不進資料庫；場地校正的點存在 localStorage。
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type ReactNode } from "react";
 import { assignVideoTracks, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
 import { ballAt, lastTouches, readBall } from "@/lib/ball";
 import { spotAt, steady } from "@/lib/covered";
@@ -54,6 +54,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const [tick, setTick] = useState(0);               // 影片畫面真的換好了（跳時間之後）：放大畫面要重畫
   const [skipped, setSkipped] = useState<Set<number>>(new Set());
   const video = useRef<HTMLVideoElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => { if (clip) URL.revokeObjectURL(clip.url); }, [clip]);
 
@@ -116,6 +117,8 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const plan = useMemo<RefPlan>(() => (refs.length && paths ? refereePlan(refs, paths, tracks) : { whole: [], cuts: [] }), [refs, paths, tracks]);
   const wrong = tracks.filter((t) => !t.player_id && !notPlayer(t) && (sides?.has(t.track_no) || plan.whole.includes(t)));
   const live = Boolean(clip && paths && aspect && fit && !marking);
+  // 開始看球場圖時捲到剛好：影片和球場圖一起在畫面裡
+  useEffect(() => { if (live) stage.current?.scrollIntoView({ block: "start", behavior: "auto" }); }, [live]);
   const notOurs = useCallback((no: number, t: number) => Boolean(sides?.has(no)) || refereeAt(refs, t) === no, [sides, refs]);
   const keepers = useMemo(() => (live && paths && fit ? findKeepers(paths, fit.camera, tracks, notOurs) : []), [live, paths, fit, tracks, notOurs]);
   const play = useMemo(() => (live && paths && fit ? readBall(paths, fit.camera, tracks, notOurs) : null), [live, paths, fit, tracks, notOurs]);
@@ -282,6 +285,12 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   };
   const teamName = (d: Dot) => (d.team === "referee" ? "主審" : d.keeper ? `守門員${d.team === "ours" ? "（我們）" : d.team === "theirs" ? "（對手）" : d.team === "other" ? "" : `（${d.team} 隊）`}` : d.team === "other" ? (sides?.get(d.no) === "assistant" ? "可能是邊審" : sides?.has(d.no) ? "一直在場邊，不是場上球員" : "不確定或不是球員") : d.team === "ours" ? "我們" : d.team === "theirs" ? "對手" : `${d.team} 隊`);
   const H = aspect ? 1000 / aspect : 1;
+  const what = (
+    <div role="radiogroup" aria-label="球場圖要看什麼" className="seg" style={{ justifySelf: "start", alignSelf: "flex-start" }}>
+      <button type="button" role="radio" aria-checked={!heat} onClick={() => setHeat(false)}>即時位置</button>
+      <button type="button" role="radio" aria-checked={heat} onClick={() => setHeat(true)}>熱區圖</button>
+    </div>
+  );
 
   return (
     <div className="stack" style={{ gap: 12 }}>
@@ -323,7 +332,8 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
       )}
 
       {clip && !marking && (
-        <div className={`live-view${aspect && aspect < 2.2 ? " side" : ""}`}
+        <div className="live-wrap" ref={stage}>
+        <div className={`live-view${aspect && aspect < 2.2 ? " side" : ""}`} style={{ "--ar": aspect || 16 / 9, "--pr": (size.length + 10) / (size.width + 10) } as CSSProperties}
              onKeyDown={(e) => {   // 左右鍵 = 前後 5 秒，空白鍵 = 播放／暫停（在輸入欄、時間軸、選單、按鈕上不搶）
                const on = e.target as HTMLElement, arrow = e.key === "ArrowLeft" || e.key === "ArrowRight";
                if (on.closest("input,select") || (!arrow && (e.key !== " " || on.closest("button,summary,a")))) return;
@@ -347,15 +357,12 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
             )}
             {controls}
           </div>
-          {fit && <div role="radiogroup" aria-label="球場圖要看什麼" className="seg" style={{ justifySelf: "start" }}>
-            <button type="button" role="radio" aria-checked={!heat} onClick={() => setHeat(false)}>即時位置</button>
-            <button type="button" role="radio" aria-checked={heat} onClick={() => setHeat(true)}>熱區圖</button>
-          </div>}
-          {heat && fit && spots && <div className="live-map"><HeatMap size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
+          {heat && fit && spots && <div className="live-map"><HeatMap head={what} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
           {!heat && <div className="live-map">
             {fit && <LivePitch size={size} dots={dots} labelOf={labelOf} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected}
                                ball={ball} trail={trail} passes={passes} />}
-            <div className="stack" style={{ gap: 8 }}>
+            <div className="stack live-side" style={{ gap: 8 }}>
+            {what}
             <div className="legend-row">
               <span><i style={{ background: TEAM_COLOR.ours }} />{known ? "我們" : "A 隊"}</span>
               <span><i style={{ background: TEAM_COLOR.theirs }} />{known ? "對手" : "B 隊"}</span>
@@ -448,6 +455,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
             )}
             </div>
           </div>}
+        </div>
         </div>
       )}
     </div>
