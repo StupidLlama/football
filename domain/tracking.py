@@ -1,4 +1,4 @@
-"""球員追蹤的規則（Core，v3.1）：YOLO＋ByteTrack 每一格的框 → 每個追蹤編號的摘要、分兩隊。純 Python。
+"""球員追蹤的規則（Core，v3.1）：YOLO＋追蹤器 每一格的框 → 每個追蹤編號的摘要、分兩隊。純 Python。
 
 比喻：賽後整理出賽名單。追蹤程式只會說「編號 7 在這裡、編號 12 在那裡」，
 這裡把每個編號整理成：什麼時候出現、看得到多久、平常在畫面哪裡、球衣顏色、屬於哪一隊；
@@ -23,7 +23,7 @@ class TrackingRules:
 class Detection:
     """一格畫面裡的一個框。座標是畫面比例 0–1（左上是 0, 0），框的中心點。"""
     t: float                        # 第幾秒
-    track: int                      # 追蹤編號（ByteTrack 給的；沒有編號 = -1）
+    track: int                      # 追蹤編號（追蹤器給的；沒有編號 = -1）
     kind: str                       # player / ball
     x: float
     y: float

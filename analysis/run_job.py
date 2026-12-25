@@ -63,16 +63,26 @@ def send(conn: dict, payload: dict) -> dict:
     return {}
 
 
+TRACKERS = "trackers==2.7.1"     # BoT-SORT（roboflow/trackers，Apache-2.0）
+
+
 def can_track() -> bool:
     try:
         import ultralytics  # noqa: F401
-        return True
     except ImportError:
         return False
+    try:
+        import trackers  # noqa: F401
+    except ImportError:   # 以前存的筆記本沒有裝這個套件：這裡補裝，使用者不用換筆記本
+        import importlib
+        import subprocess
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", TRACKERS], check=True)
+        importlib.invalidate_caches()
+    return True
 
 
 def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
-    """品質檢查（v3.0）；tracking=True 再做 YOLO＋ByteTrack 追蹤（v3.1），把追蹤編號一起回報。"""
+    """品質檢查（v3.0）；tracking=True 再用 YOLO 找球員、BoT-SORT 編號（v3.1.3），把追蹤編號一起回報。"""
     from infra.video.quality import probe, scan   # 只有真的跑影片才需要 OpenCV
 
     rules, every = load_video()
@@ -117,19 +127,24 @@ def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
     extra: dict = {}
 
     if tracking and verdict.grade != REJECT:
-        from infra.video.tracker import read_csv, track, write_csv
+        from infra.video.tracker import assign_ids, boxes_done, find_boxes, read_csv, sampling, write_csv
         trules, tools = load_tracking()
+        yolo = (trules.sample_fps, tools.get("model", "yolo11s.pt"), int(tools.get("imgsz", 1280)), float(tools.get("conf", 0.25)))
         old_csv = Path(video).with_suffix(".tracks.csv")
-        if old_csv.is_file() and not _has_gpu():
-            # v3.1.2：沒有 GPU（Colab 用量到上限）但上次跑過 → 直接用上次的每格結果，重新合併、分角色、截小圖（幾分鐘）
-            print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；沒有 GPU，用上次的追蹤結果 {old_csv.name}（不重跑 YOLO）")
+        ready = boxes_done(video, *yolo)
+        print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；", end="")
+        if not ready and old_csv.is_file() and not _has_gpu():
+            # v3.1.2：沒有 GPU（Colab 用量到上限）、也沒有 v3.1.3 的框，但以前跑過 → 用以前的追蹤結果，重新合併、分角色、截小圖
+            print(f"沒有 GPU，用以前的追蹤結果 {old_csv.name}（不重跑 YOLO）")
             dets = read_csv(old_csv)
         else:
-            print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；開始追蹤球員（YOLO＋ByteTrack）")
-            dets = list(track(video, trules.sample_fps, tools.get("model", "yolo11s.pt"), int(tools.get("imgsz", 1280)),
-                              float(tools.get("conf", 0.25)), reporter(30, 99, "追蹤球員"),
-                              tracker=str(tools.get("tracker", "bytetrack.yaml")),
-                              reid_fps=float(tools.get("reid_fps", 0)), reid_weights=str(tools.get("reid_weights", ""))))
+            print("這支影片找過球員了，直接用上次的框（不用 GPU；想重跑就刪掉 .boxes.csv）" if ready else "開始找球員（YOLO）")
+            boxes = find_boxes(video, *yolo, reporter(30, 99, "找球員"), reid_fps=float(tools.get("reid_fps", 0)),
+                               reid_weights=str(tools.get("reid_weights", "")))
+            print("\n幫球員編號（BoT-SORT）")
+            dets = assign_ids(boxes, sampling(info.fps, trules.sample_fps)[1], info.width, info.height,
+                              str(tools.get("tracker", "botsort")), float(tools.get("start_conf", 0.4)),
+                              float(tools.get("high_conf", 0.25)))
         srules = load_stitching(aspect=info.width / info.height if info.height else None)
         glued = stitch(dets, srules)
         # v3.1.2：重新分隊（只看色調）＋猜誰是裁判、門將、場邊的人（網站分開列）

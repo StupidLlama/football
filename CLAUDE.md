@@ -32,7 +32,7 @@ domain/                    Core：snapshots.py（v3.1.2 每個編號挑哪幾格
 stats/                     Inner shell：player.py、team.py、match.py、ranking.py（排行榜）、lineup.py + assignment.py（自動排人）、schedule.py（戰績、裁判任務）、referee.py（抽裁判，Picker 可替換）、tracking_eval.py（v3.1 追蹤準確度：偵測率、編號切換）、benchmark.py（v3.1.1 追蹤設定成績單：HOTA 簡化版、IDF1、每場要修幾次、速度門檻、排名；標準在 `[benchmark]`）
 adapters/                  Translate shell：form.py（表單翻譯）、repository.py（資料庫讀寫）、schedule.py（系際聯賽賽程表 → Fixture，修年份、合併儲存格）、video.py（品質結果 → report_video_job 參數、進度）
 infra/config.py            讀 config/*.toml → RatingRules、FormSpec、陣型、表現評分規則、影片門檻 [video]
-infra/video/               v3.0 OpenCV：quality.py（讀影片資訊、取樣量模糊／亮度／晃動／場地線）；v3.1 tracker.py（Ultralytics YOLO＋ByteTrack、球衣顏色、每格結果 CSV）；v3.1.2 thumbs.py（切人像小圖、JPEG base64）、reid.py（OSNet re-ID 指紋，torchreid 層名，Colab 下載權重）
+infra/video/               v3.0 OpenCV：quality.py（讀影片資訊、取樣量模糊／亮度／晃動／場地線）；v3.1 tracker.py（Ultralytics YOLO＋BoT-SORT、球衣顏色、每格結果 CSV）；v3.1.2 thumbs.py（切人像小圖、JPEG base64）、reid.py（OSNet re-ID 指紋，torchreid 層名，Colab 下載權重）
 infra/db.py                SQLite 連線；MIGRATIONS 只能往後加
 infra/sources.py           Google 試算表（有 secrets 時）/ data/team.xlsx
 infra/pipeline.py          組裝：來源 → 翻譯 → 資料庫
@@ -72,6 +72,7 @@ docs/V3_0_1_SETUP.md       v3.0.1 上線步驟（0016、三步驟、一格筆記
 docs/V3_1_SETUP.md         v3.1 上線步驟（0017、Colab GPU 追蹤、SoccerTrack 打分數、對應球員）
 docs/V3_1_1_SETUP.md       v3.1.1 上線步驟（0018、片段合併、網站修正工具）
 docs/V3_1_2_SETUP.md       v3.1.2 上線步驟（0019、人像小圖、政策重新同意）
+docs/V3_1_3_SETUP.md       v3.1.3 上線步驟（BoT-SORT、另外兩支影片打分數、斷線接著跑）
 docs/SECURITY.md           金鑰保管、換金鑰、個資外洩處理順序
 docs/SECURITY_REVIEW.md    v2.10 資安檢查報告（OWASP 對照、分級、修了什麼、以後每版要做的）
 docs/HANDOFF.md            交接說明：上一版做了什麼、下一版要做什麼、環境的坑（新工作階段先讀它）
@@ -214,9 +215,12 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - 網路上的比賽影片有版權：只在自己的 Drive 測，不進 repo、不放網站。
 - **v3.1.2 小圖**：每個編號最多 3 張 64×106 JPEG（base64 存在 `video_track_thumbs`，不用 Storage）；只有 `can_manage` 讀得到、30 天後 RLS 看不到並由 `purge_video_thumbs` 刪；不進 `export_my_data`。網站顯示一律經過 `lib/video.ts` 的 `thumbSrc`（只收 `/9j/` 開頭）。要放大尺寸或給全隊看，先改隱私權政策。
 - **v3.1.2 角色、切編號、re-ID**：`role` 只能是 player／keeper／other，三邊一致（`domain/roles.py` 的 `ROLES`、0020 的 check、`web/lib/video.ts` 的 `TrackRole`）。切編號只能經過 `split_video_track`。re-ID 指紋跟每格位置一樣**只存在使用者 Drive**，不進網站和資料庫；`infra/video/reid.py` 的層名不要改（權重對不上，`tests/test_v312_fix.py` 有 torch 時會檢查）。
-- **v3.1 追蹤**：YOLO／ByteTrack 只在 `infra/video/tracker.py`（`ultralytics` 很大，函式裡才 import）；整理、分隊在 `domain/tracking.py`，門檻在 `[tracking]`。資料庫只存每個追蹤編號的摘要（`video_tracks`，最多 100 個、沒有畫面）；**每一格的位置不進資料庫**，存在使用者 Drive 的 `<影片>.tracks.csv`。`tracks_payload` 的欄位要跟 0017 `jsonb_to_recordset` 的欄位一樣（`tests/test_v31.py` 會檢查）。畫面位置白話 `screen_area` 有 Python 和 `web/lib/video.ts` 兩份，要一致。
+- **v3.1.3 先找人、再編號**：`infra/video/tracker.py` 的 `find_boxes`（YOLO，慢、要 GPU，每 30 秒影片存一次 `<影片>.boxes.csv`＋`.boxes.json`，斷線接著跑、設定或影片換了就重跑）和 `assign_ids`（BoT-SORT，`trackers==2.7.1`，只看框、CPU 就好）。比追蹤器一定要用**同一份還沒編號的框**（`analysis/tune_tracking.py`），用 ByteTrack 編過號的框比會不準。框檔只在使用者 Drive，不進 repo、不上網站。
+- **v3.1 追蹤**：YOLO／追蹤器只在 `infra/video/tracker.py`（`ultralytics` 很大，函式裡才 import）；整理、分隊在 `domain/tracking.py`，門檻在 `[tracking]`。資料庫只存每個追蹤編號的摘要（`video_tracks`，最多 100 個、沒有畫面）；**每一格的位置不進資料庫**，存在使用者 Drive 的 `<影片>.tracks.csv`。`tracks_payload` 的欄位要跟 0017 `jsonb_to_recordset` 的欄位一樣（`tests/test_v31.py` 會檢查）。畫面位置白話 `screen_area` 有 Python 和 `web/lib/video.ts` 兩份，要一致。
 
-## 下一步（2026-12-24）
+## 下一步（2026-12-25）
+
+- **v3.1.3 換追蹤器 ByteTrack → BoT-SORT：做好在 `v3.1.3` 分支（從 `v3.1.2` 開），還沒上線。** 沒有 migration、不改政策。118577 HOTA 45.4 → 50.5%、每場要修 4905 → 3870；偵測率 90.7 → 89.1%（略低於 90% 門檻）。**上線條件（Evan 2026-12-25 選的）：** 設定不再調，在 117093、128058 兩支影片上 HOTA 都變高、要修都變少，才上線。照 `docs/V3_1_3_SETUP.md`。順序：先合併 v3.1.2，再 v3.1.3，再 v3.2。
 
 - **v3.1.2 追加（同一分支，Evan「全部都做」）**：`domain/roles.py` 猜誰不是球員（門檻 `[roles]`，網站另外列「可能不是場上球員」）；0020 `split_video_track`（放大小圖切編號，小圖照時間分過去；Drive 的 CSV 不改，看 `split_from`／`split_at`）；re-ID `infra/video/reid.py`（每秒一格、512 bytes 存在 `.tracks.csv` 的 `emb`，`[tracking] reid_fps`、`[stitching] w_reid`；**還沒用真的權重跑過**，用 `analysis/stitch_eval.py --reid` 調）。0020 還沒在 Supabase 執行；v3.2 的 migration 變 0021。
 - **v3.1.2 修正（同一分支）：分隊鎖＋跑動方向**：`domain/stitching.py` 的 `team_labels`（上衣只看色調、加權 2-means）、`team_run` 連續 8 格換隊就切、兩隊不接、`w_turn` 掉頭成本、速度用 1 秒最小平方法；`overlap_s` 緩衝區（Evan 的點子）實測略差預設 0；小圖用 `snapshots.main_team` 只挑主要隊伍。118577：要修 5671 → 4793、HOTA 41 → 46%。

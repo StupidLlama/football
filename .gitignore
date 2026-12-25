@@ -26,4 +26,6 @@ data/*.json
 *.mkv
 *.tracks.csv
 *.stitched.csv
+*.boxes.csv
+*.boxes.json
 /[0-9]*.txt

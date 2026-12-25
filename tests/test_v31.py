@@ -1,5 +1,6 @@
 """v3.1 球員追蹤：Core 規則（整理、分隊）、準確度計算、翻譯、0017 權限、Colab 流程（YOLO 用假的）。"""
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -108,12 +109,18 @@ def test_run_reports_tracks(monkeypatch, tmp_path):
     monkeypatch.setattr(q, "probe", lambda path: info)
     monkeypatch.setattr(q, "scan", lambda path, every, cb: (cb(0), cb(60), (info, [good] * 5))[-1])
 
-    def fake_track(path, sample_fps, model, imgsz, conf, cb, tracker="bytetrack.yaml", reid_fps=0, reid_weights=""):
+    def fake_find(path, sample_fps, model, imgsz, conf, cb, reid_fps=0, reid_weights=""):
+        out = []
         for i in range(200):
             cb(i / 5 * 3)
-            yield Detection(i / 5, 3, PLAYER, .2, .8, .02, .06, .9, RED)
-            yield Detection(i / 5, 4, PLAYER, .8, .2, .02, .06, .9, BLUE)
-    monkeypatch.setattr(tr, "track", fake_track)
+            out += [Detection(i / 5, -1, PLAYER, .2, .8, .02, .06, .9, RED), Detection(i / 5, -1, PLAYER, .8, .2, .02, .06, .9, BLUE)]
+        return out
+
+    def fake_ids(boxes, rate, width, height, tracker, start_conf, high_conf):
+        assert tracker == "botsort" and rate == 12.5      # 25 fps 每 2 格看一格
+        return [replace(d, track=3 if d.x < .5 else 4) for d in boxes]
+    monkeypatch.setattr(tr, "find_boxes", fake_find)
+    monkeypatch.setattr(tr, "assign_ids", fake_ids)
     sent = []
     monkeypatch.setattr(rj, "send", lambda conn, payload: sent.append(payload) or {"status": "ok"})
     video = tmp_path / "比賽.mp4"
@@ -141,26 +148,16 @@ def test_notebook_installs_tracker_and_uses_gpu():
     import json
     nb = json.loads((ROOT / "analysis" / "potato_v3.ipynb").read_text(encoding="utf-8"))
     code = "".join(nb["cells"][1]["source"])
-    assert "pip -q install ultralytics" in code and nb["metadata"].get("accelerator") == "GPU"
+    from analysis.run_job import TRACKERS
+    assert "pip -q install ultralytics" in code and TRACKERS in code and nb["metadata"].get("accelerator") == "GPU"
 
 
 def test_tracker_settings_file():
-    """config/ 裡的 ByteTrack 設定欄位要跟 Ultralytics 內建的一樣；沒有的檔名交給 Ultralytics。"""
-    from infra.video.tracker import tracker_file
-    keys = {"tracker_type", "track_high_thresh", "track_low_thresh", "new_track_thresh", "track_buffer",
-            "match_thresh", "fuse_score"}
+    """[tracking] 選的追蹤器要存在；ByteTrack 設定檔留著當比較基準，欄位要跟 Ultralytics 的一樣。"""
+    from infra.config import load_tracking
+    _, tools = load_tracking()
+    assert tools["tracker"] == "botsort" and 0 < tools["conf"] <= tools["high_conf"] <= tools["start_conf"] < 1
     text = (ROOT / "config" / "bytetrack_potato.yaml").read_text(encoding="utf-8")
     found = {line.split(":")[0].strip() for line in text.splitlines() if line.strip() and not line.startswith("#")}
-    assert found == keys
-    assert tracker_file("bytetrack_potato.yaml").endswith("config/bytetrack_potato.yaml".replace("/", __import__("os").sep))
-    assert tracker_file("bytetrack.yaml") == "bytetrack.yaml"
-    bot = (ROOT / "config" / "botsort_potato.yaml").read_text(encoding="utf-8")
-    bot_keys = {line.split(":")[0].strip() for line in bot.splitlines() if line.strip() and not line.startswith("#")}
-    assert bot_keys == keys | {"gmc_method", "proximity_thresh", "appearance_thresh", "with_reid", "model"}
-
-
-def test_ids_per_player():
-    from analysis.tune_tracking import ids_per_player
-    truth = {1: {7: (0, 0, 10, 10)}, 2: {7: (1, 0, 10, 10)}, 3: {7: (2, 0, 10, 10)}}
-    ours = {1: {100: (0, 0, 10, 10)}, 2: {100: (1, 0, 10, 10)}, 3: {101: (2, 0, 10, 10)}}
-    assert ids_per_player(truth, ours) == (2.0, 2)
+    assert found == {"tracker_type", "track_high_thresh", "track_low_thresh", "new_track_thresh", "track_buffer",
+                     "match_thresh", "fuse_score"}

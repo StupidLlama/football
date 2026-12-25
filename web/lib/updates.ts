@@ -13,6 +13,14 @@ export type Update = {
 
 export const UPDATES: Update[] = [
   {
+    version: "v3.1.3", date: "2026-12-25", title: "追蹤更準，斷線可以接著跑", big: false,
+    items: [
+      "換了一個幫球員編號的方法（BoT-SORT），同一個人比較不會被換編號，要修的次數變少。",
+      "Colab 跑到一半斷線，重新執行會從斷掉的地方接著跑，不用從頭來。",
+      "找過球員的影片再分析一次，不用等 GPU。",
+    ],
+  },
+  {
     version: "v3.1.2", date: "2026-12-24", title: "追蹤編號有小圖了", big: false,
     items: [
       "球隊管理員在比賽頁看得到每個追蹤編號的小圖（題目裡也有），看圖就知道是誰；點一下可以放大。",
