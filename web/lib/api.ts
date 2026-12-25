@@ -2,6 +2,7 @@
 // 讀資料用一般查詢（RLS 決定看得到哪些列）；加入、認領、送出能力表這類「動作」呼叫資料庫函式（rpc）。
 // 注意：不用 PostgREST 的 embed（例如 teams(*)），每張表分開查再在這裡合併，比較好懂也好測。
 import { supabase } from "./supabase";
+import { everyRow } from "./pages";
 import type { RpcResult } from "./status";
 import type { Scores } from "./rating";
 import type { CareerResult } from "./career";
@@ -147,14 +148,14 @@ export async function getTeamData(teamId: string, userId: string): Promise<TeamD
     db.from("teams").select(COLS.team).eq("id", teamId).maybeSingle(),
     db.from("memberships").select(COLS.membership).eq("team_id", teamId).order("joined_at", { ascending: true }),
     db.from("players").select(COLS.player).eq("team_id", teamId).order("name", { ascending: true }),
-    db.from("ability_ratings").select(COLS.rating).eq("team_id", teamId).order("submitted_at", { ascending: false }),
+    everyRow((a, b) => db.from("ability_ratings").select(COLS.rating).eq("team_id", teamId).order("submitted_at", { ascending: false }).order("id").range(a, b)),
     db.from("fixtures").select(COLS.fixture).eq("team_id", teamId).order("day", { ascending: true }),
     db.from("duties").select(COLS.duty).eq("team_id", teamId),
     db.from("coach_code_guard").select(COLS.guard).eq("team_id", teamId),
     db.from("matches").select(COLS.match).eq("team_id", teamId).order("kickoff", { ascending: true }),
-    db.from("attendance").select(COLS.attendance).eq("team_id", teamId),
+    everyRow((a, b) => db.from("attendance").select(COLS.attendance).eq("team_id", teamId).order("match_id").order("player_id").range(a, b)),
     db.from("practices").select(COLS.practice).eq("team_id", teamId).order("starts_at", { ascending: true }),
-    db.from("practice_attendance").select(COLS.practiceAttendance).eq("team_id", teamId),
+    everyRow((a, b) => db.from("practice_attendance").select(COLS.practiceAttendance).eq("team_id", teamId).order("practice_id").order("player_id").range(a, b)),
     db.from("match_videos").select(COLS.video).eq("team_id", teamId).order("created_at", { ascending: true }),
   ]);
   if (team.error) throw new Error(`讀取球隊失敗：${team.error.message}`);
@@ -163,8 +164,8 @@ export async function getTeamData(teamId: string, userId: string): Promise<TeamD
   const me = ms.find((m) => m.user_id === userId);
   if (!me) return null;
   const ids = ms.map((m) => m.user_id);
-  const profiles = must<Profile[]>(await db.from("profiles").select(COLS.profile).in("user_id", ids), "成員名稱");
-  const chat = await getChatMeta(teamId, userId);
+  const [names, chat] = await Promise.all([db.from("profiles").select(COLS.profile).in("user_id", ids), getChatMeta(teamId, userId)]);
+  const profiles = must<Profile[]>(names, "成員名稱");
   return {
     team: team.data as unknown as Team, me, members: ms, profiles,
     players: must<Player[]>(players, "球員"), ratings: must<Rating[]>(ratings, "能力自評"),
@@ -199,8 +200,8 @@ async function getChatMeta(teamId: string, userId: string): Promise<ChatMeta> {
 // ---------- 隊伍聊天室（v2.6 F6）----------
 /** 這一隊全部的訊息（含已刪除的殼，回覆才看得懂上下文），照發文時間舊到新。 */
 export async function getMessages(teamId: string): Promise<Message[]> {
-  return must<Message[]>(await supabase().from("messages").select(COLS.message).eq("team_id", teamId)
-    .order("created_at", { ascending: true }), "聊天室訊息");
+  return must<Message[]>(await everyRow((a, b) => supabase().from("messages").select(COLS.message).eq("team_id", teamId)
+    .order("created_at", { ascending: true }).order("id").range(a, b)), "聊天室訊息");
 }
 
 /** 即時訂閱這一隊的訊息變化（新發文、編輯、刪除、置頂）；回傳取消訂閱的函式。 */

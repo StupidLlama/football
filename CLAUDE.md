@@ -139,6 +139,7 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 ## v2.2 網站的規則
 
 - 網站只能用 publishable key（`NEXT_PUBLIC_SUPABASE_*`），`web/` 裡不能出現 secret / service_role 金鑰（`tests/test_v22.py` 會檢查）。
+- 資料庫一次最多回 1000 列、多的不會說：會一直變多的表（訊息、出席、能力表）用 `web/lib/pages.ts` 的 `everyRow` 讀，查詢要排序。
 - 所有 Supabase 查詢寫在 `web/lib/api.ts`；不用 embed（`teams(*)`），每張表分開查。查的欄位、rpc 名稱和參數名稱 `test_v22.py` 會對照 migration 檢查。
 - 新資料表要在新的 migration 裡明確 grant 給 authenticated（0004 先全部收回再給），不要給 TRUNCATE。
 - 計算（評分、排序、待辦）寫在 `web/lib/` 的純 TS 檔（不 import React / Supabase），import 時加 `.ts` 副檔名，才能用 `node --test` 測。
