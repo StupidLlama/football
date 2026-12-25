@@ -212,7 +212,7 @@ export function VideoTracks({ videoId, ourSide }: { videoId: string; ourSide: Ou
       )}
 
       {manage && picked.size > 0 && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <div className="pick-bar">
           <span>選了 <span className="num">{picked.size}</span> 個編號，都是</span>
           {playerSelect(target, setTarget, "選了的編號都是哪位球員", "（清掉對應）", (
             <optgroup label="AI 分錯了">

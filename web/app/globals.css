@@ -191,6 +191,8 @@ textarea.field { padding: 10px 12px; min-height: 96px; resize: vertical; line-he
 .side-pics { display: grid; grid-template-columns: repeat(4, minmax(0, 64px)); gap: 6px; }
 .side-pics img { display: block; width: 100%; height: auto; border-radius: 4px; }
 .opponents > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: list-item; align-content: center; }
+/* 勾了編號後的「都是哪位」：捲到哪都看得到（對手列表很長） */
+.pick-bar { position: sticky; top: 0; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; background: var(--bg); }
 .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
 /* v3.0.1 影片分析三步驟：編號＋分隔線，不用卡片 */
 .video-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; }
