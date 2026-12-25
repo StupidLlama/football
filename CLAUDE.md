@@ -216,7 +216,11 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.1.2 角色、切編號、re-ID**：`role` 只能是 player／keeper／other，三邊一致（`domain/roles.py` 的 `ROLES`、0020 的 check、`web/lib/video.ts` 的 `TrackRole`）。切編號只能經過 `split_video_track`。re-ID 指紋跟每格位置一樣**只存在使用者 Drive**，不進網站和資料庫；`infra/video/reid.py` 的層名不要改（權重對不上，`tests/test_v312_fix.py` 有 torch 時會檢查）。
 - **v3.1 追蹤**：YOLO／ByteTrack 只在 `infra/video/tracker.py`（`ultralytics` 很大，函式裡才 import）；整理、分隊在 `domain/tracking.py`，門檻在 `[tracking]`。資料庫只存每個追蹤編號的摘要（`video_tracks`，最多 100 個、沒有畫面）；**每一格的位置不進資料庫**，存在使用者 Drive 的 `<影片>.tracks.csv`。`tracks_payload` 的欄位要跟 0017 `jsonb_to_recordset` 的欄位一樣（`tests/test_v31.py` 會檢查）。畫面位置白話 `screen_area` 有 Python 和 `web/lib/video.ts` 兩份，要一致。
 
+- **v3.2 影片＋即時球場圖**：影片和 `.stitched.csv` 只在使用者的瀏覽器裡打開（`blob:`、File），**不上傳、每一格的位置不進資料庫**；要改成存在網站上，先問 Evan 並改隱私權政策。場地校正在 `web/lib/pitch.ts`（兩種鏡頭模型選比較準的，至少 6 點）、讀檔和位置在 `web/lib/livemap.ts`（純計算，`web/tests/v32.test.ts`）；畫面在 `components/match-map.tsx`、`pitch-points.tsx`、`live-pitch.tsx`。點的位置存在 localStorage `fap.pitch.<檔名>.<大小>`。球場座標 x 由左到右、y 從近邊線往遠邊線，畫圖用 `width - y`。CSP 的 `media-src` 只開 `'self' blob:`。鏡頭要固定不動才準。
+
 ## 下一步（2026-12-25）
+
+- **v3.2 第一步「影片＋即時球場圖」：做好在 `v3.2` 分支，還沒上線**（從 main 開，沒有 migration，下一個還是 0022）。驗收照 `docs/V3_2_SETUP.md`，合併要 Evan 說好。之後：全隊熱區圖 → 測試球場位置、前後重疊能不能讓追蹤更準。
 
 - **v3.1.2 已上線（2026-12-25 合併到 main）**：人像小圖、哪一隊是我們、猜誰不是球員、切編號、分隊鎖。0019～0021 已在 Supabase 執行、rls_test RLS OK；`POLICY_VERSION = 2026-12-24`。使用者要打標籤 `v3.1.2`。下一個 migration 是 0022。接下來：v3.1.3（分支做好、沒合併：斷線接著跑、不用 GPU 重算編號）→ v3.2。追蹤成績以三支片段平均為準（HOTA 約 43%、每場要修約 7,300 次），見 `docs/HANDOFF.md`。
 

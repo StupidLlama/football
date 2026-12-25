@@ -26,6 +26,7 @@ const csp = [
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
+  "media-src 'self' blob:",   // v3.2 使用者自己選的影片在瀏覽器裡播（blob:），不上傳
   "font-src 'self' data:",
   `connect-src 'self' ${supabase} ${supabaseWs}${dev ? " ws://localhost:* http://localhost:*" : ""}`,
   "frame-ancestors 'none'",

@@ -15,7 +15,11 @@ import {
 } from "@/lib/video";
 import { Kpi, useToast } from "./ui";
 
-export function VideoTracks({ videoId, ourSide }: { videoId: string; ourSide: OurSide | null }) {
+export function VideoTracks({ videoId, ourSide, onState }: {
+  videoId: string; ourSide: OurSide | null;
+  /** v3.2：編號、對應或「哪一隊是我們」一改就告訴上層（即時球場圖要用） */
+  onState?: (tracks: VideoTrack[], our: OurSide | null) => void;
+}) {
   const v = useTeamView();
   const say = useToast();
   const [tracks, setTracks] = useState<VideoTrack[] | null>(null);
@@ -27,6 +31,7 @@ export function VideoTracks({ videoId, ourSide }: { videoId: string; ourSide: Ou
   const [busy, setBusy] = useState(false);
   const [our, setOur] = useState(ourSide);
   useEffect(() => { setOur(ourSide); }, [ourSide]);
+  useEffect(() => { if (tracks) onState?.(tracks, our); }, [tracks, our, onState]);
   const manage = v.isCoach && !v.archived;
   const players = v.data.players;
 

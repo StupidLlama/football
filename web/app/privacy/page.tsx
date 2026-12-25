@@ -94,6 +94,7 @@ export default function PrivacyPage() {
             <tr><th>登入狀態</th><td>讓你不用每次重新登入（沒有它就無法登入）</td></tr>
             <tr><th>文字大小</th><td>你在設定頁選的大小</td></tr>
             <tr><th>能力表草稿</th><td>沒填完的能力表，送出後自動刪除</td></tr>
+            <tr><th>場地的點</th><td>看「影片＋球場圖」時你在影片上點的場地位置和影片檔名，下次不用重點；影片本身不會存、也不會上傳</td></tr>
           </tbody>
         </table></div>
         <p>字體檔由本網站自己的主機提供，不會從其他網站載入。用 Google 登入時，Google 的登入頁會使用 Google 自己的 Cookie。之後如果加入流量分析，會先在這裡更新並請你同意。</p>

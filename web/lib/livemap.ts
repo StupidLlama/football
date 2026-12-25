@@ -1,0 +1,158 @@
+// v3.2 影片＋即時球場圖：讀 Colab 存在使用者 Drive 的 <影片>.stitched.csv（每一格每個人在畫面哪裡），
+// 配上場地校正（lib/pitch.ts），算出「這一秒每個人在球場上哪裡」。純計算，不 import React。
+// 檔案只在使用者的瀏覽器裡讀，不上傳、不進資料庫。
+import { toPitch, type Camera, type XY } from "./pitch.ts";
+import { isOpponent, notPlayer, type OurSide, type VideoTrack } from "./video.ts";
+
+/** 一個編號的所有格子。u、v 是「腳」的畫面位置（框的底邊中間，0–1）；ab 是上衣色調（Lab 的 a、b）平均。 */
+export type Path = { no: number; ball: boolean; t: number[]; u: number[]; v: number[]; h: number[]; ab: XY | null };
+
+/** 逐行讀 CSV：整場比賽的檔案很大，不要一次把整個檔變成一個字串。 */
+export class PathReader {
+  private paths = new Map<string, Path & { sum: [number, number, number] }>();
+  private col: Record<string, number> | null = null;
+  private tail = "";
+  rows = 0;
+
+  push(chunk: string): void {
+    const lines = (this.tail + chunk).split("\n");
+    this.tail = lines.pop() ?? "";
+    for (const line of lines) this.line(line);
+  }
+
+  private line(raw: string): void {
+    const cells = raw.replace(/\r$/, "").replace(/^\uFEFF/, "").split(",");
+    if (!this.col) {
+      const col = Object.fromEntries(cells.map((c, i) => [c.trim(), i]));
+      if (["t", "track", "kind", "x", "y", "w", "h"].some((k) => col[k] === undefined)) throw new Error("not-tracks");
+      this.col = col;
+      return;
+    }
+    const c = this.col, n = (k: string) => Number(cells[c[k]]);
+    const t = n("t"), no = n("track"), x = n("x"), y = n("y"), h = n("h");
+    if (cells.length < 7 || ![t, no, x, y, h].every(Number.isFinite)) return;
+    const ball = cells[c.kind] === "ball", key = `${ball ? "b" : "p"}${no}`;
+    let p = this.paths.get(key);
+    if (!p) this.paths.set(key, (p = { no, ball, t: [], u: [], v: [], h: [], ab: null, sum: [0, 0, 0] }));
+    p.t.push(t); p.u.push(x); p.v.push(Math.min(1, y + h / 2)); p.h.push(h);
+    this.rows++;
+    const look = c.look === undefined ? "" : cells[c.look];
+    if (look) {
+      const [, a, b] = look.split(" ").map(Number);
+      if (Number.isFinite(a) && Number.isFinite(b)) { p.sum[0] += a; p.sum[1] += b; p.sum[2]++; }
+    }
+  }
+
+  done(): Path[] {
+    if (this.tail) { this.line(this.tail); this.tail = ""; }
+    if (!this.col) throw new Error("not-tracks");
+    return [...this.paths.values()].map(({ sum, ...p }) => {
+      const order = p.t.some((t, i) => i > 0 && t < p.t[i - 1]) ? p.t.map((_, i) => i).sort((i, j) => p.t[i] - p.t[j]) : null;
+      const pick = (a: number[]) => (order ? order.map((i) => a[i]) : a);
+      return { ...p, t: pick(p.t), u: pick(p.u), v: pick(p.v), h: pick(p.h), ab: sum[2] ? [sum[0] / sum[2], sum[1] / sum[2]] as XY : null };
+    });
+  }
+}
+
+/** 這個 CSV 跟網站上這次分析是不是同一次：編號第一次出現的時間對得上幾成（0–1）。切出來的編號不在 CSV 裡，不算。 */
+export function matchRate(paths: Path[], tracks: VideoTrack[]): number {
+  const first = new Map(paths.filter((p) => !p.ball).map((p) => [p.no, p.t[0]]));
+  const own = tracks.filter((t) => t.split_from === null || t.split_from === undefined);
+  if (own.length === 0) return 0;
+  return own.filter((t) => { const f = first.get(t.track_no); return f !== undefined && Math.abs(f - Number(t.first_s)) <= 1; }).length / own.length;
+}
+
+/** 球隊管理員切過的編號：CSV 裡的 no 號在第 t 秒其實是哪一個編號。 */
+export function splitNumber(no: number, t: number, tracks: VideoTrack[]): number {
+  let now = no;
+  for (let guard = 0; guard < 50; guard++) {
+    let best: VideoTrack | null = null;
+    for (const s of tracks) {
+      if (s.split_from !== now || s.split_at === null || Number(s.split_at) > t) continue;
+      if (!best || Number(s.split_at) > Number(best.split_at)) best = s;
+    }
+    if (!best) return now;
+    now = best.track_no;
+  }
+  return now;
+}
+
+export type Team = "ours" | "theirs" | "A" | "B" | "other";
+
+/** 每個 CSV 編號是哪一隊。網站上有列的照網站（管理員改過的才算數）；沒列的碎片用上衣色調比誰近，差不多就不猜。 */
+export function pathTeams(paths: Path[], tracks: VideoTrack[], our: OurSide | null): (p: Path, t: number) => Team {
+  const byNo = new Map(tracks.map((t) => [t.track_no, t]));
+  const mean = (side: "A" | "B"): XY | null => {
+    let a = 0, b = 0, w = 0;
+    for (const p of paths) {
+      const tr = byNo.get(p.no);
+      if (p.ball || !p.ab || !tr || notPlayer(tr) || tr.team_side !== side) continue;
+      a += p.ab[0] * p.t.length; b += p.ab[1] * p.t.length; w += p.t.length;
+    }
+    return w ? [a / w, b / w] : null;
+  };
+  const A = mean("A"), B = mean("B"), known = our === "A" || our === "B";
+  const name = (side: "A" | "B" | null): Team => (!side ? "other" : !known ? side : side === our ? "ours" : "theirs");
+  const guess = new Map<Path, Team>();
+  for (const p of paths) {
+    if (p.ball || !p.ab || !A || !B) { guess.set(p, "other"); continue; }
+    const da = Math.hypot(p.ab[0] - A[0], p.ab[1] - A[1]), db = Math.hypot(p.ab[0] - B[0], p.ab[1] - B[1]);
+    const near = Math.min(da, db), far = Math.max(da, db);
+    guess.set(p, near < far * 0.6 ? name(da < db ? "A" : "B") : "other");
+  }
+  return (p, t) => {
+    const tr = byNo.get(splitNumber(p.no, t, tracks));
+    if (!tr) return guess.get(p) ?? "other";
+    if (known && isOpponent(tr, our)) return "theirs";
+    if (tr.player_id) return known ? "ours" : name(tr.team_side);
+    return notPlayer(tr) ? "other" : name(tr.team_side);
+  };
+}
+
+// ---------- 這一秒在哪裡 ----------
+
+const SMOOTH = 0.25;      // 前後各取這麼多秒平均，點才不會抖；這段時間都沒看到就不畫
+export const MARGIN = 4;  // 場外幾公尺以內還畫（邊審、撿球）
+
+/** 第一個時間 >= t 的位置（二分搜尋）。 */
+export function lowerBound(a: number[], t: number): number {
+  let lo = 0, hi = a.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < t) lo = m + 1; else hi = m; }
+  return lo;
+}
+
+/** 一個編號第 t 秒的腳在畫面哪裡（前後 0.25 秒加權平均）；那時候看不到就 null。 */
+export function footAt(p: Path, t: number): { u: number; v: number; h: number } | null {
+  const i = lowerBound(p.t, t), before = i > 0 ? t - p.t[i - 1] : Infinity, after = i < p.t.length ? p.t[i] - t : Infinity;
+  if (Math.min(before, after) > SMOOTH) return null;
+  let u = 0, v = 0, h = 0, w = 0;
+  for (let j = lowerBound(p.t, t - SMOOTH); j < p.t.length && p.t[j] <= t + SMOOTH; j++) {
+    const k = 1.05 - Math.abs(p.t[j] - t) / SMOOTH;
+    u += p.u[j] * k; v += p.v[j] * k; h += p.h[j] * k; w += k;
+  }
+  return w ? { u: u / w, v: v / w, h: h / w } : null;
+}
+
+export type Dot = { no: number; team: Team; at: XY; u: number; v: number; h: number; ball: boolean };
+
+/** 第 t 秒場上每個人（和球）的位置。球只留場內的一顆：場邊放著的備用球、廣告上的圓點不要。 */
+export function dotsAt(paths: Path[], t: number, cam: Camera, tracks: VideoTrack[], teamOf: (p: Path, t: number) => Team): Dot[] {
+  const out: Dot[] = [];
+  let ball: { dot: Dot; moved: number } | null = null;
+  const { length: L, width: W } = cam.size;
+  for (const p of paths) {
+    const f = footAt(p, t);
+    if (!f) continue;
+    const at = toPitch(cam, f.u, f.v);
+    if (!at) continue;
+    const m = p.ball ? 0 : MARGIN;
+    if (at[0] < -m || at[0] > L + m || at[1] < -m || at[1] > W + m) continue;
+    const dot: Dot = { no: p.ball ? p.no : splitNumber(p.no, t, tracks), team: teamOf(p, t), at, ...f, ball: p.ball };
+    if (!p.ball) { out.push(dot); continue; }
+    const a = lowerBound(p.t, t - 1), b = Math.max(a, lowerBound(p.t, t + 1) - 1);
+    const moved = Math.hypot(p.u[b] - p.u[a], p.v[b] - p.v[a]);
+    if (!ball || moved > ball.moved) ball = { dot, moved };
+  }
+  if (ball) out.push(ball.dot);
+  return out;
+}
