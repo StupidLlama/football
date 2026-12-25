@@ -169,6 +169,20 @@ def test_0020_permissions():
     assert not re.search(r"grant [^;]*(insert|update|delete)[^;]* on public\.video_tracks", MIG20)
 
 
+def test_0021_our_side_permissions():
+    """選哪一隊是我們、移隊：只有球隊管理員，只能透過函式；網站的選項跟資料庫一樣。"""
+    root = Path(__file__).resolve().parent.parent
+    sql = (root / "supabase" / "migrations" / "0021_our_side.sql").read_text(encoding="utf-8")
+    for fn, args in (("set_video_side", "uuid, text"), ("move_video_tracks", "uuid[], text")):
+        body = sql.split(f"create or replace function public.{fn}")[1].split("$$;")[0]
+        assert "security definer" in body and "set search_path = public" in body
+        assert "can_manage(v.team_id)" in body and "is_member(v.team_id)" in body
+        assert sql.count(f"public.{fn}({args})") == 2       # 收回一次、給 authenticated 一次
+    assert "from public, anon" in sql and "to authenticated" in sql and "grant update" not in sql
+    assert "in ('A', 'B', 'unsure')" in sql
+    assert 'export type OurSide = "A" | "B" | "unsure"' in (root / "web" / "lib" / "video.ts").read_text(encoding="utf-8")
+
+
 def test_roles_settings():
     from infra.config import load_roles
     r = load_roles()

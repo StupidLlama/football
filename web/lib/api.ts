@@ -7,7 +7,7 @@ import type { Scores } from "./rating";
 import type { CareerResult } from "./career";
 import type { ProgressResult, TeamProgressResult } from "./progress";
 import type { PracticeRow } from "./practice-import";
-import type { MatchVideo, VideoHint, VideoThumb, VideoTrack } from "./video";
+import type { MatchVideo, OurSide, VideoHint, VideoThumb, VideoTrack } from "./video";
 
 export type Role = "player" | "coach";
 export type Team = {
@@ -99,7 +99,7 @@ const COLS = {
   practice: "id, team_id, starts_at, ends_at, meet_at, location, title, content, note, series_id, created_by, created_at, updated_at",
   practiceAttendance: "practice_id, player_id, team_id, status, note, updated_by, updated_at",
   message: "id, team_id, author_id, parent_id, kind, body, lineup_id, pinned_at, edited_at, deleted_at, created_at",
-  video: "id, team_id, match_id, file_name, status, progress, grade, reasons, width, height, fps, seconds, error, created_at, updated_at",
+  video: "id, team_id, match_id, file_name, status, progress, grade, reasons, width, height, fps, seconds, error, our_side, created_at, updated_at",
   track: "id, video_id, team_id, track_no, team_side, color, first_s, last_s, seen_s, x, y, player_id, assigned_at, role, split_from, split_at",
   hint: "id, video_id, team_id, a_no, b_no, kind, t, score, answer, answered_by, answered_at",
   thumb: "video_id, track_no, idx, t, jpeg",
@@ -386,6 +386,16 @@ export async function assignVideoTracks(tracks: string[], player: string | null)
 /** v3.1.2 球隊管理員把一個編號從 at 秒切成兩個（之後是新的編號）。 */
 export async function splitVideoTrack(track: string, at: number): Promise<RpcResult & { track_no?: number }> {
   return (await rpc("split_video_track", { track, at })) as RpcResult & { track_no?: number };
+}
+
+/** v3.1.2 球隊管理員選哪一隊是我們（unsure = 分不出來，null = 重新選）。 */
+export async function setVideoSide(video: string, side: OurSide | null): Promise<RpcResult> {
+  return rpc("set_video_side", { video, side });
+}
+
+/** v3.1.2 AI 分錯隊：把編號移到 A 隊、B 隊，或「不是場上球員」。 */
+export async function moveVideoTracks(tracks: string[], side: "A" | "B" | "other"): Promise<RpcResult> {
+  return rpc("move_video_tracks", { tracks, side });
 }
 
 /** v3.1.1 球隊管理員回答提示：yes / no，null = 收回回答。 */

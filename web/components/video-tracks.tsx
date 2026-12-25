@@ -6,16 +6,16 @@
 // - 上面顯示「還要修幾次」。沒有畫面截圖：時間＋畫面位置讓球隊管理員自己對照影片。
 // v3.1.2：小圖（只有球隊管理員）、「可能不是場上球員」分開列、放大小圖時可以把一個編號從某一秒切成兩個。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { answerVideoHint, assignVideoTracks, getVideoHints, getVideoThumbs, getVideoTracks, splitVideoTrack } from "@/lib/api";
+import { answerVideoHint, assignVideoTracks, getVideoHints, getVideoThumbs, getVideoTracks, moveVideoTracks, setVideoSide, splitVideoTrack } from "@/lib/api";
 import { useTeamView } from "@/lib/team";
 import {
-  clock, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, parseClock, screenArea, splitGuess, splitProblem,
+  clock, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, parseClock, screenArea, splitGuess, splitProblem, teamSides,
   thumbSrc, thumbsByTrack, trackLine,
-  type CrossQuestion, type SameQuestion, type VideoHint, type VideoThumb, type VideoTrack,
+  type CrossQuestion, type OurSide, type SameQuestion, type VideoHint, type VideoThumb, type VideoTrack,
 } from "@/lib/video";
 import { Kpi, useToast } from "./ui";
 
-export function VideoTracks({ videoId }: { videoId: string }) {
+export function VideoTracks({ videoId, ourSide }: { videoId: string; ourSide: OurSide | null }) {
   const v = useTeamView();
   const say = useToast();
   const [tracks, setTracks] = useState<VideoTrack[] | null>(null);
@@ -25,6 +25,8 @@ export function VideoTracks({ videoId }: { videoId: string }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
+  const [our, setOur] = useState(ourSide);
+  useEffect(() => { setOur(ourSide); }, [ourSide]);
   const manage = v.isCoach && !v.archived;
   const players = v.data.players;
 
@@ -37,7 +39,7 @@ export function VideoTracks({ videoId }: { videoId: string }) {
     return () => { alive = false; };
   }, [videoId, reload]);
 
-  const questions = useMemo(() => (tracks ? hintQuestions(hints, tracks) : []), [hints, tracks]);
+  const questions = useMemo(() => (tracks ? hintQuestions(hints, tracks, our) : []), [hints, tracks, our]);
   const pics = useMemo(() => thumbsByTrack(thumbs), [thumbs]);
   if (!tracks || tracks.length === 0) return null;
 
@@ -45,8 +47,12 @@ export function VideoTracks({ videoId }: { videoId: string }) {
     const p = players.find((x) => x.id === id);
     return p ? `${p.jersey_number ? `#${p.jersey_number} ` : ""}${p.name}` : "還沒對應";
   };
-  const { groups, unmatched, others } = groupTracks(tracks, players.map((p) => p.id));
-  const left = fixesLeft(tracks, questions);
+  const { groups, unmatched, others, opponents } = groupTracks(tracks, players.map((p) => p.id), our);
+  const left = fixesLeft(tracks, questions, our);
+  const sides = teamSides(tracks, (no) => Boolean(pics.get(no)?.length));
+  const known = our === "A" || our === "B";
+  const ourInfo = sides?.find((s) => s.side === our);
+  const theirs = our === "A" ? "B" : "A";
 
   /** 對應好幾個編號；成功就更新畫面。 */
   const assign = async (ids: string[], player: string | null): Promise<boolean> => {
@@ -84,15 +90,34 @@ export function VideoTracks({ videoId }: { videoId: string }) {
     if (n.has(id)) n.delete(id); else n.add(id);
     return n;
   });
+  /** 選哪一隊是我們：只改這支影片，選錯可以改。 */
+  const chooseSide = (side: OurSide | null) => run(async () => {
+    const r = await setVideoSide(videoId, side);
+    if (r.status !== "ok") { say(r.detail ?? "存不起來"); return; }
+    setOur(side);
+    setPicked(new Set());
+    void v.reload();
+  });
   const bulk = () => run(async () => {
+    const to = MOVES[target];
+    if (to) {      // 不是選球員，是把編號換隊
+      const side = to === "ours" ? (our as "A" | "B") : to === "theirs" ? theirs : "other";
+      const r = await moveVideoTracks([...picked], side);
+      if (r.status !== "ok") { say(r.detail ?? "移不過去"); return; }
+      setPicked(new Set());
+      setTarget("");
+      setReload((n) => n + 1);
+      return;
+    }
     if (await assign([...picked], target || null)) { setPicked(new Set()); setTarget(""); }
   });
 
-  const playerSelect = (value: string, onChange: (id: string) => void, label: string, empty = "選球員") => (
+  const playerSelect = (value: string, onChange: (id: string) => void, label: string, empty = "選球員", more?: ReactNode) => (
     <select className="field" style={{ width: "auto", maxWidth: 200 }} value={value} aria-label={label}
             onChange={(e) => onChange(e.target.value)}>
       <option value="">{empty}</option>
       {players.map((p) => <option key={p.id} value={p.id}>{nameOf(p.id)}</option>)}
+      {more}
     </select>
   );
 
@@ -105,7 +130,7 @@ export function VideoTracks({ videoId }: { videoId: string }) {
       <span className="swatch" style={{ background: t.color ?? "transparent" }} aria-hidden />
       <span className="num" style={{ fontWeight: 600, minWidth: 48 }}>編號 {t.track_no}</span>
       <ThumbStrip list={pics.get(t.track_no)} no={t.track_no} onOpen={setZoom} />
-      <span className="muted" style={{ fontSize: 13, flex: 1, minWidth: 0 }}>{trackLine(t)}</span>
+      <span className="muted" style={{ fontSize: 13, flex: 1, minWidth: 0 }}>{trackLine(t, our)}</span>
     </li>
   );
 
@@ -115,10 +140,49 @@ export function VideoTracks({ videoId }: { videoId: string }) {
                  track={manage ? tracks.find((t) => t.track_no === zoom) : undefined} busy={busy} onSplit={split} />
       <p style={{ margin: 0, fontWeight: 700 }}>追蹤編號</p>
       <div className="kpis">
-        <Kpi label="對應好的球員" value={<span className="num">{groups.length}</span>} sub={`${tracks.length - left.unassigned} 個編號`} />
-        <Kpi label="還沒對應" value={<span className="num">{left.unassigned}</span>} sub={others.length ? `另外 ${others.length} 個可能不是場上球員` : "裁判、對手不用選"} />
+        <Kpi label="對應好的球員" value={<span className="num">{groups.length}</span>} sub={`${groups.reduce((n, g) => n + g.tracks.length, 0)} 個編號`} />
+        <Kpi label="還沒對應" value={<span className="num">{left.unassigned}</span>} sub={known ? `對手 ${opponents.length} 個不用對應` : others.length ? `另外 ${others.length} 個可能不是場上球員` : "裁判、對手不用選"} />
         {manage && <Kpi label="要確認的問題" value={<span className="num">{left.questions}</span>} sub="AI 沒把握的地方" />}
       </div>
+
+      {manage && sides && our === null && (
+        <div className="stack" style={{ gap: 8 }}>
+          <p id="our-side-h" style={{ margin: 0, fontWeight: 600 }}>哪一隊是我們？</p>
+          <p className="faint" style={{ margin: 0, fontSize: 13 }}>AI 用球衣顏色分成兩隊。選好之後，對手會收起來，不用對應。</p>
+          <div className="side-pick" role="group" aria-labelledby="our-side-h">
+            {sides.map((s) => (
+              <button key={s.side} type="button" disabled={busy} onClick={() => { void chooseSide(s.side); }}>
+                <span className="side-name"><span className="swatch" style={{ background: s.color ?? "transparent" }} aria-hidden />這隊是我們</span>
+                <span className="side-pics" aria-hidden>
+                  {s.examples.map((no) => {
+                    const src = thumbSrc(pics.get(no)![0].jpeg);
+                    return src ? <img key={no} src={src} alt="" width={64} height={106} /> : null;
+                  })}
+                </span>
+                <span className="faint">{s.side} 隊 · <span className="num">{s.count}</span> 個編號</span>
+              </button>
+            ))}
+          </div>
+          <p style={{ margin: 0 }}>
+            <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => { void chooseSide("unsure"); }}>分不出來，全部列出來</button>
+          </p>
+        </div>
+      )}
+      {manage && sides && our !== null && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          {known ? (
+            <><span>我們是這隊</span>
+              <span className="swatch" style={{ background: ourInfo?.color ?? "transparent" }} aria-hidden />
+              <span style={{ display: "inline-flex", gap: 2 }} aria-hidden>
+                {ourInfo?.examples.slice(0, 3).map((no) => {
+                  const src = thumbSrc(pics.get(no)![0].jpeg);
+                  return src ? <img key={no} src={src} alt="" width={32} height={53} style={{ borderRadius: 4 }} /> : null;
+                })}
+              </span></>
+          ) : <span className="muted">兩隊分不出來，全部列出來</span>}
+          <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => { void chooseSide(null); }}>重新選</button>
+        </div>
+      )}
 
       {manage && questions.length > 0 && (
         <div className="stack" style={{ gap: 4 }}>
@@ -150,7 +214,13 @@ export function VideoTracks({ videoId }: { videoId: string }) {
       {manage && picked.size > 0 && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <span>選了 <span className="num">{picked.size}</span> 個編號，都是</span>
-          {playerSelect(target, setTarget, "選了的編號都是哪位球員", "（清掉對應）")}
+          {playerSelect(target, setTarget, "選了的編號都是哪位球員", "（清掉對應）", (
+            <optgroup label="AI 分錯了">
+              {known && <option value="@ours">我們的人，還不知道是誰</option>}
+              {known && <option value="@theirs">對手</option>}
+              <option value="@other">不是場上球員（裁判、場邊）</option>
+            </optgroup>
+          ))}
           <button className="btn btn-main btn-sm" disabled={busy} onClick={() => { void bulk(); }}>確定</button>
           <button className="btn btn-text btn-sm" onClick={() => setPicked(new Set())}>取消</button>
         </div>
@@ -189,9 +259,22 @@ export function VideoTracks({ videoId }: { videoId: string }) {
           <ul className="track-list">{others.map(row)}</ul>
         </div>
       )}
+
+      {opponents.length > 0 && (
+        <details className="opponents">
+          <summary>對手（<span className="num">{opponents.length}</span> 個編號，不用對應）</summary>
+          {manage && (
+            <p className="faint" style={{ margin: "2px 0 0", fontSize: 13 }}>裡面有我們的人？勾起來，直接選是哪位球員，或選「我們的人，還不知道是誰」。</p>
+          )}
+          <ul className="track-list">{opponents.map(row)}</ul>
+        </details>
+      )}
     </div>
   );
 }
+
+/** 「都是 …」選單裡換隊的選項（球員 id 是 uuid，不會跟 @ 開頭的撞到）。 */
+const MOVES: Record<string, "ours" | "theirs" | "other" | undefined> = { "@ours": "ours", "@theirs": "theirs", "@other": "other" };
 
 type NameOf = (id: string | null) => string;
 type Pics = Map<number, VideoThumb[]>;

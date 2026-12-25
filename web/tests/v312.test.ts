@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  clock, fixesLeft, groupTracks, notPlayer, parseClock, splitGuess, splitProblem, trackLine,
-  type TrackRole, type VideoThumb, type VideoTrack,
+  clock, fixesLeft, groupTracks, hintQuestions, isOpponent, notPlayer, parseClock, splitGuess, splitProblem, teamSides, trackLine,
+  type TrackRole, type VideoHint, type VideoThumb, type VideoTrack,
 } from "../lib/video.ts";
 
 const tr = (no: number, role: TrackRole = "player", player: string | null = null): VideoTrack => ({
@@ -47,4 +47,44 @@ test("預設切在兩張小圖中間；時間要在編號出現和消失之間",
   assert.match(splitProblem(tr(1), 10) ?? "", /之間/);
   assert.match(splitProblem(tr(1), 100) ?? "", /之間/);
   assert.match(splitProblem(tr(1), null) ?? "", /分:秒/);
+});
+
+const side = (no: number, team: "A" | "B" | null, player: string | null = null, color: string | null = null): VideoTrack =>
+  ({ ...tr(no, "player", player), team_side: team, color });
+
+test("選了哪隊是我們：對手收起來、不算還沒對應；對應過的和沒分隊的不收", () => {
+  const ts = [side(1, "A"), side(2, "B"), side(3, "B", "p1"), side(4, null), tr(5, "other")];
+  const g = groupTracks(ts, ["p1"], "A");
+  assert.deepEqual(g.unmatched.map((t) => t.track_no).sort(), [1, 4]);
+  assert.deepEqual(g.opponents.map((t) => t.track_no), [2]);
+  assert.deepEqual(g.groups[0].tracks.map((t) => t.track_no), [3]);
+  assert.deepEqual(g.others.map((t) => t.track_no), [5]);
+  assert.equal(fixesLeft(ts, [], "A").unassigned, 2);
+  assert.match(trackLine(ts[1], "A"), /對手/);
+  assert.doesNotMatch(trackLine(ts[0], "A"), /A 隊|對手/);
+  for (const our of [null, "unsure"] as const) {       // 還沒選、分不出來：跟以前一樣全部列出來
+    assert.equal(groupTracks(ts, ["p1"], our).opponents.length, 0);
+    assert.equal(fixesLeft(ts, [], our).unassigned, 3);
+    assert.match(trackLine(ts[1], our), /B 隊/);
+  }
+  assert.ok(isOpponent(ts[1], "A") && !isOpponent(ts[1], "B"));
+});
+
+test("AI 沒把握的問題：兩個都是對手就不問，有一個可能是我們就還是問", () => {
+  const hint = (id: string, a: number, b: number): VideoHint => ({
+    id, video_id: "v", team_id: "x", a_no: a, b_no: b, kind: "same", t: 5, score: 0.5, answer: null, answered_by: null, answered_at: null,
+  });
+  const ts = [side(1, "A"), side(2, "B"), side(3, "B")];
+  const hints = [hint("h1", 2, 3), hint("h2", 1, 2)];
+  assert.equal(hintQuestions(hints, ts).length, 2);
+  assert.deepEqual(hintQuestions(hints, ts, "A").map((q) => q.kind === "same" && q.hint.id), ["h2"]);
+  assert.equal(hintQuestions(hints, ts, "B").length, 2);
+});
+
+test("問哪隊是我們：每隊的平均顏色、例子只挑有小圖的；只有一隊就不問", () => {
+  const ts = [side(1, "A", null, "#c80000"), side(2, "A", null, "#640000"), side(3, "B", null, "#0000ff"), tr(4, "other")];
+  const s = teamSides(ts, (no) => no !== 1)!;
+  assert.deepEqual(s.map((x) => [x.side, x.count, x.color]), [["A", 2, "#960000"], ["B", 1, "#0000ff"]]);
+  assert.deepEqual(s.map((x) => x.examples), [[2], [3]]);
+  assert.equal(teamSides([side(1, "A"), tr(4, "other")], () => true), null);
 });

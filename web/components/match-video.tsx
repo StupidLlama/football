@@ -88,7 +88,7 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
             </ul>
           )}
           {video.status === "failed" && <p className="muted" style={{ margin: 0 }}>{video.error || "Colab 那邊出錯了，可以重新建立一次。"}</p>}
-          {video.status === "done" && video.grade !== "reject" && <VideoTracks videoId={video.id} />}
+          {video.status === "done" && video.grade !== "reject" && <VideoTracks key={video.id} videoId={video.id} ourSide={video.our_side ?? null} />}
           {(video.grade === "low" || video.grade === "reject") && (
             <Link href="/video-guide" style={{ fontSize: 14 }}>怎麼拍才拍得好？</Link>
           )}
