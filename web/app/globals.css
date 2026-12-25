@@ -181,6 +181,24 @@ textarea.field { padding: 10px 12px; min-height: 96px; resize: vertical; line-he
 .thumb-strip { display: inline-flex; gap: 2px; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 4px; overflow: hidden; flex: none; }
 .thumb-strip img { display: block; width: 32px; height: 53px; object-fit: cover; }
 .thumb-big { display: block; border-radius: 6px; }
+/* v3.1.2 哪一隊是我們：兩個大按鈕並排，手機上下排 */
+.side-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.side-pick button { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line-2); border-radius: 10px; background: transparent; color: var(--text); font-size: 13px; text-align: left; cursor: pointer; }
+.side-pick button:hover { border-color: var(--blue); background: #1A2540; }
+.side-pick button:disabled { cursor: not-allowed; opacity: .55; }
+.side-name { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
+.side-pick .swatch { width: 20px; height: 20px; border-radius: 5px; }
+.side-pics { display: grid; grid-template-columns: repeat(4, minmax(0, 64px)); gap: 6px; }
+.side-pics img { display: block; width: 100%; height: auto; border-radius: 4px; }
+.opponents > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; gap: 8px;
+  padding: 0 16px; border: 1px solid var(--line-2); border-radius: 10px; list-style: none; }
+.opponents > summary::-webkit-details-marker { display: none; }
+.opponents > summary::after { content: "▾ 看看"; color: var(--blue); font-weight: 400; }
+.opponents[open] > summary::after { content: "▴ 收起來"; }
+.opponents > summary:hover { background: #1A2540; }
+.opponents > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+/* 勾了編號後的「都是哪位」：捲到哪都看得到（對手列表很長） */
+.pick-bar { position: sticky; top: 0; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; background: var(--bg); }
 .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
 /* v3.0.1 影片分析三步驟：編號＋分隔線，不用卡片 */
 .video-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; }

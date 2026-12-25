@@ -1732,6 +1732,40 @@ set local role authenticated;
 select pg_temp.login('00000000-0000-0000-0000-000000000210');
 select pg_temp.must_fail(format($q$update public.video_tracks set split_from = 1 where id = %L$q$,
                                 current_setting('test.trk31')), '球員直接改切的紀錄');
+
+-- v3.1.2（0021）：哪一隊是我們、AI 分錯隊可以移
+select set_config('test.trk33', (select t.id::text from public.video_tracks t
+                                  where t.video_id = current_setting('test.vid')::uuid and t.track_no = 33), true);
+select pg_temp.st(public.set_video_side(current_setting('test.vid')::uuid, 'A'), 'forbidden', '一般球員不能選哪隊是我們');
+select pg_temp.st(public.move_video_tracks(array[current_setting('test.trk33')::uuid], 'A'), 'forbidden', '一般球員不能移隊');
+select pg_temp.must_fail(format($q$update public.match_videos set our_side = 'A' where id = %L$q$,
+                                current_setting('test.vid')), '球員直接改哪隊是我們');
+select pg_temp.login('00000000-0000-0000-0000-00000000000a');
+select pg_temp.st(public.set_video_side(current_setting('test.vid')::uuid, 'A'), 'not_found', '別隊不能選');
+select pg_temp.st(public.move_video_tracks(array[current_setting('test.trk33')::uuid], 'A'), 'not_found', '別隊不能移隊');
+select pg_temp.login('00000000-0000-0000-0000-000000000211');
+select pg_temp.st(public.set_video_side(current_setting('test.vid')::uuid, 'C'), 'invalid', '沒有 C 隊');
+select pg_temp.st(public.set_video_side(current_setting('test.vid')::uuid, 'A'), 'ok', '球隊管理員選 A 隊是我們');
+select pg_temp.st(public.move_video_tracks(array[current_setting('test.trk33')::uuid], 'red'), 'invalid', '隊伍亂填');
+select pg_temp.st(public.move_video_tracks(array[current_setting('test.trk33')::uuid, gen_random_uuid()], 'A'), 'not_found', '有找不到的編號');
+select pg_temp.st(public.move_video_tracks(array[current_setting('test.trk31')::uuid, current_setting('test.trk33')::uuid], 'A'), 'ok', '移到我們');
+select pg_temp.expect((select count(*) from public.video_tracks t where t.video_id = current_setting('test.vid')::uuid
+                        and t.track_no in (31, 33) and t.team_side = 'A' and t.role = 'player'), 2, '移到我們：變成場上球員');
+reset role;
+update public.video_tracks set player_id = (select p.id from public.players p join public.match_videos v on v.team_id = p.team_id
+                                             where v.id = current_setting('test.vid')::uuid limit 1), assigned_at = now()
+ where id in (current_setting('test.trk31')::uuid, current_setting('test.trk33')::uuid);
+select pg_temp.expect((select count(*) from public.video_tracks where id = current_setting('test.trk33')::uuid and player_id is not null), 1, '測試準備：先對應');
+set local role authenticated;
+select pg_temp.st(public.move_video_tracks(array[current_setting('test.trk33')::uuid], 'A'), 'ok', '本來就是我們');
+select pg_temp.expect((select count(*) from public.video_tracks where id = current_setting('test.trk33')::uuid and player_id is not null), 1, '留在我們隊：對應還在');
+select pg_temp.st(public.move_video_tracks(array[current_setting('test.trk33')::uuid], 'B'), 'ok', '移到對手');
+select pg_temp.st(public.move_video_tracks(array[current_setting('test.trk31')::uuid], 'other'), 'ok', '移到不是球員');
+select pg_temp.expect((select count(*) from public.video_tracks t where t.video_id = current_setting('test.vid')::uuid
+                        and t.player_id is null and t.assigned_at is null
+                        and (t.track_no = 33 and t.team_side = 'B' or t.track_no = 31 and t.role = 'other' and t.team_side is null)), 2,
+                      '移到對手或不是球員：對應清掉');
+select pg_temp.st(public.set_video_side(current_setting('test.vid')::uuid, null), 'ok', '收回重選');
 reset role;
 
 -- 5. 整個資料庫的總檢查（以後新增的表、函式也會被抓到）

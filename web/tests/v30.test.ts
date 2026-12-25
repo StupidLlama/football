@@ -5,7 +5,7 @@ import { isActive, isStalled, latestVideo, reasonText, videoInfo, videoLabel, ty
 
 const base: MatchVideo = {
   id: "v1", team_id: "t", match_id: "m1", file_name: "a.mp4", status: "queued", progress: 0, grade: null, reasons: [],
-  width: null, height: null, fps: null, seconds: null, error: "", created_at: "2026-11-01T10:00:00Z", updated_at: "",
+  width: null, height: null, fps: null, seconds: null, error: "", our_side: null, created_at: "2026-11-01T10:00:00Z", updated_at: "",
 };
 
 test("狀態文字", () => {

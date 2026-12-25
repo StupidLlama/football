@@ -6,7 +6,10 @@ export type MatchVideo = {
   id: string; team_id: string; match_id: string; file_name: string; status: VideoStatus; progress: number;
   grade: VideoGrade | null; reasons: string[]; width: number | null; height: number | null;
   fps: number | null; seconds: number | null; error: string; created_at: string; updated_at: string;
+  /** v3.1.2：A、B 哪一隊是我們（球隊管理員選的）；unsure = 分不出來，null = 還沒選 */
+  our_side: OurSide | null;
 };
+export type OurSide = "A" | "B" | "unsure";
 
 /** v3.1 一個追蹤編號（YOLO＋ByteTrack），球隊管理員對應到球員。 */
 export type VideoTrack = {
@@ -104,11 +107,12 @@ export function screenArea(x: number, y: number): string {
 }
 
 /** 「A 隊 · 3:05 出現 · 看得到 18 分鐘 · 畫面左下」 */
-export function trackLine(t: VideoTrack): string {
+export function trackLine(t: VideoTrack, our: OurSide | null = null): string {
   const parts: string[] = [];
   if (t.role === "keeper") parts.push("可能是守門員");
   else if (t.role === "other") parts.push("可能是裁判或場邊的人");
-  else if (t.team_side) parts.push(`${t.team_side} 隊`);
+  else if (isOpponent(t, our)) parts.push("對手");
+  else if (t.team_side && (our === null || our === "unsure")) parts.push(`${t.team_side} 隊`);
   if (t.split_from !== null && t.split_from !== undefined && t.split_at !== null) {
     parts.push(`從編號 ${t.split_from} 的 ${clock(Number(t.split_at))} 切出來`);
   }
@@ -126,14 +130,42 @@ export function assignedCount(tracks: VideoTrack[]): { done: number; total: numb
 
 // ---------- v3.1.1 修正工具 ----------
 
-/** 依球員分組（照名單順序），沒對應的放最後（看得最久的在前面）。 */
 /** 這個編號是不是「可能不是場上球員」（v3.1.2 Colab 猜的；舊資料沒有 role 就當球員）。 */
 export function notPlayer(t: VideoTrack): boolean {
   return t.role === "keeper" || t.role === "other";
 }
 
-export function groupTracks(tracks: VideoTrack[], playerOrder: string[]):
-  { groups: { player_id: string; tracks: VideoTrack[]; seen_s: number }[]; unmatched: VideoTrack[]; others: VideoTrack[] } {
+/** 這個編號是不是對手（v3.1.2：選好哪一隊是我們之後）。對應過球員的、不確定隊伍的都不算對手，才不會被收起來找不到。 */
+export function isOpponent(t: VideoTrack, our: OurSide | null): boolean {
+  if (our !== "A" && our !== "B") return false;
+  return !t.player_id && !notPlayer(t) && t.team_side !== null && t.team_side !== our;
+}
+
+/** 問「哪一隊是我們」用的：每一隊幾個編號、平均球衣顏色、挑幾個有小圖而且看得最久的編號給人看。只有一隊時回傳 null（不用問）。 */
+export function teamSides(tracks: VideoTrack[], hasPic: (no: number) => boolean, show = 4):
+  { side: "A" | "B"; count: number; color: string | null; examples: number[] }[] | null {
+  const out = (["A", "B"] as const).map((side) => {
+    const ts = tracks.filter((t) => t.team_side === side && !notPlayer(t)).sort((a, b) => Number(b.seen_s) - Number(a.seen_s));
+    const rgb = [0, 0, 0];
+    let w = 0;
+    for (const t of ts) {
+      if (!t.color) continue;
+      const s = Number(t.seen_s);
+      w += s;
+      [1, 3, 5].forEach((i, k) => { rgb[k] += parseInt(t.color!.slice(i, i + 2), 16) * s; });
+    }
+    return {
+      side, count: ts.length,
+      color: w ? `#${rgb.map((v) => Math.round(v / w).toString(16).padStart(2, "0")).join("")}` : null,
+      examples: ts.filter((t) => hasPic(t.track_no)).slice(0, show).map((t) => t.track_no),
+    };
+  });
+  return out.every((s) => s.count > 0) ? out : null;
+}
+
+/** 依球員分組（照名單順序），沒對應的放最後（看得最久的在前面）；對手、可能不是球員的另外放。 */
+export function groupTracks(tracks: VideoTrack[], playerOrder: string[], our: OurSide | null = null):
+  { groups: { player_id: string; tracks: VideoTrack[]; seen_s: number }[]; unmatched: VideoTrack[]; others: VideoTrack[]; opponents: VideoTrack[] } {
   const by = new Map<string, VideoTrack[]>();
   for (const t of tracks) if (t.player_id) by.set(t.player_id, [...(by.get(t.player_id) ?? []), t]);
   const rank = (id: string) => { const i = playerOrder.indexOf(id); return i < 0 ? playerOrder.length : i; };
@@ -144,15 +176,18 @@ export function groupTracks(tracks: VideoTrack[], playerOrder: string[]):
       seen_s: ts.reduce((n, t) => n + Number(t.seen_s), 0),
     }));
   const open = tracks.filter((t) => !t.player_id).sort((a, b) => Number(b.seen_s) - Number(a.seen_s));
-  return { groups, unmatched: open.filter((t) => !notPlayer(t)), others: open.filter(notPlayer) };
+  return {
+    groups, unmatched: open.filter((t) => !notPlayer(t) && !isOpponent(t, our)),
+    others: open.filter(notPlayer), opponents: open.filter((t) => isOpponent(t, our)),
+  };
 }
 
 export type SameQuestion = { kind: "same"; hint: VideoHint; a: VideoTrack; b: VideoTrack };
 export type CrossQuestion = { kind: "crossing"; hints: [VideoHint, VideoHint]; a1: VideoTrack; a2: VideoTrack; b1: VideoTrack; b2: VideoTrack; t: number };
 export type HintQuestion = SameQuestion | CrossQuestion;
 
-/** 還要問的問題：回答過的、編號不在名單裡的、兩邊都已經對應好的都不問；擦身而過的兩條提示合成一題。 */
-export function hintQuestions(hints: VideoHint[], tracks: VideoTrack[]): HintQuestion[] {
+/** 還要問的問題：回答過的、編號不在名單裡的、兩邊都已經對應好的、全部都是對手的都不問；擦身而過的兩條提示合成一題。 */
+export function hintQuestions(hints: VideoHint[], tracks: VideoTrack[], our: OurSide | null = null): HintQuestion[] {
   const no = new Map(tracks.map((t) => [t.track_no, t]));
   const open = hints.filter((h) => !h.answer && no.has(h.a_no) && no.has(h.b_no));
   const out: HintQuestion[] = [];
@@ -167,11 +202,12 @@ export function hintQuestions(hints: VideoHint[], tracks: VideoTrack[]): HintQue
     used.add(h.id); used.add(mate.id);
     const [b1, b2] = [no.get(h.b_no)!, no.get(mate.b_no)!];
     if (b1.player_id && b2.player_id) continue;
+    if ([b1, b2, no.get(h.a_no)!, no.get(mate.a_no)!].every((t) => isOpponent(t, our))) continue;
     out.push({ kind: "crossing", hints: [h, mate], a1: no.get(h.a_no)!, a2: no.get(mate.a_no)!, b1, b2, t: Number(h.t) });
   }
   for (const h of [...open.filter((x) => x.kind === "same"), ...lone]) {
     const a = no.get(h.a_no)!, b = no.get(h.b_no)!;
-    if (a.player_id && b.player_id) continue;
+    if (a.player_id && b.player_id || isOpponent(a, our) && isOpponent(b, our)) continue;
     out.push({ kind: "same", hint: h, a, b });
   }
   return out;
@@ -186,9 +222,9 @@ export function crossingPlan(q: CrossQuestion, swapped: boolean): { track: strin
   return out;
 }
 
-/** 「還要修幾次」：沒對應的編號＋還沒回答的問題（裁判、對手的編號也算在沒對應裡）。 */
-export function fixesLeft(tracks: VideoTrack[], questions: HintQuestion[]): { unassigned: number; questions: number } {
-  return { unassigned: tracks.filter((t) => !t.player_id && !notPlayer(t)).length, questions: questions.length };
+/** 「還要修幾次」：沒對應的編號＋還沒回答的問題（對手和可能不是球員的不算）。 */
+export function fixesLeft(tracks: VideoTrack[], questions: HintQuestion[], our: OurSide | null = null): { unassigned: number; questions: number } {
+  return { unassigned: tracks.filter((t) => !t.player_id && !notPlayer(t) && !isOpponent(t, our)).length, questions: questions.length };
 }
 
 /** 把握度白話：0.8 →「很像」、0.5 →「有點像」、更低 →「不太確定」。 */
