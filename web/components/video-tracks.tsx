@@ -334,11 +334,12 @@ function ThumbZoom({ no, list, onClose, track, busy, onSplit }: {
         {pics.map((p, k) => {
           const src = thumbSrc(p.jpeg);
           return src ? (
-            <figure key={p.idx} style={{ margin: 0 }}>
+            <figure key={p.idx} style={{ margin: 0, width: 128 }}>
               <img src={src} alt={`編號 ${no} 在 ${clock(p.t)}`} width={128} height={212} className="thumb-big" />
               <figcaption className="faint num" style={{ fontSize: 13 }}>{clock(p.t)}</figcaption>
               {track && k > 0 && (
-                <button type="button" className="btn btn-text btn-sm" onClick={() => from(k)}>從這張開始是別人</button>
+                <button type="button" className="btn btn-line btn-sm btn-wide" style={{ marginTop: 6, padding: 0 }}
+                  aria-label={`從 ${clock(p.t)} 這張開始是別人`} onClick={() => from(k)}>✂ 這張起是別人</button>
               )}
             </figure>
           ) : null;
