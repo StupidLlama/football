@@ -23,7 +23,7 @@
 這樣「每秒看幾格」不同的設定也能公平比較（interpolate）。
 """
 from dataclasses import dataclass
-from math import log, sqrt
+from math import inf, log, sqrt
 
 from stats.tracking_eval import Frame, match_frame
 
@@ -92,7 +92,7 @@ class Benchmark:
 
     @property
     def fixes_per_match(self) -> float:
-        return self.fixes / self.minutes * MATCH_MINUTES if self.minutes else 0.0
+        return self.fixes / self.minutes * MATCH_MINUTES if self.minutes else inf   # 沒有影片可比（答案檔空的）不能算「不用修」
 
     @property
     def match_minutes(self) -> float | None:

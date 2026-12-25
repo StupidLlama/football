@@ -113,3 +113,10 @@ def test_botsort_keeps_two_players_apart():
 def test_boxes_stay_out_of_git():
     text = (ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "*.boxes.csv" in text and "*.boxes.json" in text
+
+
+def test_empty_answer_file_scores_zero():
+    """答案檔是空的（0 分鐘）：不能變成「一次都不用修」還拿到分數。"""
+    from stats.benchmark import Standard, benchmark
+    b = benchmark("空的", {}, {}, 25, None, Standard())
+    assert b.fixes_per_match == float("inf") and "fixes" in b.failures(Standard()) and b.score(Standard()) == 0
