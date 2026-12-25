@@ -23,3 +23,16 @@ def test_only_code_goes_to_the_cloud_and_the_video_is_always_deleted():
     assert 'for name in ("domain", "stats", "adapters", "infra", "config")' in code       # data/、.env、.streamlit/ 不帶上去
     assert code.index("finally:") < code.index("videos.remove_file(")
     assert "timeout=" in code
+
+
+def test_drive_permission_stays_small_and_in_memory():
+    drive = (ROOT / "web/lib/drive.ts").read_text(encoding="utf-8")
+    client = (ROOT / "web/lib/drive-client.ts").read_text(encoding="utf-8")
+    assert drive.count("googleapis.com/auth/") == 1 and "auth/drive.file" in drive      # 只要看得到自己放的檔案
+    for store in ("localStorage.", "sessionStorage.", "document.cookie", "/api/"):       # 權杖不存、不送到我們的伺服器
+        assert store not in client
+    callback = (ROOT / "web/app/drive-callback/page.tsx").read_text(encoding="utf-8")
+    assert "replaceState" in callback                                                    # 網址裡的權杖馬上清掉
+    assert "detectSessionInUrl: !drive" in (ROOT / "web/lib/supabase.ts").read_text(encoding="utf-8")
+    config = (ROOT / "web/next.config.mjs").read_text(encoding="utf-8")
+    assert '? " https://www.googleapis.com" : ""' in config                              # 沒設定就不開放連線

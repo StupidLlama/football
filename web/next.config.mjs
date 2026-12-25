@@ -14,6 +14,8 @@ function origin(raw) {
   }
 }
 const supabase = origin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+// v3.3：有設定 Google 用戶端編號（開放上傳到自己的 Drive）才允許連 Google Drive。不載入 Google 的程式，所以 script-src 不用開。
+const drive = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "").trim() ? " https://www.googleapis.com" : "";
 const supabaseWs = supabase.replace(/^https:/, "wss:");
 
 // 內容安全政策（CSP）：網頁只能載入我們允許的來源。就算有人在頁面裡塞了奇怪的程式，也連不到別的網站。
@@ -28,7 +30,7 @@ const csp = [
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",   // v3.2 使用者自己選的影片在瀏覽器裡播（blob:），不上傳
   "font-src 'self' data:",
-  `connect-src 'self' ${supabase} ${supabaseWs}${dev ? " ws://localhost:* http://localhost:*" : ""}`,
+  `connect-src 'self' ${supabase} ${supabaseWs}${drive}${dev ? " ws://localhost:* http://localhost:*" : ""}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

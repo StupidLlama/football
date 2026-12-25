@@ -7,7 +7,9 @@ import { useCallback, useEffect, useState } from "react";
 import { cancelVideoJob, createVideoJob, renewVideoToken, subscribeVideos } from "@/lib/api";
 import { useTeamView } from "@/lib/team";
 import { NOTEBOOK_URL, isActive, isStalled, latestVideo, reasonText, videoInfo, videoLabel, type OurSide, type VideoTrack } from "@/lib/video";
+import { driveReady } from "@/lib/drive-client";
 import { ConfirmButton } from "./confirm-button";
+import { DriveUpload } from "./drive-upload";
 import { MatchMap } from "./match-map";
 import { VideoTracks } from "./video-tracks";
 import { useToast } from "./ui";
@@ -141,6 +143,8 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
           <p className="faint" style={{ margin: 0, fontSize: 13 }}>影片不用上傳到網站，放在你自己的 Google Drive 就好。</p>
         </div>
       )}
+
+      {manage && driveReady() && <DriveUpload key={matchId} matchId={matchId} />}
     </div>
   );
 }

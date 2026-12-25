@@ -1,0 +1,55 @@
+// v3.3 上傳到自己的 Google Drive：同意畫面、檔案檢查、分段、空間。
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  CHUNK, DRIVE_SCOPE, authUrl, backoff, contentRange, fileProblem, nextOffset, parseCallback, progressText, spaceProblem, videoQuery,
+} from "../lib/drive.ts";
+
+const bytes = (s: string) => new Uint8Array([...s].map((c) => c.charCodeAt(0)));
+const MP4 = bytes("\0\0\0\x20ftypisom");
+
+test("同意畫面只要 drive.file，回到自己的網站", () => {
+  const u = new URL(authUrl("id.apps", "https://a.test", "abc"));
+  assert.equal(u.origin, "https://accounts.google.com");
+  assert.equal(u.searchParams.get("scope"), DRIVE_SCOPE);
+  assert.equal(u.searchParams.get("redirect_uri"), "https://a.test/drive-callback");
+  assert.equal(u.searchParams.get("state"), "abc");
+});
+
+test("回來的結果：沒勾 Drive 權限、按取消都不算同意", () => {
+  const ok = parseCallback(`#state=s&access_token=t&scope=${encodeURIComponent(DRIVE_SCOPE + " openid")}`);
+  assert.deepEqual(ok, { state: "s", token: "t", error: null });
+  assert.deepEqual(parseCallback("#state=s&access_token=t&scope=openid"), { state: "s", token: null, error: "no_scope" });
+  assert.equal(parseCallback("#state=s&error=access_denied").error, "access_denied");
+  assert.equal(parseCallback("").token, null);
+});
+
+test("檔案檢查：副檔名對、開頭不是影片也擋", () => {
+  assert.equal(fileProblem("match.MP4", 10, MP4), null);
+  assert.match(fileProblem("match.txt", 10, MP4)!, /影片檔/);
+  assert.match(fileProblem("mp4", 10, MP4)!, /影片檔/);
+  assert.match(fileProblem("fake.mp4", 10, bytes("MZ-program!!"))!, /不是影片/);
+  assert.match(fileProblem("match.mp4", 0, MP4)!, /空的/);
+  assert.match(fileProblem("match.mp4", 1e12, MP4)!, /太大/);
+});
+
+test("分段：256 KB 的倍數，從 Google 收到的地方接著傳", () => {
+  assert.equal(CHUNK % (256 * 1024), 0);
+  assert.equal(nextOffset("bytes=0-99"), 100);
+  assert.equal(nextOffset(null), 0);
+  assert.equal(contentRange(100, 200, 500), "bytes 100-199/500");
+  assert.ok(backoff(0) === 1000 && backoff(20) === 30_000);
+});
+
+test("空間不夠先說，沒有上限就不擋", () => {
+  const GB = 1024 ** 3;
+  assert.match(spaceProblem({ limit: String(15 * GB), usage: String(12 * GB) }, 6 * GB)!, /6\.0 GB，只剩 3\.0 GB/);
+  assert.equal(spaceProblem({ limit: String(15 * GB), usage: "0" }, 6 * GB), null);
+  assert.equal(spaceProblem({ usage: "5" }, 6 * GB), null);
+});
+
+test("剩下時間用這次傳的速度算；搜尋字串會跳脫", () => {
+  assert.equal(progressText(50, 100, 0, 60_000), "50%");
+  assert.equal(progressText(60, 100, 20, 60_000), "60%，還要約 2 分鐘");
+  assert.ok(videoQuery("a'b").includes("'a\\'b'"));
+});

@@ -1,7 +1,7 @@
 # v3.3 雲端分析：上線步驟
 
 目標：球隊管理員在網站上傳影片就好，分析在雲端的 GPU 跑，關掉電腦也沒關係。
-**現在只有第 1 步（試跑）**：量一場比賽要多久、多少錢，還沒接到網站。
+現在做到第 2 步（上傳到自己的 Drive）；雲端分析還沒接到網站。
 
 ## 1. 試跑（約 15 分鐘，大部分在等）
 
@@ -44,9 +44,27 @@ py -m modal run infra/cloud/modal_app.py --video 118577.mp4
 整支片段在 A10 上：載入 5 秒、找人 80 秒、編號 14 秒，約 0.03 美元，列出 40 個編號。每月 30 美元免費額度約 40～45 場。
 整場的數字是用 60 秒片段放大估的，還沒用整場影片跑過；不含上傳和排隊的時間。正式版一定要能換卡（排不到就換下一種）。
 
+## 2. 在比賽頁上傳到自己的 Google Drive（先在本機試）
+
+影片從瀏覽器直接到 Google，不經過我們的網站。沒有設定用戶端編號時，網站完全不顯示這個功能。
+**第 6 步（隱私權政策）做完之前，不要把用戶端編號放到 Vercel。**
+
+1. 打開 https://console.cloud.google.com ，選之前做 Google 登入的那個專案。
+2. 「API 和服務」→「程式庫」→ 搜尋 **Google Drive API** → 啟用。
+3. 「Google 驗證平台」→「資料存取權」→ 新增範圍 `https://www.googleapis.com/auth/drive.file`（只看得到這個網站放進去的檔案）→ 儲存。
+4. 「用戶端」→ 建立用戶端 → 網頁應用程式，名稱 `Potato Drive`，「已授權的重新導向 URI」加兩個：
+   - `http://localhost:3000/drive-callback`
+   - `https://football-analysis-potato.vercel.app/drive-callback`
+5. 複製「用戶端編號」（結尾是 `.apps.googleusercontent.com`，公開的值）。**用戶端密鑰用不到，不要貼到任何地方。**
+6. 在 `web/.env.local` 加一行：`NEXT_PUBLIC_GOOGLE_CLIENT_ID=剛剛複製的編號`，重新 `npm.cmd run dev`。
+7. 用測試隊打開一場已經踢完的比賽 → 選 `118577.mp4` →「上傳到我的 Google Drive」→ 允許。
+
+驗收：Drive 出現「Football Analysis Potato」資料夾和影片；上傳到一半關掉 Wi-Fi 再打開會接著傳；按「暫停」→「接著上傳」；Google 視窗按取消會說沒有允許；同一支再傳一次會馬上完成；上傳完網站還是登入狀態。
+
+注意：免費的 Google 帳號共 15 GB，一整場約 6 GB。空間不夠會先說，不會傳到一半才失敗。
+
 ## 之後的步驟
 
-2. 網站要 Google Drive 權限（`drive.file`）、在比賽頁上傳
 3. 選有額度的服務開始跑，滿了換下一家
 4. 每隊的額度（下一個 migration 0022）：額度跟著「方案」（現在只有免費）；新球隊要網站管理員先允許一次；用量算在球隊（各賽季共用）和 Google 帳號上；全站每月有上限
 5. 分析完自動打開球場圖
