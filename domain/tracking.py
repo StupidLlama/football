@@ -120,9 +120,12 @@ def summarize(detections: list[Detection], rules: TrackingRules) -> list[TrackSu
     for d in detections:
         if d.kind == PLAYER and d.track >= 0:
             by_track.setdefault(d.track, []).append(d)
+    # 兩格之間隔幾秒，看實際的時間：設定寫每秒 10 格，25 格的影片其實是每秒 12.5 格，照設定算會多算四分之一
+    times = sorted({d.t for ds in by_track.values() for d in ds})
+    step = median(b - a for a, b in zip(times, times[1:])) if len(times) > 1 else 1 / rules.sample_fps
     rows = []
     for track, ds in by_track.items():
-        seen = len(ds) / rules.sample_fps
+        seen = len(ds) * step
         if seen < rules.min_track_seconds:
             continue
         rows.append(TrackSummary(

@@ -123,7 +123,14 @@ def load_ball(path: Path = SETTINGS_PATH) -> tuple[bool, BallRules, dict]:
     """[ball]：要不要找球、挑球的規則（domain/ball.py）、看畫面的設定（infra/video/ball.py）。"""
     raw = dict(_read(path).get("ball", {}))
     seeing = {k: raw.pop(k) for k in ("every_s", "conf", "brighter") if k in raw}
+    raw.pop("net", None), raw.pop("net_conf", None)        # 自己訓練的模型：load_ball_net
     return bool(raw.pop("on", False)), BallRules(**raw), seeing
+
+
+def load_ball_net(path: Path = SETTINGS_PATH) -> tuple[str, float]:
+    """[ball] net：自己訓練的找球模型放在哪（空的 = 不用）、信心門檻。"""
+    raw = _read(path).get("ball", {})
+    return str(raw.get("net", "")), float(raw.get("net_conf", 0.2))
 
 
 def load_roles(path: Path = SETTINGS_PATH) -> RoleRules:

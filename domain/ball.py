@@ -13,7 +13,7 @@
 """
 from bisect import bisect_left
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import hypot
 
 from domain.tracking import BALL, PLAYER, Detection
@@ -21,7 +21,8 @@ from domain.tracking import BALL, PLAYER, Detection
 
 @dataclass(frozen=True)
 class Spot:
-    """一格裡的一個小白點。x、y、w、h 是畫面比例（中心點）；conf = YOLO 的信心，0 = YOLO 沒認出來。"""
+    """一格裡的一個小白點。x、y、w、h 是畫面比例（中心點）；conf = 模型的信心，0 = 模型沒認出來，只是亮。
+    w、h = 0：模型只說在哪裡、沒說多大（infra/video/ball_net.py），就當作那個位置的球該有的大小。"""
     t: float
     x: float
     y: float
@@ -62,6 +63,14 @@ def _heights(people: list[Detection]) -> tuple[float, float]:
     return slope, my - slope * mx
 
 
+def _around(there: dict[float, list[Detection]], times: list[float], t: float, within: float = 0.1) -> list[Detection]:
+    """這一刻的人。人隔一格才找一次：沒找的那幾格，用前一格加後一格的（0.1 秒內），人在中間走也罩得到。"""
+    if t in there:
+        return there[t]
+    i = bisect_left(times, t)
+    return [p for n in times[max(0, i - 1):i + 1] if abs(n - t) <= within for p in there[n]]
+
+
 def find_ball(spots: list[Spot], people: list[Detection], aspect: float, rules: BallRules = BallRules()) -> list[Detection]:
     """回傳比賽用球看得到的每一格（kind = ball；track = 第幾段，同一段中間沒有斷）。aspect = 畫面寬 ÷ 高。"""
     slope, base = _heights(people)
@@ -72,15 +81,19 @@ def find_ball(spots: list[Spot], people: list[Detection], aspect: float, rules: 
     by_t: dict[float, list[Spot]] = defaultdict(list)
     for s in spots:
         d, w = tall(s.y) * rules.size, s.w * aspect
+        if not s.w:
+            s, w = replace(s, w=d / aspect, h=d), d
         if min(w, s.h) >= rules.smallest * d and max(w, s.h) <= rules.longest * d:
             by_t[s.t].append(s)
     times = sorted(by_t)
     if len(times) < 3:
         return []
-    boxes: dict[float, list[Detection]] = defaultdict(list)
+    there: dict[float, list[Detection]] = defaultdict(list)
     for p in people:
         if p.kind == PLAYER and p.conf >= 0.25:
-            boxes[p.t].append(p)
+            there[p.t].append(p)
+    seen_at = sorted(there)
+    boxes = {t: _around(there, seen_at, t) for t in times}
 
     def on_someone(s: Spot) -> bool:       # 襪子、手套、衣服上的反光：在人的框裡面，YOLO 又沒說是球
         return s.conf == 0 and any(abs(s.x - p.x) < p.w / 2 and abs(s.y - p.y) < p.h / 2 for p in boxes.get(s.t, ()))

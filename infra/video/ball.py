@@ -87,3 +87,81 @@ class BallFinder:
         if ok.sum() > CROWDED:
             return []
         return [Spot(t, float(mid[i + 1, 0] / W), float(mid[i + 1, 1] / H), float(w[i] / W), float(h[i] / H)) for i in np.flatnonzero(ok)]
+
+
+class NetBallFinder:
+    """用自己訓練的小模型找球（infra/video/ball_net.py），用法跟 BallFinder 一樣。
+
+    每次看前、現在、後三格，加上「沒有人的球場」（這兩分鐘裡 15 格的中位數，陽光會慢慢變，所以一直更新）。
+    """
+    EVERY, SHOTS = 8.0, 15           # 背景：每幾秒留一格、留幾格
+    REDO = 5                         # 每多幾格新的就重算一次背景
+
+    def __init__(self, net: str, video: str, conf: float = 0.2, max_side: int = 4096):
+        import torch
+        from infra.video.ball_net import BallNet
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.model = BallNet().to(self.device).eval()
+        self.model.load_state_dict(torch.load(net, map_location=self.device, weights_only=True)["slow"])
+        self.conf, self.max_side = conf, max_side
+        self.spots: list[Spot] = []
+        self._kept: list[tuple[float, np.ndarray]] = []
+        self._shots = [self._fit(f) for f in _some_frames(video, self.EVERY, self.SHOTS)]
+        self._new, self._next, self._empty = 0, self.EVERY * self.SHOTS, None
+
+    def _fit(self, img: np.ndarray) -> np.ndarray:
+        import cv2
+        H, W = img.shape[:2]
+        s = min(1.0, self.max_side / W)
+        self._size = (W * s, H * s)                       # 下面會切掉右邊、下面幾個像素，換算位置要用切之前的大小
+        img = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else img
+        return img[:img.shape[0] // 16 * 16, :img.shape[1] // 16 * 16]
+
+    def look(self, t: float, img: np.ndarray, people: list) -> None:
+        img = self._fit(img)
+        if t >= self._next:
+            self._next = t + self.EVERY
+            self._shots = (self._shots + [img])[-self.SHOTS:]
+            self._new += 1
+        if self._empty is None or self._new >= self.REDO:
+            self._empty, self._new = self._background(img), 0
+        self._kept = (self._kept + [(t, img)])[-3:]
+        if len(self._kept) == 3:
+            self._find()
+
+    def done(self) -> list[Spot]:
+        return self.spots
+
+    def _tensor(self, img: np.ndarray):
+        import torch
+        return torch.from_numpy(img).to(self.device).permute(2, 0, 1)
+
+    def _background(self, now: np.ndarray):
+        import torch
+        shots = self._shots[:len(self._shots) // 2 * 2 - 1] if len(self._shots) > 2 else [now]
+        return torch.stack([self._tensor(f) for f in shots]).median(0).values
+
+    def _find(self) -> None:
+        import torch
+        from infra.video.ball_net import peaks, ready
+        t = self._kept[1][0]
+        with torch.inference_mode(), torch.autocast(self.device, enabled=self.device == "cuda"):
+            x = torch.cat([*(self._tensor(f) for _, f in self._kept), self._empty])[None]
+            heat = self.model(ready(x)).float().sigmoid()
+        W, H = self._size
+        self.spots += [Spot(t, x / W, y / H, 0.0, 0.0, round(c, 3)) for x, y, c in peaks(heat, self.conf)[0]]
+
+
+def _some_frames(video: str, every: float, most: int) -> list[np.ndarray]:
+    """影片開頭每 every 秒拿一格，最多 most 格；太短的影片就平均分。"""
+    import cv2
+    cap = cv2.VideoCapture(video)
+    fps, n = cap.get(cv2.CAP_PROP_FPS) or 25, cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0
+    step, out = min(every * fps, n / most), []
+    for k in range(most):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, int(step * (k + 0.5)))
+        ok, img = cap.read()
+        if ok:
+            out.append(img)
+    cap.release()
+    return out

@@ -25,9 +25,9 @@ export function LinesOnFrame({ fit, aspect }: { fit: Fit; aspect: number }) {
   return <path d={paths.join("")} fill="none" stroke="#F59E0B" strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeOpacity="0.9" />;
 }
 
-export function PitchPoints({ video, aspect, clicks, setClicks, size, setSize, fit, onDone, frame }: {
+export function PitchPoints({ video, aspect, clicks, setClicks, size, setSize, fit, onDone, sorting, frame }: {
   video: RefObject<HTMLVideoElement | null>; aspect: number; clicks: Click[]; setClicks: (c: Click[]) => void;
-  size: Size; setSize: (s: Size) => void; fit: Fit | null; onDone: () => void;
+  size: Size; setSize: (s: Size) => void; fit: Fit | null; onDone: () => void; sorting: boolean;
   /** 影片畫面（上層負責放 video），overlay 疊在上面 */
   frame: (overlay: ReactNode, cover: ReactNode) => ReactNode;
 }) {
@@ -146,7 +146,7 @@ export function PitchPoints({ video, aspect, clicks, setClicks, size, setSize, f
             寬 <input className="field num" style={{ width: 72 }} inputMode="decimal" aria-label="球場寬度（公尺）" key={`w${size.width}`} defaultValue={size.width}
               onBlur={(e) => setSize({ ...size, width: num(e.target.value, 45, 90, size.width) })} /> 公尺（標準 {FULL_SIZE.length}×{FULL_SIZE.width}）
           </p>
-          <p style={{ margin: 0 }}><button type="button" className="btn btn-main" disabled={!fit} onClick={onDone}>完成，看球場圖</button></p>
+          <p style={{ margin: 0 }}><button type="button" className="btn btn-main" disabled={!fit || sorting} onClick={onDone}>{sorting ? "整理整場比賽中…" : "完成，看球場圖"}</button></p>
         </div>
       </div>
     </div>

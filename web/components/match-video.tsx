@@ -48,11 +48,11 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
   const { reload } = v;
   const teamId = v.data.team.id;
 
-  // 有分析在跑才訂閱；Realtime 斷線時每 20 秒再讀一次當備援
+  // 有分析在跑才訂閱；Realtime 斷線時每分鐘再讀一次當備援（一次要讀整隊的資料，不用太常）
   useEffect(() => {
     if (!active) return;
     const off = subscribeVideos(teamId, () => { void reload(); });
-    const timer = setInterval(() => { void reload(); }, 20000);
+    const timer = setInterval(() => { void reload(); }, 60_000);
     return () => { off(); clearInterval(timer); };
   }, [active, teamId, reload]);
 

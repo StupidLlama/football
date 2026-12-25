@@ -197,6 +197,8 @@ repeats = 6                 # 前後 5 秒在同一個地方出現超過幾次 �
 fastest = 20.0              # 球一秒最多飛幾個人高（約 35 公尺）
 runner = 5.5                # 人一秒最多跑幾個人高；比這快就不是人的一部分
 min_score = 3.0             # 一段軌跡要幾分才算球（YOLO 認過幾次、飛得多快）
+net = ""                    # 自己訓練的找球模型（analysis/train_ball.py）放在哪；空的或找不到檔案 = 用上面的找法。模型不放進 repo
+net_conf = 0.2              # 模型的信心門檻
 
 # ---------- 追蹤設定的標準成績單（v3.1.1，stats/benchmark.py、analysis/tune_tracking.py）----------
 # 排名：先過門檻（偵測率、速度）→ HOTA 高 → 每場要修的少 → 跑得快。研究報告在專案檔案 tracking-research/reports/。

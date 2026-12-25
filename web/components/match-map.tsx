@@ -43,6 +43,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const [clicks, setClicksRaw] = useState<Click[]>([]);
   const [size, setSizeRaw] = useState<Size>(FULL_SIZE);
   const [marking, setMarking] = useState(true);
+  const [sorting, setSorting] = useState(false);     // 整場比賽要算幾秒鐘：先把「整理中」畫出來再開始算
   const [time, setTime] = useState(0);
   const [length, setLength] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -105,23 +106,27 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
 
   const fit = useMemo(() => (aspect ? calibrate(clicks, aspect, size) : null), [clicks, aspect, size]);
   const rate = useMemo(() => (paths ? matchRate(paths, tracks) : 1), [paths, tracks]);
+  // 寫名字不會改變誰站在哪、誰是裁判：下面幾個整場的計算（一場要好幾秒）只有隊伍、角色、切開的地方變了才重算
+  const shape = tracks.map((t) => [t.track_no, t.team_side, t.role, t.split_from, t.split_at].join()).join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const basis = useMemo(() => tracks, [shape]);
   // 看球場位置猜的：一直在邊線或場外的編號。對應過球員的不動
-  const sides = useMemo(() => (paths && fit && !marking && rate >= 0.5 ? sideRoles(paths, fit.camera, tracks) : null), [paths, fit, marking, rate, tracks]);
+  const sides = useMemo(() => (paths && fit && !marking && rate >= 0.5 ? sideRoles(paths, fit.camera, basis) : null), [paths, fit, marking, rate, basis]);
   const teamOf = useMemo(() => {
     if (!paths) return null;
     const base = pathTeams(paths, tracks, our), named = new Set(tracks.filter((t) => t.player_id).map((t) => t.track_no));
     return (p: Path, t: number) => { const no = splitNumber(p.no, t, tracks); return sides?.has(no) && !named.has(no) ? "other" : base(p, t); };
   }, [paths, tracks, our, sides]);
   // 扣掉場邊的人，場內穿得跟兩隊都不一樣的那一個 = 主審（一段一段，追蹤編號會換）
-  const refs = useMemo(() => (sides && paths && fit ? findReferee(paths, fit.camera, tracks) : []), [sides, paths, fit, tracks]);
+  const refs = useMemo(() => (sides && paths && fit ? findReferee(paths, fit.camera, basis, sides) : []), [sides, paths, fit, basis]);
   const plan = useMemo<RefPlan>(() => (refs.length && paths ? refereePlan(refs, paths, tracks) : { whole: [], cuts: [] }), [refs, paths, tracks]);
   const wrong = tracks.filter((t) => !t.player_id && !notPlayer(t) && (sides?.has(t.track_no) || plan.whole.includes(t)));
   const live = Boolean(clip && paths && aspect && fit && !marking);
   // 開始看球場圖時捲到剛好：影片和球場圖一起在畫面裡
   useEffect(() => { if (live) stage.current?.scrollIntoView({ block: "start", behavior: "auto" }); }, [live]);
   const notOurs = useCallback((no: number, t: number) => Boolean(sides?.has(no)) || refereeAt(refs, t) === no, [sides, refs]);
-  const keepers = useMemo(() => (live && paths && fit ? findKeepers(paths, fit.camera, tracks, notOurs) : []), [live, paths, fit, tracks, notOurs]);
-  const play = useMemo(() => (live && paths && fit ? readBall(paths, fit.camera, tracks, notOurs) : null), [live, paths, fit, tracks, notOurs]);
+  const keepers = useMemo(() => (live && paths && fit ? findKeepers(paths, fit.camera, basis, notOurs) : []), [live, paths, fit, basis, notOurs]);
+  const play = useMemo(() => (live && paths && fit ? readBall(paths, fit.camera, basis, notOurs) : null), [live, paths, fit, basis, notOurs]);
   // 被前面的人擋住的那幾秒：不跟著近的人飄，從最後看到的地方走到再出現的地方
   const calm = useMemo(() => (live && paths ? steady(paths, aspect) : null), [live, paths, aspect]);
   const dots = useMemo(() => {
@@ -326,7 +331,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
       {clip && marking && (
         <>
           <PitchPoints video={video} aspect={aspect || 16 / 9} clicks={clicks} setClicks={setClicks} size={size} setSize={setSize} fit={fit}
-                       onDone={() => setMarking(false)} frame={(overlay, cover) => <>{frame(overlay, cover)}{controls}</>} />
+                       onDone={() => { setSorting(true); setTimeout(() => { setMarking(false); setSorting(false); }, 50); }} sorting={sorting} frame={(overlay, cover) => <>{frame(overlay, cover)}{controls}</>} />
           {fit && !paths && <p className="muted" style={{ margin: 0 }}>還差追蹤結果（.stitched.csv）才看得到球員。</p>}
         </>
       )}

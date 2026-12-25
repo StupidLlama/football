@@ -29,7 +29,7 @@ from domain.roles import assign_roles  # noqa: E402
 from domain.stitching import stitch, suggest  # noqa: E402
 from domain.tracking import PLAYER, summarize  # noqa: E402
 from domain.video import HARD, REJECT, Verdict, VideoInfo, check_info, judge  # noqa: E402
-from infra.config import load_ball, load_colab, load_follow, load_roles, load_stitching, load_tracking, load_video  # noqa: E402
+from infra.config import load_ball, load_ball_net, load_colab, load_follow, load_roles, load_stitching, load_tracking, load_video  # noqa: E402
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".m4v"}
 
@@ -77,13 +77,20 @@ class TooSlow(Exception):
     """跑得比預期久很多：停下來，不要一直用雲端的額度。"""
 
 
-def _ball_finder(tools: dict):
+def _ball_finder(tools: dict, video: str):
     """找球的工具；[ball] on = false 或載不起來就照舊（只有 YOLO＋ByteTrack 找到的）。look 出錯不能讓整場分析停下來。"""
     on, rules, seeing = load_ball()
     if not on:
         return None, rules, None
-    from infra.video.ball import BallFinder
-    finder = BallFinder(tools.get("model", "yolo11s.pt"), **seeing)
+    from infra.video.ball import BallFinder, NetBallFinder
+    net, conf = load_ball_net()
+    finder = None
+    if net and Path(net).is_file():
+        try:
+            finder = NetBallFinder(net, video, conf)
+        except Exception as e:  # noqa: BLE001
+            print(f"（找球的模型載不起來：{type(e).__name__}，用原本的找法）")
+    finder = finder or BallFinder(tools.get("model", "yolo11s.pt"), **seeing)
     broken: list[str] = []
 
     def look(t: float, img, people: list) -> None:
@@ -149,24 +156,26 @@ def run(video: str, conn: dict, tracking: bool = False, budget: Callable[[VideoI
     if tracking and verdict.grade != REJECT:
         from infra.video.tracker import read_csv, track, write_csv
         trules, tools = load_tracking()
+        follow = load_follow()
+        # 新的編號方法自己會編，不用 ByteTrack 先過一次（它會丟掉一些框，每秒格數少的時候丟更多）
+        tracker, people_every = ("", int(tools.get("people_every", 1))) if follow.on else (str(tools.get("tracker", "bytetrack.yaml")), 1)
         old_csv = Path(video).with_suffix(".tracks.csv")
         if old_csv.is_file() and not _has_gpu():
             # v3.1.2：沒有 GPU（Colab 用量到上限）但上次跑過 → 直接用上次的每格結果，重新合併、分角色、截小圖（幾分鐘）
             print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；沒有 GPU，用上次的追蹤結果 {old_csv.name}（不重跑 YOLO）")
             dets = read_csv(old_csv)
         else:
-            print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；開始追蹤球員（YOLO＋ByteTrack）")
-            finder, brules, look = _ball_finder(tools)
+            print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；開始找球員和球")
+            finder, brules, look = _ball_finder(tools, video)
             dets = list(track(video, trules.sample_fps, tools.get("model", "yolo11s.pt"), int(tools.get("imgsz", 1280)),
                               float(tools.get("conf", 0.25)), reporter(30, 99, "追蹤球員"),
-                              tracker=str(tools.get("tracker", "bytetrack.yaml")),
+                              tracker=tracker, people_every=people_every,
                               reid_fps=float(tools.get("reid_fps", 0)), reid_weights=str(tools.get("reid_weights", "")), watch=look))
             if finder:   # v3.3 比賽用的那顆球：換掉 YOLO＋ByteTrack 找的（大多是場邊的備用球）
                 balls = find_ball(finder.done(), [d for d in dets if d.kind == PLAYER], info.width / info.height, brules)
                 dets = sorted([d for d in dets if d.kind == PLAYER] + balls, key=lambda d: d.t)
                 print(f"\n球：看得到 {len({d.t for d in balls}) / max(1, len({d.t for d in dets})):.0%} 的時間")
         srules = load_stitching(aspect=info.width / info.height if info.height else None)
-        follow = load_follow()
         if follow.on:   # v3.2 重新編號：同一批框，看跑動方向＋長相，全部的人一起配（不用 GPU）
             from infra.video.follow import renumber
             glued = suggest(renumber(dets, follow, srules), srules)
@@ -191,7 +200,7 @@ def run(video: str, conn: dict, tracking: bool = False, budget: Callable[[VideoI
               f"{len(extra['p_hints'])} 題留給球隊管理員")
         try:   # 每一格的結果存在影片旁邊（使用者自己的 Drive），v3.2 算跑動距離會用到；不送到網站
             saved = write_csv(Path(video).with_suffix(".tracks.csv"), dets)                # 原始（調整合併規則用）
-            write_csv(Path(video).with_suffix(".stitched.csv"), glued.detections)          # 合併後（網站用這個）
+            write_csv(Path(video).with_suffix(".stitched.csv"), glued.detections, slim=True)          # 合併後（網站用這個）
             print(f"\n每一格的追蹤結果存在：{saved}（合併後的在 .stitched.csv）")
         except OSError as e:
             print(f"\n（追蹤結果存不了檔：{type(e).__name__}，不影響網站結果）")
