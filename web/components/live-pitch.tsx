@@ -1,6 +1,6 @@
 "use client";
 // v3.2 即時球場圖（SVG）：線和點都用公尺，靠鏡頭的邊線在下面（跟影片看到的上下左右一樣）。
-// v3.3：球（飛得越高畫得越大，外面多一圈白色）、最近幾秒的軌跡、最近幾次傳球的線；GK 守門員、R 主審、AR 邊審。
+// v3.3：球（飛得越高畫得越大，外面多一圈白色）、最近幾秒的軌跡、最近幾次傳球的線；GK 守門員、R 主審、AR 邊審。被前面的人擋住的畫成空心虛線圈。
 import type { ReactNode } from "react";
 import type { BallAt } from "@/lib/ball";
 import type { Dot, Team } from "@/lib/livemap";
@@ -66,9 +66,9 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
       {[...dots].sort((a, b) => rank(a) - rank(b)).map((d) => (
         <g key={d.no} className="live-dot" transform={`translate(${d.at[0].toFixed(2)} ${y(d.at[1]).toFixed(2)})`}
            onClick={() => onSelect(d.no === selected ? null : d.no)}>
-          <circle r={d.no === selected ? 2.9 : 2.2} fill={d.keeper ? DARK : TEAM_COLOR[d.team]} fillOpacity={d.team === "other" && !d.assistant ? 0.55 : 1}
-                  stroke={d.no === selected || isNamed(d.no) ? "#FFFFFF" : d.keeper ? TEAM_COLOR[d.team] : DARK} strokeWidth={d.no === selected ? 0.6 : d.keeper ? 0.55 : isNamed(d.no) ? 0.45 : 0.3} />
-          <text className="num" textAnchor="middle" dominantBaseline="central" fontSize={2.5} fontWeight={d.keeper || d.assistant || d.team === "referee" ? 700 : undefined} fill={d.keeper ? TEAM_COLOR[d.team] : DARK}>{labelOf(d)}</text>
+          <circle r={d.no === selected ? 2.9 : 2.2} fill={d.keeper || d.unseen ? DARK : TEAM_COLOR[d.team]} fillOpacity={d.unseen ? 0.5 : d.team === "other" && !d.assistant ? 0.55 : 1}
+                  stroke={d.no === selected || (isNamed(d.no) && !d.unseen) ? "#FFFFFF" : d.keeper || d.unseen ? TEAM_COLOR[d.team] : DARK} strokeDasharray={d.unseen ? "1.1 0.9" : undefined} strokeWidth={d.no === selected ? 0.6 : d.keeper || d.unseen ? 0.55 : isNamed(d.no) ? 0.45 : 0.3} />
+          <text className="num" textAnchor="middle" dominantBaseline="central" fontSize={2.5} fontWeight={d.keeper || d.assistant || d.team === "referee" ? 700 : undefined} fill={d.keeper || d.unseen ? TEAM_COLOR[d.team] : DARK}>{labelOf(d)}</text>
         </g>
       ))}
       {ball && (

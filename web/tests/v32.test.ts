@@ -19,7 +19,8 @@ const ASPECT = 4096 / 1080;
 const click = (id: string, from = id): Click => ({ id, u: PANO[from][0] / 4096, v: PANO[from][1] / 1080 });
 const real = (id: string) => LANDMARKS.find((l) => l.id === id)!.at(FULL_SIZE);
 const gap = (a: XY, b: XY) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const camera = () => calibrate(TEN.map((id) => click(id)), ASPECT)!.camera;
+const CAMERA = calibrate(TEN.map((id) => click(id)), ASPECT)!.camera;      // 算一次就好：row() 每一行都要用
+const camera = () => CAMERA;
 
 test("真的全景畫面：點 10 個，沒點的交點平均差不到 0.6 公尺", () => {
   const cam = camera(), rest = Object.keys(PANO).filter((id) => !TEN.includes(id));

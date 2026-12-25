@@ -3,7 +3,8 @@
 ByteTrack 只看「框跟框重疊多少」，兩個人一靠近就常常換錯。這裡像一個記性比較好的助教：
 1. 記得每個人往哪裡跑、多快（Kalman 濾波），先猜下一格會在哪，再看誰最接近那個位置。
 2. 同時比長相（上衣、褲子、襪子的顏色 look），位置差不多時，穿得像的優先。
-3. 前後遮擋：框突然變矮、下面有別人擋著 → 看到的「腳」是假的，用這個位置平常的身高把腳補回去。
+3. 前後遮擋：被前面的人擋住時，框會滑到前面那個人身上，所以少相信框、多相信原本跑的方向（v3.3，Evan 的點子）；
+   框突然變矮、下面有別人擋著 → 看到的「腳」是假的，用這個位置平常的身高把腳補回去。
 4. 全部的人一起配（匈牙利演算法），不是一個一個先搶先贏。
 5. 斷掉的片段一起接：用跑得到的距離、方向、長相，挑整體最合理的接法；兩隊的人一定不接。
 
@@ -21,6 +22,15 @@ from domain.tracking import PLAYER, Detection, FollowRules
 
 BODY = 1.8          # 身高幾公尺（把身高換成公尺用）
 NO = 1e6            # 不可能的配對
+
+
+def _covered(x: np.ndarray, top: np.ndarray, w: np.ndarray, h: np.ndarray) -> np.ndarray:
+    """每個框被「腳比較低 = 站在前面」的框擋住幾成（取擋最多的那一個）。"""
+    foot = top + h
+    wide = np.minimum.outer(x + w / 2, x + w / 2) - np.maximum.outer(x - w / 2, x - w / 2)
+    high = np.minimum.outer(foot, foot) - np.maximum.outer(top, top)
+    area = np.maximum(wide, 0) * np.maximum(high, 0) / (w * h)[:, None]
+    return np.where(foot[None] > foot[:, None], area, 0).max(1, initial=0)
 
 
 # ---------- 畫面 → 公尺 ----------
@@ -58,6 +68,7 @@ class _Frame:
     jac: np.ndarray                 # n×2×2：框偏一個身高，位置差幾公尺（遠的人深度很不準，近的比較準）
     unit: np.ndarray                # n：這裡的 1 公尺要當幾公尺看（沒有校正時，遠的人看起來跑得慢）
     hidden: np.ndarray              # n：下半身被擋住
+    covered: np.ndarray             # n：被站在前面的人擋住幾成（0–1）
 
 
 def _usual_height(x: np.ndarray, foot: np.ndarray, h: np.ndarray):
@@ -115,7 +126,7 @@ def _frames(players: list[Detection], rules: FollowRules, aspect: float, camera:
             jac = jac * tall[:, None, None]
             unit = np.ones(len(ds))
         look = np.array([d.look if d.look is not None and len(d.look) == 9 else [np.nan] * 9 for d in ds], float)
-        out.append(_Frame(t, ds, look, np.array([d.conf for d in ds]), pos, jac, unit, hidden))
+        out.append(_Frame(t, ds, look, np.array([d.conf for d in ds]), pos, jac, unit, hidden, _covered(x, top, w, h)))
     return out
 
 
@@ -142,6 +153,7 @@ def _follow(frames: list[_Frame], rules: FollowRules) -> list[list[int]]:
         spread = np.zeros((len(f.dets), 2, 2))
         spread[:, 0, 0] = rules.box_x ** 2
         spread[:, 1, 1] = np.where(f.hidden, rules.box_hidden, rules.box_y) ** 2
+        spread[f.covered > rules.covered] = np.diag([rules.covered_x ** 2, rules.covered_y ** 2])
         noise = f.jac @ spread @ np.transpose(f.jac, (0, 2, 1)) + np.eye(2) * 0.05 ** 2
         people = [p for p in people if f.t - p.seen <= rules.keep_s]
         for p in people:                                  # 先猜每個人現在在哪

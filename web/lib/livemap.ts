@@ -132,14 +132,17 @@ export function footAt(p: Path, t: number): { u: number; v: number; h: number } 
   return w ? { u: u / w, v: v / w, h: h / w } : null;
 }
 
-export type Dot = { no: number; team: Team; at: XY; u: number; v: number; h: number; keeper?: boolean; assistant?: boolean };
+export type Dot = { no: number; team: Team; at: XY; u: number; v: number; h: number; keeper?: boolean; assistant?: boolean; unseen?: boolean };
 
-/** 第 t 秒場上每個人的位置。球另外算（lib/ball.ts）：它會飛，不能當成站在地上。 */
-export function dotsAt(paths: Path[], t: number, cam: Camera, tracks: VideoTrack[], teamOf: (p: Path, t: number) => Team): Dot[] {
+type Where = (p: Path, t: number) => { u: number; v: number; h: number; unseen?: boolean } | null;
+
+/** 第 t 秒場上每個人的位置。球另外算（lib/ball.ts）：它會飛，不能當成站在地上。
+ *  where = 怎麼找他的腳：預設只看那一刻；網站用 lib/covered.ts 的 spotAt，被擋住的時候也有位置（unseen）。 */
+export function dotsAt(paths: Path[], t: number, cam: Camera, tracks: VideoTrack[], teamOf: (p: Path, t: number) => Team, where: Where = footAt): Dot[] {
   const out: Dot[] = [];
   const { length: L, width: W } = cam.size;
   for (const p of paths) {
-    const f = p.ball ? null : footAt(p, t), at = f && toPitch(cam, f.u, f.v);
+    const f = p.ball ? null : where(p, t), at = f && toPitch(cam, f.u, f.v);
     if (!f || !at || at[0] < -MARGIN || at[0] > L + MARGIN || at[1] < -MARGIN || at[1] > W + MARGIN) continue;
     out.push({ no: splitNumber(p.no, t, tracks), team: teamOf(p, t), at, ...f });
   }

@@ -31,6 +31,9 @@ class FollowRules:
     box_x: float = 0.06             # 框左右、上下平常會抖多少（幾個身高）
     box_y: float = 0.08
     box_hidden: float = 0.25        # 下半身被擋住時，補回來的腳多不準
+    covered: float = 0.2            # 被站在前面的人擋住框的幾成以上：框會滑到前面那個人身上，少相信一點（v3.3）
+    covered_x: float = 0.15         # 那時候框左右、上下當作會差多少（幾個身高）
+    covered_y: float = 0.25
     short: float = 0.8              # 框比平常矮到幾成以下才懷疑被擋住
     gate: float = 16.0              # 離預測位置太遠就不可能（標準差的平方）
     w_look: float = 5.0             # 長相的比重

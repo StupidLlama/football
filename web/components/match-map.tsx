@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { assignVideoTracks, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
 import { ballAt, lastTouches, readBall } from "@/lib/ball";
+import { spotAt, steady } from "@/lib/covered";
 import { findKeepers, keeperAt } from "@/lib/keeper";
 import { dotsAt, matchRate, footAt, PathReader, pathTeams, sideRoles, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
 import { clearMoment, doubles, toName } from "@/lib/naming";
@@ -115,17 +116,19 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const notOurs = useCallback((no: number, t: number) => Boolean(sides?.has(no)) || refereeAt(refs, t) === no, [sides, refs]);
   const keepers = useMemo(() => (live && paths && fit ? findKeepers(paths, fit.camera, tracks, notOurs) : []), [live, paths, fit, tracks, notOurs]);
   const play = useMemo(() => (live && paths && fit ? readBall(paths, fit.camera, tracks, notOurs) : null), [live, paths, fit, tracks, notOurs]);
+  // 被前面的人擋住的那幾秒：不跟著近的人飄，從最後看到的地方走到再出現的地方
+  const calm = useMemo(() => (live && paths ? steady(paths, aspect) : null), [live, paths, aspect]);
   const dots = useMemo(() => {
-    if (!live || !paths || !fit || !teamOf) return [];
+    if (!live || !paths || !fit || !teamOf || !calm) return [];
     const ref = refereeAt(refs, time);
     const teamName = (side: "A" | "B"): Team => (our !== "A" && our !== "B" ? side : side === our ? "ours" : "theirs");
-    return dotsAt(paths, time, fit.camera, tracks, teamOf).map((d) => {
+    return dotsAt(paths, time, fit.camera, tracks, teamOf, (p, t) => spotAt(calm.get(p)!, t)).map((d) => {
       if (d.no === ref) return { ...d, team: "referee" as const };
       const k = keeperAt(keepers, d.no, time);
       if (k) return { ...d, keeper: true, team: k.team ? teamName(k.team) : d.team };
       return d.team === "other" && sides?.get(d.no) === "assistant" ? { ...d, assistant: true } : d;
     });
-  }, [live, paths, fit, teamOf, tracks, refs, keepers, sides, our, time]);
+  }, [live, paths, fit, calm, teamOf, tracks, refs, keepers, sides, our, time]);
 
   // ---- 球：現在在哪、剛剛怎麼飛、最近幾次是誰碰到 ----
   /** 某個編號第 t 秒的腳在球場哪裡。 */
@@ -310,7 +313,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
                 {tags && dots.map((d) => (
                   <g key={d.no} transform={`translate(${d.u * 1000} ${d.v * H})`}>
                     <ellipse rx={d.h * H * 0.32} ry={d.h * H * 0.12} fill="none" stroke={d.no === selected ? "#FFFFFF" : TEAM_COLOR[d.team]}
-                             strokeWidth={d.no === selected ? 2.5 : 1.5} vectorEffect="non-scaling-stroke" />
+                             strokeWidth={d.no === selected ? 2.5 : 1.5} strokeDasharray={d.unseen ? "3 3" : undefined} vectorEffect="non-scaling-stroke" />
                     {(d.no === selected || d.keeper || d.assistant || d.team === "referee") && <text className="num" y={-d.h * H - 4} textAnchor="middle" fontSize="16" fill="#FFFFFF" stroke="#0B1220" strokeWidth="3" paintOrder="stroke">{labelOf(d)}</text>}
                   </g>
                 ))}
@@ -332,6 +335,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
               {keepers.length > 0 && <span><i style={{ border: `2px solid ${TEAM_COLOR.ours}` }} />GK = 守門員</span>}
               <span><i style={{ background: "#FFFFFF" }} />球</span>
               {play && play.flights.some((f) => f.top > 1) && <span><i style={{ background: "#FFFFFF", margin: "0 4px", boxShadow: "0 0 0 2px var(--bg), 0 0 0 4px #FFFFFF" }} />球在空中，越高越大（高度是推算的）</span>}
+              <span><i style={{ border: `2px dashed ${TEAM_COLOR.ours}` }} />虛線 = 被前面的人擋住，位置是推的</span>
             </div>
             {play && play.flights.length > 0 ? (
               <div className="chips" style={{ alignItems: "center", fontSize: 14 }}>
@@ -341,7 +345,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
             ) : <p className="faint" style={{ margin: 0, fontSize: 13 }}>這個檔案裡沒有比賽用的球。用新版重新分析一次，就看得到球和傳球線。</p>}
             <p style={{ margin: 0, minHeight: 26 }} role="status">
               {selected === null ? <span className="faint" style={{ fontSize: 13 }}>點一個人看是誰。白框＝對應好的球員，寫背號；沒有白框的寫追蹤編號。</span>
-                : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? teamName(sel) : "這一刻看不到"}</>}
+                : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? `${teamName(sel)}${sel.unseen ? "，這一刻被前面的人擋住" : ""}` : "這一刻看不到"}</>}
             </p>
             {manage && selected === null && waiting.length > 0 && (
               <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>

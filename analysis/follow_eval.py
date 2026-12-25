@@ -1,4 +1,4 @@
-"""v3.2 考試：新的編號方法（infra/video/follow.py）有沒有比現在的（ByteTrack＋片段合併）好。同一批框，只比編號。
+"""v3.2 考試：新的編號方法（infra/video/follow.py）有沒有比舊的好。同一批框，只比編號。
 
 用法：
     py analysis/follow_eval.py <影片 或 .tracks.csv> <標準答案 gt.txt> [寬x高，預設 4096x1080] [fps，預設 25]
@@ -20,7 +20,9 @@ from stats.benchmark import Benchmark, benchmark, interpolate  # noqa: E402
 
 
 def compare(dets: list, truth: dict, width: int, height: int, fps: float) -> list[Benchmark]:
-    """[現在的, 新的]"""
+    """[ByteTrack＋片段合併, v3.2 的編號, v3.3 被擋住時少相信框]"""
+    from dataclasses import replace
+
     from infra.video.follow import renumber
 
     trules, _ = load_tracking()
@@ -31,7 +33,9 @@ def compare(dets: list, truth: dict, width: int, height: int, fps: float) -> lis
 
     def score(name, ds):
         return benchmark(name, truth, interpolate(ours_to_frames(ds, width, height, fps), gap), fps, None, std)
-    return [score("現在的", stitch(dets, srules).detections), score("新的", renumber(dets, load_follow(), srules))]
+    follow = load_follow()
+    return [score("最早的", stitch(dets, srules).detections), score("v3.2", renumber(dets, replace(follow, covered=1.0), srules)),
+            score("v3.3", renumber(dets, follow, srules))]
 
 
 def main() -> None:
@@ -50,13 +54,13 @@ def main() -> None:
         print(f"{path.name}：YOLO 找人（要幾分鐘）")
         write_csv(saved, list(track(str(path), trules.sample_fps, tools["model"], int(tools["imgsz"]), float(tools["conf"]),
                                     tracker=str(tools["tracker"]))))
-    old, new = compare(read_csv(saved), read_mot(sys.argv[2]), width, height, fps)
+    first, old, new = compare(read_csv(saved), read_mot(sys.argv[2]), width, height, fps)
     print(f"\n{path.name}，比了 {old.minutes:.1f} 分鐘")
     print(f"{'':<8}{'HOTA':>7}{'IDF1':>7}{'偵測率':>7}{'每場要修':>8}")
-    for b in (old, new):
+    for b in (first, old, new):
         print(f"{b.name:<8}{b.hota:>7.1%}{b.idf1:>7.1%}{b.recall:>7.1%}{b.fixes_per_match:>8.0f}")
     won = new.hota > old.hota and new.fixes_per_match < old.fixes_per_match
-    print("結果：" + ("✅ 新的贏" if won else "❌ 新的沒有兩個都贏"))
+    print("結果：" + ("✅ v3.3 贏 v3.2" if won else "❌ v3.3 沒有兩個都贏"))
 
 
 if __name__ == "__main__":

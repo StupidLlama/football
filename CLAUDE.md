@@ -221,6 +221,7 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.2 在球場圖上寫名字**：計算在 `web/lib/naming.ts`（先問誰 `toName`、跳到哪一刻 `clearMoment`、同一人在兩個地方 `doubles`），畫面在 `components/who-is-this.tsx`。放大的畫面從本機影片即時畫在 canvas，**不存、不上傳**。
 - **v3.2 重新編號 `infra/video/follow.py`（`[follow] on = true`）**：Kalman＋衣服顏色＋匈牙利，不用 GPU；`analysis/follow_eval.py` 打分數。2026-12-25 在 117093、128058 都贏才打開（三支平均 HOTA 44.6% → 51.7%、每場要修 7025 → 4167），這三支不能再當沒看過的考題；片段合併改用 `suggest()`（只出題、不再接，再接會變差）。
 - **v3.3 球、守門員、傳球線**：Colab／雲端找球 `infra/video/ball.py`（亮點＋原始大小的 YOLO）→ 挑一條路線 `domain/ball.py`（門檻在 `[ball]`，`on = false` 就關掉；找球出錯不能讓整場分析停下來）。網站計算在 `web/lib/ball.ts`（拋物線推算高度、碰球；突然轉彎又沒人在旁邊 = 落地彈起來）、`web/lib/keeper.ts`（每一秒挑離球門最近、穿得跟兩隊不一樣的人）。高度是推算的，畫面上不要寫得像量到的。測試只收送用「測試連線」（`components/cloud-check.tsx`），不要為了測試一直跑雲端 GPU。
+- **v3.3 被擋住的人**：網站 `web/lib/covered.ts`（`steady` 挑出被擋住的幾段、`spotAt` 走直線，`Dot.unseen`）；編號 `infra/video/follow.py` 的 `_covered`、`[follow] covered`（1.0 = 關掉）。只用 118577 量過，**合併到 main 前要在 117093、128058 贏 v3.2**（`analysis/follow_eval.py`），輸了就把 `covered` 改回 1.0。
 - **v3.3 雲端分析（`v3.3` 分支，還沒上線）**：流程在 `infra/cloud/job.py`（不 import modal，可以本機測）、`drive.py`（Drive 下載／存回）、`service.py`（Modal）；網站伺服器 `web/app/api/analyse/route.ts`、格式檢查 `web/lib/cloud.ts`。`MODAL_*` 只能在這個 route 用、不能加 `NEXT_PUBLIC_`；Google 權杖只經過、不存、不寫進紀錄；錯誤訊息和紀錄不放檔名。`run_job.run` 的 `budget` = 最多跑幾秒。第 4、6 步做完前，`MODAL_*` 和 `NEXT_PUBLIC_GOOGLE_CLIENT_ID` 不放 Vercel。
 
 ## 下一步（2026-12-26）
