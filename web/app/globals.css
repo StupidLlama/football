@@ -190,7 +190,13 @@ textarea.field { padding: 10px 12px; min-height: 96px; resize: vertical; line-he
 .side-pick .swatch { width: 20px; height: 20px; border-radius: 5px; }
 .side-pics { display: grid; grid-template-columns: repeat(4, minmax(0, 64px)); gap: 6px; }
 .side-pics img { display: block; width: 100%; height: auto; border-radius: 4px; }
-.opponents > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: list-item; align-content: center; }
+.opponents > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; gap: 8px;
+  padding: 0 16px; border: 1px solid var(--line-2); border-radius: 10px; list-style: none; }
+.opponents > summary::-webkit-details-marker { display: none; }
+.opponents > summary::after { content: "▾ 看看"; color: var(--blue); font-weight: 400; }
+.opponents[open] > summary::after { content: "▴ 收起來"; }
+.opponents > summary:hover { background: #1A2540; }
+.opponents > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 /* 勾了編號後的「都是哪位」：捲到哪都看得到（對手列表很長） */
 .pick-bar { position: sticky; top: 0; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; background: var(--bg); }
 .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
