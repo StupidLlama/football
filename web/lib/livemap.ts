@@ -132,27 +132,17 @@ export function footAt(p: Path, t: number): { u: number; v: number; h: number } 
   return w ? { u: u / w, v: v / w, h: h / w } : null;
 }
 
-export type Dot = { no: number; team: Team; at: XY; u: number; v: number; h: number; ball: boolean };
+export type Dot = { no: number; team: Team; at: XY; u: number; v: number; h: number; keeper?: boolean };
 
-/** 第 t 秒場上每個人（和球）的位置。球只留場內的一顆：場邊放著的備用球、廣告上的圓點不要。 */
+/** 第 t 秒場上每個人的位置。球另外算（lib/ball.ts）：它會飛，不能當成站在地上。 */
 export function dotsAt(paths: Path[], t: number, cam: Camera, tracks: VideoTrack[], teamOf: (p: Path, t: number) => Team): Dot[] {
   const out: Dot[] = [];
-  let ball: { dot: Dot; moved: number } | null = null;
   const { length: L, width: W } = cam.size;
   for (const p of paths) {
-    const f = footAt(p, t);
-    if (!f) continue;
-    const at = toPitch(cam, f.u, f.v);
-    if (!at) continue;
-    const m = p.ball ? 0 : MARGIN;
-    if (at[0] < -m || at[0] > L + m || at[1] < -m || at[1] > W + m) continue;
-    const dot: Dot = { no: p.ball ? p.no : splitNumber(p.no, t, tracks), team: teamOf(p, t), at, ...f, ball: p.ball };
-    if (!p.ball) { out.push(dot); continue; }
-    const a = lowerBound(p.t, t - 1), b = Math.max(a, lowerBound(p.t, t + 1) - 1);
-    const moved = Math.hypot(p.u[b] - p.u[a], p.v[b] - p.v[a]);
-    if (!ball || moved > ball.moved) ball = { dot, moved };
+    const f = p.ball ? null : footAt(p, t), at = f && toPitch(cam, f.u, f.v);
+    if (!f || !at || at[0] < -MARGIN || at[0] > L + MARGIN || at[1] < -MARGIN || at[1] > W + MARGIN) continue;
+    out.push({ no: splitNumber(p.no, t, tracks), team: teamOf(p, t), at, ...f });
   }
-  if (ball) out.push(ball.dot);
   return out;
 }
 

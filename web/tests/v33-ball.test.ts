@@ -1,0 +1,91 @@
+// v3.3 球的高度、傳球線、守門員：用真的全景鏡頭（118577 的場地校正）模擬，知道答案。
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ballAt, eyeOf, lastTouches, readBall } from "../lib/ball.ts";
+import { findKeepers, keeperAt } from "../lib/keeper.ts";
+import type { Path } from "../lib/livemap.ts";
+import { calibrate, LANDMARKS, FULL_SIZE, toFrame, type XY } from "../lib/pitch.ts";
+import type { VideoTrack } from "../lib/video.ts";
+
+const PANO: Record<string, XY> = {
+  nl: [108.5, 598], fl: [1156.5, 216.5], hf: [2034, 154], fr: [2895, 196.5], nr: [3936, 550],
+  hn: [2130, 714], lpn: [712.5, 453.5], lpf: [1294, 224], rpf: [2767.5, 206.5], rpn: [3363.5, 421],
+};
+const cam = calibrate(Object.entries(PANO).map(([id, [x, y]]) => ({ id, u: x / 4096, v: y / 1080 })), 4096 / 1080)!.camera;
+const eye = eyeOf(cam)!;
+const STEP = 0.08, no = () => false;
+
+/** 球場上（x、y、高 z）→ 畫面：從鏡頭穿過球，看視線落在地面哪裡。jitter = 量球的誤差（像素）。 */
+const see = ([x, y, z]: number[], jitter = 0, i = 0): XY => {
+  const k = eye.at[2] / (eye.at[2] - z), at = toFrame(cam, eye.at[0] + (x - eye.at[0]) * k, eye.at[1] + (y - eye.at[1]) * k)!;
+  return [at[0] + (jitter * Math.sin(i * 7.3)) / 4096, at[1] + (jitter * Math.cos(i * 4.1)) / 1080];
+};
+const person = (n: number, where: (t: number) => XY, until: number, ab: XY = [125, 133], L = 120): Path => {
+  const p: Path = { no: n, ball: false, t: [], u: [], v: [], h: [], ab, shirt: [] };
+  for (let i = 0; i * STEP <= until; i++) {
+    const [x, y] = where(i * STEP), foot = see([x, y, 0]), head = see([x, y, 1.75]);
+    p.t.push(i * STEP); p.u.push(foot[0]); p.v.push(foot[1]); p.h.push(foot[1] - head[1]); p.shirt.push([L, ab[0], ab[1]]);
+  }
+  return p;
+};
+const ball = (n: number, from: number, to: number, where: (s: number) => number[], jitter = 0.6): Path => {
+  const p: Path = { no: n, ball: true, t: [], u: [], v: [], h: [], ab: null, shirt: [] };
+  for (let i = 0; from + i * STEP <= to + 1e-9; i++) {
+    const at = see(where(i * STEP), jitter, i);
+    p.t.push(from + i * STEP); p.u.push(at[0]); p.v.push(at[1] + 0.005); p.h.push(0.01); p.shirt.push(null);
+  }
+  return p;
+};
+const track = (track_no: number, side: "A" | "B" | null): VideoTrack => ({ id: String(track_no), track_no, team_side: side, role: "player", player_id: null, split_from: null, split_at: null, first_s: 0, seen_s: 60 }) as unknown as VideoTrack;
+
+test("鏡頭位置：場邊、離地幾公尺", () => {
+  assert.ok(eye.at[0] > 45 && eye.at[0] < 60 && eye.at[1] < -5 && eye.at[1] > -30 && eye.at[2] > 4 && eye.at[2] < 15, String(eye.at));
+});
+
+test("一般鏡頭（手機）也算得出鏡頭位置", () => {
+  // 鏡頭在 (52, −20, 10) 往場中間看，焦距 = 半個畫面寬的 0.8 倍
+  const at = [52, -20, 10], look = [0.02, 0.93, -0.36], n = Math.hypot(...look), f = look.map((v) => v / n), r = [f[1], -f[0], 0].map((v) => v / Math.hypot(f[0], f[1]));
+  const down = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
+  const shot = (p: XY) => { const d = [p[0] - at[0], p[1] - at[1], -at[2]], c = (v: number[]) => d.reduce((s, x, i) => s + x * v[i], 0); return [0.5 + (0.4 * c(r)) / c(f), 0.5 + ((0.4 * c(down)) / c(f)) * (16 / 9)] as XY; };
+  const ids = ["hf", "hn", "cf", "cn", "lpn", "lpf", "rpn", "rpf"];
+  const fit = calibrate(ids.map((id) => { const [u, v] = shot(LANDMARKS.find((l) => l.id === id)!.at(FULL_SIZE)); return { id, u, v }; }), 16 / 9)!;
+  const e = eyeOf(fit.camera)!;
+  assert.ok(e && Math.hypot(e.at[0] - 52, e.at[1] + 20, e.at[2] - 10) < 1.5, String(e?.at));
+});
+
+test("高球：推算的最高點差不到 1.5 公尺，落點差不到 2 公尺；地滾球不會變成高球", () => {
+  const A = person(1, () => [30, 20], 6), B = person(2, () => [62, 40], 6), C = person(3, () => [70, 15], 6), T = [track(1, "A"), track(2, "A"), track(3, "B")];
+  const up = (s: number) => [30 + 16 * s, 20 + 10 * s, 0.3 + 9.8 * s - 4.905 * s * s];          // 2 秒、最高 5.2 公尺
+  const roll = (s: number) => [62 + 6 * s, 40 - 18.75 * s, 0.11];
+  const play = readBall([A, B, C, ball(1, 1.04, 3.04, up), ball(2, 3.84, 5.12, roll)], cam, T, no);
+  assert.deepEqual(play.flights.map((f) => f.top > 0), [true, false]);
+  assert.ok(Math.abs(play.flights[0].top - 5.2) < 1.5, `最高 ${play.flights[0].top}`);
+  const mid = ballAt(play, 2.04, () => null)!, want = up(1);
+  assert.equal(mid.how, "seen");
+  assert.ok(Math.hypot(mid.at[0] - want[0], mid.at[1] - want[1]) < 2 && Math.abs(mid.z - want[2]) < 1.5, JSON.stringify(mid));
+  assert.deepEqual(play.touches.map((t) => t.no), [1, 2, 3]);
+  assert.ok(play.touches[0].air > 3 && play.touches[1].air === 0);
+  assert.deepEqual(lastTouches(play, 3.5).map((t) => t.no), [1, 2]);
+  const held = ballAt(play, 3.4, (n) => (n === 2 ? [62, 40] : null))!;      // 中間 0.8 秒看不到：在 2 號腳下
+  assert.deepEqual([held.how, held.at], ["feet", [62, 40]]);
+});
+
+test("一直都在的備用球不算球；看不到又接不上就不畫", () => {
+  const spare = ball(9, 0, 6, () => [90, 5, 0.11], 0), T = [track(1, "A")];
+  assert.equal(readBall([person(1, () => [30, 20], 6), spare], cam, T, no).flights.length, 0);
+  const far = readBall([ball(1, 0, 1.04, (s) => [20 + 15 * s, 30, 0.11]), ball(2, 6, 7.04, (s) => [80 - 15 * s, 30, 0.11])], cam, T, no);
+  assert.equal(far.flights.length, 2);
+  assert.equal(ballAt(far, 3, () => null), null);
+});
+
+test("守門員：離球門最近、穿得不一樣；跑到更裡面的前鋒不算；守的是自己那隊的球門", () => {
+  const wob = (t: number) => Math.sin(t), A: XY = [125, 133], B: XY = [155, 139];
+  const team = (n0: number, x: number, ab: XY) => [0, 1, 2, 3].map((i) => person(n0 + i, (t) => [x + 4 * i + wob(t), 12 + 14 * i], 40, ab));
+  const gk = person(20, (t) => [8 + 4 * wob(t / 3), 34], 40, [112, 125]);
+  const striker = person(30, (t) => (t > 10 && t < 20 ? [2, 30] : [40, 30]), 40, B);
+  const paths = [...team(1, 25, A), ...team(5, 55, B), gk, striker], T = [1, 2, 3, 4].map((n) => track(n, "A")).concat([5, 6, 7, 8, 30].map((n) => track(n, "B")), track(20, null));
+  const spans = findKeepers(paths, cam, T, no);
+  assert.deepEqual(spans.map((s) => [s.no, s.side, s.team]), [[20, "left", "A"]]);
+  assert.ok(spans[0].to - spans[0].from >= 38 && keeperAt(spans, 20, 15) && !keeperAt(spans, 30, 15));
+  assert.deepEqual(findKeepers(paths, cam, T, (n) => n === 20), []);      // 已經知道是別人（例如主審）就不算
+});

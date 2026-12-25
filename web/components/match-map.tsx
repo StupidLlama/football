@@ -3,13 +3,15 @@
 // 兩個檔案都只在這個瀏覽器裡打開（blob: 網址、File 物件），不上傳、不進資料庫；場地校正的點存在 localStorage。
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { assignVideoTracks, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
-import { dotsAt, matchRate, PathReader, pathTeams, sideRoles, splitNumber, type Dot, type Path } from "@/lib/livemap";
+import { ballAt, lastTouches, readBall } from "@/lib/ball";
+import { findKeepers, keeperAt } from "@/lib/keeper";
+import { dotsAt, matchRate, footAt, PathReader, pathTeams, sideRoles, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
 import { clearMoment, doubles, toName } from "@/lib/naming";
-import { calibrate, FULL_SIZE, type Click, type Size } from "@/lib/pitch";
+import { calibrate, FULL_SIZE, toPitch, type Click, type Size, type XY } from "@/lib/pitch";
 import { findReferee, refereeAt, refereePlan, sideOf, type RefPlan } from "@/lib/referee";
 import { useTeamView } from "@/lib/team";
 import { clock, isOpponent, notPlayer, type OurSide, type VideoTrack } from "@/lib/video";
-import { LivePitch, TEAM_COLOR } from "./live-pitch";
+import { LivePitch, TEAM_COLOR, type PassLine } from "./live-pitch";
 import { PlayBar } from "./play-bar";
 import { PitchPoints } from "./pitch-points";
 import { useToast } from "./ui";
@@ -43,6 +45,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [tags, setTags] = useState(true);
+  const [passesOn, setPassesOn] = useState(true);
   const [selected, setSelected] = useState<number | null>(null);
   const [tick, setTick] = useState(0);               // 影片畫面真的換好了（跳時間之後）：放大畫面要重畫
   const [skipped, setSkipped] = useState<Set<number>>(new Set());
@@ -109,17 +112,54 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const plan = useMemo<RefPlan>(() => (refs.length && paths ? refereePlan(refs, paths, tracks) : { whole: [], cuts: [] }), [refs, paths, tracks]);
   const wrong = tracks.filter((t) => !t.player_id && !notPlayer(t) && (sides?.has(t.track_no) || plan.whole.includes(t)));
   const live = Boolean(clip && paths && aspect && fit && !marking);
+  const notOurs = useCallback((no: number, t: number) => Boolean(sides?.has(no)) || refereeAt(refs, t) === no, [sides, refs]);
+  const keepers = useMemo(() => (live && paths && fit ? findKeepers(paths, fit.camera, tracks, notOurs) : []), [live, paths, fit, tracks, notOurs]);
+  const play = useMemo(() => (live && paths && fit ? readBall(paths, fit.camera, tracks, notOurs) : null), [live, paths, fit, tracks, notOurs]);
   const dots = useMemo(() => {
     if (!live || !paths || !fit || !teamOf) return [];
     const ref = refereeAt(refs, time);
-    return dotsAt(paths, time, fit.camera, tracks, teamOf).map((d) => (d.no === ref && !d.ball ? { ...d, team: "referee" as const } : d));
-  }, [live, paths, fit, teamOf, tracks, refs, time]);
+    const teamName = (side: "A" | "B"): Team => (our !== "A" && our !== "B" ? side : side === our ? "ours" : "theirs");
+    return dotsAt(paths, time, fit.camera, tracks, teamOf).map((d) => {
+      if (d.no === ref) return { ...d, team: "referee" as const };
+      const k = keeperAt(keepers, d.no, time);
+      return k ? { ...d, keeper: true, team: k.team ? teamName(k.team) : d.team } : d;
+    });
+  }, [live, paths, fit, teamOf, tracks, refs, keepers, our, time]);
+
+  // ---- 球：現在在哪、剛剛怎麼飛、最近幾次是誰碰到 ----
+  /** 某個編號第 t 秒的腳在球場哪裡。 */
+  const feet = useCallback((no: number, t: number): XY | null => {
+    for (const p of paths ?? []) {
+      if (p.ball || splitNumber(p.no, t, tracks) !== no) continue;
+      const f = footAt(p, t);
+      if (f && fit) return toPitch(fit.camera, f.u, f.v);
+    }
+    return null;
+  }, [paths, tracks, fit]);
+  const ball = play ? ballAt(play, time, feet) : null;
+  const trail = useMemo(() => {
+    const lines: XY[][] = [[]];
+    if (play && passesOn) for (let t = Math.max(0, time - 2.5); t <= time; t += 0.1) {
+      const b = ballAt(play, t, feet);
+      if (b) lines[lines.length - 1].push(b.at); else if (lines[lines.length - 1].length) lines.push([]);
+    }
+    return lines.filter((l) => l.length > 1);
+  }, [play, passesOn, time, feet]);
+  const touches = useMemo(() => (play ? lastTouches(play, time) : []), [play, time]);
+  const teamAt = (no: number, t: number): Team => {
+    const k = keeperAt(keepers, no, t)?.team, p = paths?.find((x) => !x.ball && splitNumber(x.no, t, tracks) === no && footAt(x, t));
+    return k ? (our !== "A" && our !== "B" ? k : k === our ? "ours" : "theirs") : p && teamOf ? teamOf(p, t) : "other";
+  };
+  const passes: PassLine[] = passesOn ? touches.slice(1).map((b, i) => {
+    const a = touches[i];
+    return { key: `${a.no}-${a.to}`, from: a.at, to: b.at, team: teamAt(a.no, a.to), air: a.air > 1 };
+  }) : [];
 
   const playerOf = useCallback((no: number) => {
     const id = tracks.find((t) => t.track_no === no)?.player_id;
     return id ? data.players.find((p) => p.id === id) ?? null : null;
   }, [tracks, data.players]);
-  const labelOf = useCallback((d: Dot) => { if (d.team === "referee") return "裁"; const p = playerOf(d.no); return p ? String(p.jersey_number ?? p.name.slice(0, 1)) : String(d.no); }, [playerOf]);
+  const labelOf = useCallback((d: Dot) => { if (d.team === "referee") return "裁"; const p = playerOf(d.no); return !p && d.keeper ? "門" : p ? String(p.jersey_number ?? p.name.slice(0, 1)) : String(d.no); }, [playerOf]);
 
   const seek = (t: number) => { const el = video.current; if (!el) return; el.currentTime = t; setTime(t); };
   const toggle = () => { const el = video.current; if (!el) return; if (el.paused) void el.play().catch(() => setProblem("這個瀏覽器播不了這支影片")); else el.pause(); };
@@ -195,7 +235,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const selPlayer = selected === null ? null : playerOf(selected);
   const selTrack = selected === null ? null : tracks.find((t) => t.track_no === selected) ?? null;
   /** 這一刻已經在場上（別的編號）的球員 */
-  const here = new Set(dots.filter((d) => !d.ball && d.no !== selected).flatMap((d) => { const p = playerOf(d.no); return p ? [p.id] : []; }));
+  const here = new Set(dots.filter((d) => d.no !== selected).flatMap((d) => { const p = playerOf(d.no); return p ? [p.id] : []; }));
   /** 一個編號前後是不同的人（球員和主審）：切開，主審那段移到「不是場上球員」，球員那段放回他那隊、名字留給他。 */
   const cut = async ({ track, at, refFirst }: RefPlan["cuts"][number]) => {
     if (!paths) return;
@@ -212,7 +252,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
       say(`切好了：${clock(at)} ${refFirst ? "之前" : "之後"}是主審`);
     } finally { setBusy(false); onMoved(); }
   };
-  const teamName = (d: Dot) => (d.team === "referee" ? "主審" : d.team === "other" ? (sides?.get(d.no) === "assistant" ? "可能是邊審" : sides?.has(d.no) ? "一直在場邊，不是場上球員" : "不確定或不是球員") : d.team === "ours" ? "我們" : d.team === "theirs" ? "對手" : `${d.team} 隊`);
+  const teamName = (d: Dot) => (d.team === "referee" ? "主審" : d.keeper ? `守門員${d.team === "ours" ? "（我們）" : d.team === "theirs" ? "（對手）" : d.team === "other" ? "" : `（${d.team} 隊）`}` : d.team === "other" ? (sides?.get(d.no) === "assistant" ? "可能是邊審" : sides?.has(d.no) ? "一直在場邊，不是場上球員" : "不確定或不是球員") : d.team === "ours" ? "我們" : d.team === "theirs" ? "對手" : `${d.team} 隊`);
   const H = aspect ? 1000 / aspect : 1;
 
   return (
@@ -266,7 +306,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
           <div className="stack" style={{ gap: 8 }}>
             {frame(
               <svg viewBox={`0 0 1000 ${H}`} className="frame-svg" aria-hidden>
-                {tags && dots.filter((d) => !d.ball).map((d) => (
+                {tags && dots.map((d) => (
                   <g key={d.no} transform={`translate(${d.u * 1000} ${d.v * H})`}>
                     <ellipse rx={d.h * H * 0.32} ry={d.h * H * 0.12} fill="none" stroke={d.no === selected ? "#FFFFFF" : TEAM_COLOR[d.team]}
                              strokeWidth={d.no === selected ? 2.5 : 1.5} vectorEffect="non-scaling-stroke" />
@@ -279,15 +319,24 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
             {controls}
           </div>
           <div className="live-map">
-            {fit && <LivePitch size={size} dots={dots} labelOf={labelOf} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected} />}
+            {fit && <LivePitch size={size} dots={dots} labelOf={labelOf} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected}
+                               ball={ball} trail={trail} passes={passes} />}
             <div className="stack" style={{ gap: 8 }}>
             <div className="legend-row">
               <span><i style={{ background: TEAM_COLOR.ours }} />{known ? "我們" : "A 隊"}</span>
               <span><i style={{ background: TEAM_COLOR.theirs }} />{known ? "對手" : "B 隊"}</span>
               {refs.length > 0 && <span><i style={{ background: TEAM_COLOR.referee }} />主審</span>}
-              <span><i style={{ background: TEAM_COLOR.other }} />不確定、邊審、門將</span>
+              <span><i style={{ background: TEAM_COLOR.other }} />不確定、邊審</span>
+              {keepers.length > 0 && <span><i style={{ border: `2px solid ${TEAM_COLOR.ours}` }} />門 = 守門員</span>}
               <span><i style={{ background: "#FFFFFF" }} />球</span>
+              {play && play.flights.some((f) => f.top > 1) && <span><i style={{ background: "#FFFFFF", margin: "0 4px", boxShadow: "0 0 0 2px var(--bg), 0 0 0 4px var(--orange)" }} />球在空中，越高越大（高度是推算的）</span>}
             </div>
+            {play && play.flights.length > 0 ? (
+              <div className="chips" style={{ alignItems: "center", fontSize: 14 }}>
+                <label className="chips" style={{ gap: 6, alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={passesOn} onChange={(e) => setPassesOn(e.target.checked)} />最近的傳球線</label>
+                {touches.length > 0 && <span className="muted">最近碰球：<span className="num">{touches.map((t) => labelOf({ no: t.no, team: "other", at: t.at, u: 0, v: 0, h: 0, keeper: keeperAt(keepers, t.no, t.to) !== null })).join(" → ")}</span></span>}
+              </div>
+            ) : <p className="faint" style={{ margin: 0, fontSize: 13 }}>這個檔案裡沒有比賽用的球。用新版重新分析一次，就看得到球和傳球線。</p>}
             <p style={{ margin: 0, minHeight: 26 }} role="status">
               {selected === null ? <span className="faint" style={{ fontSize: 13 }}>點一個人看是誰。白框＝對應好的球員，寫背號；沒有白框的寫追蹤編號。</span>
                 : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? teamName(sel) : "這一刻看不到"}</>}

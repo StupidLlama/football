@@ -109,7 +109,7 @@ def test_run_reports_tracks(monkeypatch, tmp_path):
     monkeypatch.setattr(q, "probe", lambda path: info)
     monkeypatch.setattr(q, "scan", lambda path, every, cb: (cb(0), cb(60), (info, [good] * 5))[-1])
 
-    def fake_track(path, sample_fps, model, imgsz, conf, cb, tracker="bytetrack.yaml", reid_fps=0, reid_weights=""):
+    def fake_track(path, sample_fps, model, imgsz, conf, cb, tracker="bytetrack.yaml", reid_fps=0, reid_weights="", watch=None):
         for i in range(200):
             cb(i / 5 * 3)
             yield Detection(i / 5, 3, PLAYER, .2, .8, .02, .06, .9, RED)

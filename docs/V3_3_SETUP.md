@@ -112,6 +112,7 @@ MODAL_SECRET=ws- 開頭那段
 - [ ] 完成後有追蹤編號和小圖；Drive 的「Football Analysis Potato」資料夾多了 `118577.stitched.csv`
 - [ ] 再按一次（不會重新上傳），馬上「取消分析」→ Modal 的紀錄顯示 `cancelled`
 - [ ] 一般球員看不到上傳按鈕
+- [ ] 用新的 `118577.stitched.csv` 打開球場圖：看得到白色的球、傳球箭頭、空心的「門」；0:00 球在空中（比較大、橘色圈）
 
 出錯時到 https://modal.com/apps 點 `football-potato` 看紀錄（只有錯誤種類）。
 

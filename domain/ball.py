@@ -1,0 +1,232 @@
+"""比賽用的那顆球在哪裡（Core，v3.3）。純 Python。
+
+難在哪：全景畫面裡球只有 8–12 個像素。YOLO 只有大約兩成的時間認得出來，場邊放著不動的備用球反而每一格都認得。
+做法像「看煙火找軌跡」：單看一格，一個小白點可能是球、襪子、草地反光；連續看好幾格，只有球會又快又順地飛。
+
+1. 小白點（infra/video/ball.py 找的「比背景亮的小東西」）＋ YOLO 認的球，大小要像球（人的身高的 1/8 左右）。
+2. 一直出現在同一個地方的不要（備用球、草地反光、旗子）。
+3. 照「速度差不多」把前後格的點接成一段一段（run）。
+4. 每一段打分數：YOLO 認過幾次、是不是比人跑得快、是不是在人的框裡面跟著人動。
+5. 一次只有一顆球：挑出時間不重疊、前後接得上、總分最高的那一串。
+
+長度的單位都用「那個位置的人有多高」，遠近不同的球才能用同一套門檻。門檻在 config/settings.toml 的 [ball]。
+"""
+from bisect import bisect_left
+from collections import defaultdict
+from dataclasses import dataclass
+from math import hypot
+
+from domain.tracking import BALL, PLAYER, Detection
+
+
+@dataclass(frozen=True)
+class Spot:
+    """一格裡的一個小白點。x、y、w、h 是畫面比例（中心點）；conf = YOLO 的信心，0 = YOLO 沒認出來。"""
+    t: float
+    x: float
+    y: float
+    w: float
+    h: float
+    conf: float = 0.0
+
+
+@dataclass(frozen=True)
+class BallRules:
+    size: float = 0.125          # 球的直徑 ÷ 人的身高（0.22 公尺 ÷ 1.75 公尺）
+    smallest: float = 0.45       # 比應該有的直徑小到這個倍數以下 → 不是球
+    longest: float = 3.2         # 飛很快會拖成長條，但不會超過這個倍數
+    repeat_s: float = 5.0        # 前後這麼多秒
+    repeats: int = 6             # 同一個地方出現超過幾次 → 不會動的東西
+    fastest: float = 20.0        # 一秒最多幾個人高（約 35 公尺／秒）
+    runner: float = 5.5          # 人一秒最多跑幾個人高（約 9.5 公尺／秒）；比這快就不是人的一部分
+    miss_s: float = 0.25         # 同一段中間最多幾秒沒看到
+    min_spots: int = 4
+    min_score: float = 3.0       # 一段球要這麼多分才算（接在上一段後面的不用）
+    join_s: float = 1.2          # 跟上一段隔幾秒以內算「接著」
+
+
+@dataclass
+class Run:
+    spots: list[Spot]
+    score: float = 0.0
+
+
+def _heights(people: list[Detection]) -> tuple[float, float]:
+    """人的身高（畫面比例）跟腳的位置大約是一條直線：近的高、遠的矮。最小平方法。"""
+    ps = [(d.y + d.h / 2, d.h) for d in people if d.conf >= 0.4]
+    if len(ps) < 20:
+        return 0.0, 0.1
+    n, mx, my = len(ps), sum(a for a, _ in ps) / len(ps), sum(b for _, b in ps) / len(ps)
+    var = sum((a - mx) ** 2 for a, _ in ps) / n
+    slope = sum((a - mx) * (b - my) for a, b in ps) / n / var if var > 1e-9 else 0.0
+    return slope, my - slope * mx
+
+
+def find_ball(spots: list[Spot], people: list[Detection], aspect: float, rules: BallRules = BallRules()) -> list[Detection]:
+    """回傳比賽用球看得到的每一格（kind = ball；track = 第幾段，同一段中間沒有斷）。aspect = 畫面寬 ÷ 高。"""
+    slope, base = _heights(people)
+
+    def tall(y: float) -> float:
+        return max(0.02, slope * y + base)
+
+    by_t: dict[float, list[Spot]] = defaultdict(list)
+    for s in spots:
+        d, w = tall(s.y) * rules.size, s.w * aspect
+        if min(w, s.h) >= rules.smallest * d and max(w, s.h) <= rules.longest * d:
+            by_t[s.t].append(s)
+    times = sorted(by_t)
+    if len(times) < 3:
+        return []
+    boxes: dict[float, list[Detection]] = defaultdict(list)
+    for p in people:
+        if p.kind == PLAYER and p.conf >= 0.25:
+            boxes[p.t].append(p)
+
+    def on_someone(s: Spot) -> bool:       # 襪子、手套、衣服上的反光：在人的框裡面，YOLO 又沒說是球
+        return s.conf == 0 and any(abs(s.x - p.x) < p.w / 2 and abs(s.y - p.y) < p.h / 2 for p in boxes.get(s.t, ()))
+
+    frames = [[s for s in _merge(by_t[t], aspect, tall, rules) if not on_someone(s)] for t in times]
+    frames = _drop_still(frames, times, aspect, tall, rules)
+    runs = _link(frames, times, aspect, tall, rules)
+    for r in runs:
+        r.score = _score(r, boxes, aspect, tall, rules)
+    best = _chain([r for r in runs if r.score > 0], aspect, tall, rules)
+    return [Detection(s.t, i + 1, BALL, round(s.x, 5), round(s.y, 5), round(s.w, 5), round(s.h, 5), round(s.conf, 3))
+            for i, r in enumerate(best) for s in r.spots]
+
+
+def _merge(spots: list[Spot], aspect: float, tall, rules: BallRules) -> list[Spot]:
+    """YOLO 認的球和小白點是同一個東西時合成一個（位置用小白點的，比較準）。"""
+    seen, white = [s for s in spots if s.conf > 0], [s for s in spots if s.conf == 0]
+    for y in sorted(seen, key=lambda s: -s.conf):
+        near = min(white, key=lambda s: hypot((s.x - y.x) * aspect, s.y - y.y), default=None)
+        if near is not None and hypot((near.x - y.x) * aspect, near.y - y.y) <= rules.size * tall(y.y):
+            white.remove(near)
+            white.append(Spot(near.t, near.x, near.y, near.w, near.h, max(y.conf, near.conf)))
+        else:
+            white.append(y)
+    return white
+
+
+def _drop_still(frames: list[list[Spot]], times: list[float], aspect: float, tall, rules: BallRules) -> list[list[Spot]]:
+    """一直出現在同一個地方的點不要。格子大小約半顆球；剛剛經過的（0.6 秒內）不算，球也會慢慢滾。"""
+    cell = 0.006
+    white: dict[tuple[int, int], list[float]] = defaultdict(list)
+    balls: dict[tuple[int, int], list[float]] = defaultdict(list)
+    for t, spots in zip(times, frames):
+        for s in spots:
+            (balls if s.conf > 0 else white)[int(s.x * aspect / cell), int(s.y / cell)].append(t)
+
+    def often(seen: dict, s: Spot) -> int:
+        a, b, n = int(s.x * aspect / cell), int(s.y / cell), 0
+        for i in (a - 1, a, a + 1):
+            for j in (b - 1, b, b + 1):
+                ts = seen.get((i, j))
+                if ts:
+                    n += bisect_left(ts, s.t - 0.6) - bisect_left(ts, s.t - rules.repeat_s)
+                    n += bisect_left(ts, s.t + rules.repeat_s) - bisect_left(ts, s.t + 0.6)
+        return n
+
+    # YOLO 說是球的，要一直都在才當成備用球；只是小白點的，重複幾次就不要
+    return [[s for s in spots if often(balls, s) <= 4 * rules.repeats and (s.conf > 0 or often(white, s) <= rules.repeats)]
+            for spots in frames]
+
+
+def _link(frames: list[list[Spot]], times: list[float], aspect: float, tall, rules: BallRules) -> list[Run]:
+    """從每個點開始，照「下一格應該在哪」往後接；接得越長、越直越好。"""
+    used: set[tuple[int, int]] = set()
+    runs: list[Run] = []
+    for i in range(len(frames) - 1):
+        for j, a in enumerate(frames[i]):
+            if (i, j) in used:
+                continue
+            best: tuple[float, list[tuple[int, int]]] | None = None
+            unit = tall(a.y)
+            for k, b in enumerate(frames[i + 1]):
+                if (i + 1, k) in used:
+                    continue
+                dt = times[i + 1] - times[i]
+                if hypot((b.x - a.x) * aspect, b.y - a.y) > rules.fastest * unit * dt:
+                    continue
+                path, off = _follow(frames, times, (i, j), (i + 1, k), aspect, tall, rules, used)
+                value = len(path) - off
+                if len(path) >= rules.min_spots and (best is None or value > best[0]):
+                    best = (value, path)
+            if best:
+                used.update(best[1])
+                runs.append(Run([frames[p][q] for p, q in best[1]]))
+    return runs
+
+
+def _follow(frames, times, first, second, aspect, tall, rules, used):
+    a, b = frames[first[0]][first[1]], frames[second[0]][second[1]]
+    dt = times[second[0]] - times[first[0]]
+    vx, vy = (b.x - a.x) * aspect / dt, (b.y - a.y) / dt
+    path, off, cur, i = [first, second], 0.0, b, second[0]
+    while i + 1 < len(frames):
+        i += 1
+        gap = times[i] - cur.t
+        if gap > rules.miss_s:
+            break
+        px, py, unit = cur.x * aspect + vx * gap, cur.y + vy * gap, tall(cur.y)
+        room = 0.06 * unit + 0.22 * gap * hypot(vx, vy)
+        near, far = None, room
+        for q, s in enumerate(frames[i]):
+            r = hypot(s.x * aspect - px, s.y - py)
+            if r < far and (i, q) not in used:
+                near, far = q, r
+        if near is None:
+            continue
+        s = frames[i][near]
+        vx, vy = 0.5 * vx + 0.5 * (s.x - cur.x) * aspect / gap, 0.5 * vy + 0.5 * (s.y - cur.y) / gap
+        off += 0.5 * far / room
+        path.append((i, near))
+        cur = s
+    return path, off
+
+
+def _score(run: Run, boxes: dict[float, list[Detection]], aspect: float, tall, rules: BallRules) -> float:
+    """這一段有多像球。慢慢動、YOLO 也沒認過的 = 襪子、手套，不要。"""
+    ss = run.spots
+    seconds = ss[-1].t - ss[0].t
+    unit = tall(sum(s.y for s in ss) / len(ss))
+    speed = hypot((ss[-1].x - ss[0].x) * aspect, ss[-1].y - ss[0].y) / unit / max(seconds, 1e-6)
+    inside = sum(any(abs(s.x - p.x) < p.w / 2 and abs(s.y - p.y) < p.h / 2 for p in boxes.get(s.t, ())) for s in ss) / len(ss)
+    seen = sum(min(1.0, 2 * s.conf) for s in ss)
+    fast = min(2.0, speed / rules.runner)
+    free = len(ss) * (1 - inside)
+    return 2.5 * seen * (1 - 0.7 * inside) + (0.5 * free * (fast - 1) if fast > 1 else 0.0)
+
+
+def _chain(runs: list[Run], aspect: float, tall, rules: BallRules) -> list[Run]:
+    """挑一串：時間不重疊。每多一段要付 min_score 分；剛好接在上一段後面的（時間、位置都接得上）不用付，
+    所以沒把握的短片段只有在「夾在兩段球中間」時才會被留下來。中間的距離球飛不到，要扣很多分。"""
+    runs = sorted(runs, key=lambda r: r.spots[-1].t)
+    total: list[float] = []
+    back: list[int] = []
+    for i, r in enumerate(runs):
+        best, prev, b = r.score - rules.min_score, -1, r.spots[0]
+        for j in range(i - 1, -1, -1):
+            a = runs[j].spots[-1]
+            gap = b.t - a.t
+            if gap <= 0:
+                continue
+            far = hypot((b.x - a.x) * aspect, b.y - a.y) / tall((a.y + b.y) / 2)
+            if far > rules.fastest * gap + 1:
+                cost = rules.min_score + 8.0
+            elif gap <= rules.join_s and far <= 0.5 + rules.runner * gap:
+                cost = 0.0
+            else:
+                cost = rules.min_score
+            if total[j] + r.score - cost > best:
+                best, prev = total[j] + r.score - cost, j
+        total.append(best)
+        back.append(prev)
+    out: list[Run] = []
+    i = max(range(len(runs)), key=total.__getitem__) if runs else -1
+    if i >= 0 and total[i] <= 0:
+        return []
+    while i >= 0:
+        out.append(runs[i])
+        i = back[i]
+    return out[::-1]

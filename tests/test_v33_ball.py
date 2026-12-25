@@ -1,0 +1,71 @@
+"""v3.3 找比賽用的那顆球：假的畫面，知道答案。"""
+import random
+
+import pytest
+
+from domain.ball import BallRules, Spot, find_ball
+from domain.tracking import BALL, PLAYER, Detection
+from infra.config import load_ball
+
+ASPECT, H = 4096 / 1080, 0.08          # 人高 0.08 個畫面 → 球直徑 0.01
+STEP = 0.08
+
+
+def _people(seconds):
+    return [Detection(round(i * STEP, 2), n, PLAYER, 0.1 * n, 0.5, 0.012, H, 0.9)
+            for i in range(int(seconds / STEP)) for n in range(1, 9)]
+
+
+def _ball(t, x, y, conf=0.0):
+    return Spot(round(t, 2), x, y, 0.01 / ASPECT, 0.01, conf)
+
+
+def _pass(t0, seconds, x0, x1, y0, y1, seen=4):
+    """一次傳球：每 seen 格 YOLO 認出來一次，其他格只有亮點。"""
+    n = int(seconds / STEP)
+    return [_ball(t0 + i * STEP, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 0.4 if i % seen == 0 else 0.0) for i in range(n)]
+
+
+def test_finds_the_flying_ball_not_the_spare_ball_or_glitter():
+    rnd = random.Random(1)
+    spare = [_ball(i * STEP, 0.9, 0.95, 0.5) for i in range(125)]                          # 場邊的備用球：YOLO 每格都認得
+    noise = [_ball(i * STEP, rnd.random(), 0.3 + rnd.random() * 0.5) for i in range(125) for _ in range(8)]   # 亂閃的反光
+    flag = [_ball(i * STEP, 0.33, 0.61 + 0.001 * (i % 3)) for i in range(125)]
+    real = _pass(0.96, 1.6, 0.15, 0.45, 0.6, 0.7) + _pass(3.04, 1.6, 0.46, 0.75, 0.7, 0.42)
+    out = find_ball(spare + noise + flag + real, _people(10), ASPECT)
+    truth = {s.t: s for s in real}
+    hit = [d for d in out if d.t in truth and abs(d.x - truth[d.t].x) < 0.004 and abs(d.y - truth[d.t].y) < 0.01]
+    assert {d.kind for d in out} == {BALL}
+    assert len(hit) >= 0.85 * len(real) and len(hit) >= 0.9 * len(out)
+
+
+def test_a_sock_running_with_the_player_is_not_a_ball():
+    people = [Detection(round(i * STEP, 2), 1, PLAYER, 0.2 + 0.002 * i, 0.5, 0.012, H, 0.9) for i in range(60)]
+    sock = [_ball(i * STEP, 0.201 + 0.002 * i, 0.53) for i in range(60)]
+    assert find_ball(sock, people, ASPECT) == []
+
+
+def test_only_one_ball_at_a_time_and_nothing_in_nothing_out():
+    out = find_ball(_pass(1, 1.6, 0.1, 0.4, 0.5, 0.5, seen=2) + _pass(1, 1.6, 0.6, 0.9, 0.7, 0.7), _people(4), ASPECT)
+    assert out and len({d.t for d in out}) == len(out) and all(d.x < 0.5 for d in out)      # 兩顆同時飛：留 YOLO 比較有把握的
+    assert find_ball([], [], ASPECT) == [] and find_ball([_ball(0, .5, .5)], [], ASPECT) == []
+
+
+def test_settings_match_the_rules():
+    on, rules, seeing = load_ball()
+    assert on and isinstance(rules, BallRules) and set(seeing) == {"every_s", "conf", "brighter"}
+
+
+def test_eyes_see_a_small_white_dot_that_moves():
+    np, cv2 = pytest.importorskip("numpy"), pytest.importorskip("cv2")
+    from infra.video.ball import BallFinder
+    finder = BallFinder()
+    finder._detect = lambda t, img: None                    # YOLO 不在這裡測
+    for i in range(12):
+        img = np.full((540, 2048, 3), (40, 120, 40), np.uint8)
+        cv2.circle(img, (1500, 500), 4, (250, 250, 250), -1)         # 一直都在的：背景
+        if i:
+            cv2.circle(img, (200 + 30 * i, 300), 4, (250, 250, 250), -1)
+        finder.look(i * 0.1, img, [(0.5, 0.5, 0.01, 0.1)])
+    spots = finder.done()
+    assert len(spots) == 11 and all(abs(s.x * 2048 - (200 + 30 * round(s.t * 10))) < 2 and abs(s.y * 540 - 300) < 2 for s in spots)

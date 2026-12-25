@@ -1,0 +1,243 @@
+// v3.3 球在球場上哪裡、大概多高、最近幾次是誰碰到球（Evan 2026-12-26）。純計算，不 import React。
+//
+// 只有一台鏡頭，畫面上的一個點可能是「近的地上」也可能是「遠的空中」，單看一格分不出來。
+// 所以看整段飛行：離開腳以後，球只受重力，一定走拋物線。把每一格的視線拿來，找一條「從這個人的腳飛到那個人的腳、
+// 又剛好通過所有視線」的拋物線；如果貼著地面滾就解釋得通，就當作地滾球。高度是這樣推算的，不是量到的。
+import { footAt, splitNumber, type Path } from "./livemap.ts";
+import { rayAt, toPitch, type Camera, type XY } from "./pitch.ts";
+import type { VideoTrack } from "./video.ts";
+
+export type BallAt = { at: XY; z: number; how: "seen" | "feet" | "guess" };
+/** 一次碰球：誰、什麼時候、在哪裡。air = 這一腳踢出去以後最高飛幾公尺（地滾球 0）。 */
+export type Touch = { no: number; from: number; to: number; at: XY; air: number };
+type Spot = { t: number; u: number; v: number };
+type V3 = [number, number, number];
+type Flight = { from: number; to: number; spots: Spot[]; start: Hit | null; end: Hit | null; pos: (t: number) => V3; top: number };
+type Hit = { no: number; at: XY };
+/** 這一段的頭或尾一定在哪裡：某個人的腳附近，或（bounce）剛好落在地上彈起來。 */
+type Anchor = { at: XY; bounce?: boolean };
+export type BallPlay = { flights: Flight[]; touches: Touch[]; seen: number };
+
+const G = 9.81, RADIUS = 0.11;
+const BREAK = 0.4;        // 幾秒沒看到球 → 分成兩段
+const TURN = 0.45;        // 方向或速度變多少（0–2，0 = 完全一樣）→ 有人碰到，或落地彈起來
+const REACH = 0.45;       // 球離一個人幾個身高以內，才可能是他碰的
+const HOLD = 4;           // 前後都在同一個人旁邊、中間幾秒沒看到 → 球在他腳下
+const PIXEL = 0.0006;     // 球的位置平常差多少（弧度，全景大約 1 個像素）
+const NEAR_FOOT = 1;      // 碰球的地方離他的腳平常差幾公尺
+const CLEARLY = 12;       // 拋物線要比地滾球好這麼多才算飛起來（卡方差）
+const SURE = 1.5;         // 高度可能差超過這麼多公尺 → 不猜，當作在地上
+const HIGHEST = 30, FASTEST = 38;
+const OUTSIDE = 12;       // 整段都在場外這麼遠（公尺）→ 不是比賽的球（鳥、遠處的車）
+
+// ---------- 鏡頭在哪裡 ----------
+
+export type Eye = { at: V3; dir: (u: number, v: number) => V3 };
+
+/** 從場地校正反推鏡頭站在哪、每個像素往哪個方向看。校正不像真的鏡頭（算出來在地下、比例不對）就 null，那就不猜高度。 */
+export function eyeOf(cam: Camera): Eye | null {
+  const m = cam.hInv, k = cam.size.length / 2;
+  const col = (j: number): V3 => [m[j], m[3 + j], m[6 + j]];
+  let a = col(0), b = col(1), c = col(2), f = 1;
+  if (cam.kind === "lens") {      // 一般鏡頭：焦距還不知道，用「長和寬互相垂直、比例一樣」解出來
+    const a1 = a[0] * b[0] + a[1] * b[1], b1 = a[2] * b[2], a2 = a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2, b2 = a[2] ** 2 - b[2] ** 2;
+    const f2 = -(a1 * b1 + a2 * b2) / (b1 * b1 + b2 * b2);
+    if (!(f2 > 0.05)) return null;
+    f = Math.sqrt(f2);
+    [a, b, c] = [a, b, c].map((v) => [v[0], v[1], v[2] * f] as V3);
+  }
+  const dot = (x: V3, y: V3) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2], na = Math.sqrt(dot(a, a)), nb = Math.sqrt(dot(b, b));
+  if (!(na > 0 && nb > 0) || Math.abs(na / nb - 1) > 0.2 || Math.abs(dot(a, b) / na / nb) > 0.2) return null;
+  const s = Math.sqrt(na * nb), r1 = a.map((v) => v / na) as V3, r2 = b.map((v) => v / nb) as V3, t = c.map((v) => v / s) as V3;
+  const cross: V3 = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]];
+  const up = -dot(cross, t) >= 0 ? 1 : -1, r3 = cross.map((v) => v * up) as V3;      // z 往上是正的
+  const at: V3 = [-dot(r1, t) * k + k, -dot(r2, t) * k + cam.size.width / 2, -dot(r3, t) * k];
+  if (!(at[2] > 1 && at[2] < 80)) return null;
+  return {
+    at,
+    dir: (u, v) => {
+      const r = rayAt(cam, u, v), q: V3 = [r[0], r[1], r[2] * f], d: V3 = [dot(r1, q), dot(r2, q), dot(r3, q)], n = Math.hypot(...d);
+      return [d[0] / n, d[1] / n, d[2] / n];
+    },
+  };
+}
+
+// ---------- 一段球：地滾還是飛起來 ----------
+
+/** 最小平方：A x = y（6 個未知數），正規方程式＋高斯消去。ask = 改成算 (AᵀA)⁻¹ ask，用來看答案有多不準。 */
+function solve(rows: { a: number[]; y: number }[], ask?: number[]): number[] | null {
+  const n = 6, M = Array.from({ length: n }, () => new Array<number>(n + 1).fill(0));
+  for (const { a, y } of rows) for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) M[i][j] += a[i] * a[j]; M[i][n] += a[i] * y; }
+  if (ask) M.forEach((m, i) => { m[n] = ask[i]; });
+  for (let i = 0; i < n; i++) {
+    let p = i;
+    for (let r = i + 1; r < n; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r;
+    if (Math.abs(M[p][i]) < 1e-12) return null;
+    [M[i], M[p]] = [M[p], M[i]];
+    for (let r = 0; r < n; r++) if (r !== i) { const k = M[r][i] / M[i][i]; for (let c = i; c <= n; c++) M[r][c] -= k * M[i][c]; }
+  }
+  return M.map((r, i) => r[n] / r[i]);
+}
+
+type Fitted = { pos: (t: number) => V3; chi: number; top: number; speed: number; sure: number };
+
+/** air = true：拋物線（起點、速度、重力）；false：貼著地面，會慢慢變慢（起點、速度、減速）。 */
+function fit(eye: Eye, spots: Spot[], start: Anchor | null, end: Anchor | null, air: boolean): Fitted | null {
+  const t0 = spots[0].t, t1 = spots[spots.length - 1].t, dirs = spots.map((s) => eye.dir(s.u, s.v)), C = eye.at;
+  let far = dirs.map((d) => (d[2] < -0.01 ? Math.min(150, -C[2] / d[2]) : 100)), x: number[] | null = null;
+  // 未知數：air → [x0, y0, z0, vx, vy, vz]；地面 → [x0, y0, vx, vy, ax, ay]
+  const row = (s: number, n: V3): number[] => (air ? [n[0], n[1], n[2], n[0] * s, n[1] * s, n[2] * s] : [n[0], n[1], n[0] * s, n[1] * s, n[0] * s * s, n[1] * s * s]);
+  const known = (s: number) => (air ? -0.5 * G * s * s : RADIUS);
+  const pos = (t: number): V3 => {
+    const s = t - t0, q = x!;
+    return air ? [q[0] + q[3] * s, q[1] + q[4] * s, q[2] + q[5] * s - 0.5 * G * s * s] : [q[0] + q[2] * s + q[4] * s * s, q[1] + q[3] * s + q[5] * s * s, RADIUS];
+  };
+  const rowsAt = (weights: number[]) => {
+    const rows: { a: number[]; y: number }[] = [];
+    dirs.forEach((d, i) => {
+      const s = spots[i].t - t0, flat = Math.hypot(d[0], d[1]) || 1e-9, side: V3 = [-d[1] / flat, d[0] / flat, 0], up: V3 = [-d[2] * d[0] / flat, -d[2] * d[1] / flat, flat];
+      for (const n of [side, up]) {      // 球在視線上：垂直視線的兩個方向，離視線的距離都是 0
+        const w = 1 / (weights[i] * PIXEL);
+        rows.push({ a: row(s, n).map((v) => v * w), y: (n[0] * C[0] + n[1] * C[1] + n[2] * C[2] - n[2] * known(s)) * w });
+      }
+    });
+    for (const [hit, s] of [[start, 0], [end, t1 - t0]] as const) {
+      if (!hit) continue;
+      const near = hit.bounce ? 0.4 : NEAR_FOOT, [high, give] = hit.bounce ? [RADIUS, 0.15] : [0.5, 0.8];     // 人碰到的：腳、胸口、頭都有可能
+      rows.push({ a: row(s, [1, 0, 0]).map((v) => v / near), y: hit.at[0] / near }, { a: row(s, [0, 1, 0]).map((v) => v / near), y: hit.at[1] / near });
+      if (air) rows.push({ a: row(s, [0, 0, 1]).map((v) => v / give), y: (high - known(s)) / give });
+    }
+    if (air) { rows.push({ a: [0, 0, 0, 1 / 25, 0, 0], y: 0 }, { a: [0, 0, 0, 0, 1 / 25, 0], y: 0 }, { a: [0, 0, 0, 0, 0, 1 / 12], y: 0 }, { a: [0, 0, 0.02, 0, 0, 0], y: 0 }); }
+    else for (const k of [4, 5]) { const a = new Array<number>(6).fill(0); a[k] = 1 / 2; rows.push({ a, y: 0 }); }      // 草地上一秒大約慢 4 公尺／秒以內
+    return rows;
+  };
+  let rows: { a: number[]; y: number }[] = [];
+  for (let again = 0; again < 4; again++) {
+    rows = rowsAt(far);
+    x = solve(rows);
+    if (!x || x.some((v) => !Number.isFinite(v))) return null;
+    far = spots.map((s) => { const p = pos(s.t); return Math.max(3, Math.hypot(p[0] - C[0], p[1] - C[1], p[2] - C[2])); });
+  }
+  const chi = rows.reduce((n, r) => n + Math.min(25, (r.a.reduce((v, a, i) => v + a * x![i], 0) - r.y) ** 2), 0);
+  const zs = Array.from({ length: 21 }, (_, i) => pos(t0 + ((t1 - t0) * i) / 20)), a = zs[0], b = zs[20];
+  if (air && Math.min(...zs.map((p) => p[2])) < -1) return null;                       // 不會鑽到地下
+  const mid = (t1 - t0) / 2, ask = [0, 0, 1, 0, 0, mid], how = air ? solve(rows, ask) : null;       // 中間那一刻的高度可能差幾公尺
+  const sure = how ? Math.sqrt(Math.max(0, how.reduce((n, v, i) => n + v * ask[i], 0))) : 0;
+  return { sure, pos: air ? (t) => { const p = pos(t); return [p[0], p[1], Math.max(RADIUS, p[2])]; } : pos, chi, top: Math.max(...zs.map((p) => p[2])), speed: Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.max(0.1, t1 - t0) };
+}
+
+// ---------- 整場 ----------
+
+/** 所有球的點照時間排好。舊檔（v3.3 以前）裡大多是場邊不動的備用球：整段都沒動的不要。 */
+function ballSpots(paths: Path[]): Spot[] {
+  const out: Spot[] = [];
+  for (const p of paths) {
+    if (!p.ball || p.t.length < 4) continue;
+    const span = (a: number[]) => Math.max(...a.filter((_, i) => i % Math.ceil(a.length / 200) === 0)) - Math.min(...a.filter((_, i) => i % Math.ceil(a.length / 200) === 0));
+    if (Math.max(span(p.u), span(p.v)) < 0.004) continue;
+    p.t.forEach((t, i) => out.push({ t, u: p.u[i], v: p.v[i] - p.h[i] / 2 }));
+  }
+  return out.sort((a, b) => a.t - b.t).filter((s, i, all) => i === 0 || s.t > all[i - 1].t);
+}
+
+/** 看完整場球：每一段怎麼飛、每次是誰碰到。 */
+export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip: (no: number, t: number) => boolean): BallPlay {
+  const spots = ballSpots(paths), eye = eyeOf(cam), A = cam.aspect, { length: L, width: W } = cam.size;
+  const people = paths.filter((p) => !p.ball && p.t.length > 0);
+
+  /** 第 t 秒，畫面上離這個點最近的人；太遠就 null。 */
+  const who = (s: Spot): Hit | null => {
+    let best: (Hit & { d: number }) | null = null;
+    for (const p of people) {
+      if (s.t < p.t[0] - 0.3 || s.t > p.t[p.t.length - 1] + 0.3) continue;
+      const f = footAt(p, s.t);
+      if (!f) continue;
+      const dx = Math.max(0, Math.abs(s.u - f.u) * A - 0.15 * f.h), dy = Math.max(0, s.v - f.v, f.v - 1.1 * f.h - s.v), d = Math.hypot(dx, dy) / f.h;
+      if (d > REACH || (best && d >= best.d)) continue;
+      const no = splitNumber(p.no, s.t, tracks), at = skip(no, s.t) ? null : toPitch(cam, f.u, f.v);
+      if (at && at[0] > -3 && at[0] < L + 3 && at[1] > -3 && at[1] < W + 3) best = { no, at, d };
+    }
+    return best && { no: best.no, at: best.at };
+  };
+
+  // 1. 切成一段一段：中間斷掉，或方向、速度突然變了
+  const cuts = [0];
+  const speed = (i: number, j: number): XY => { const dt = spots[j].t - spots[i].t; return [((spots[j].u - spots[i].u) * A) / dt, (spots[j].v - spots[i].v) / dt]; };
+  let lastTurn = -1;
+  for (let i = 1; i < spots.length; i++) {
+    if (spots[i].t - spots[i - 1].t > BREAK) { cuts.push(i); lastTurn = -1; continue; }
+    const a = cuts[cuts.length - 1], lo = i - 3, hi = i + 3;
+    if (lo < a || hi >= spots.length || spots[hi].t - spots[i].t > BREAK) continue;
+    const v0 = speed(lo, i), v1 = speed(i, hi), big = Math.max(Math.hypot(...v0), Math.hypot(...v1), 0.05);
+    const turn = Math.hypot(v1[0] - v0[0], v1[1] - v0[1]) / big;
+    if (turn < TURN) { lastTurn = -1; continue; }
+    if (lastTurn >= 0 && turn > lastTurn && i - cuts[cuts.length - 1] <= 2) { cuts[cuts.length - 1] = i; lastTurn = turn; }     // 轉彎最明顯的那一格
+    else if (i - cuts[cuts.length - 1] >= 3) { cuts.push(i); lastTurn = turn; }
+  }
+
+  // 2. 切錯的接回去：切點旁邊沒有人碰，兩段合起來也剛好是一條拋物線 → 其實是同一次飛行（段落長，高度才算得準）
+  const joinedAt = (i: number) => spots[i].t - spots[i - 1].t <= BREAK;
+  if (eye) for (let k = 1; k < cuts.length;) {
+    const a = cuts[k - 1], b = cuts[k], c = k + 1 < cuts.length ? (joinedAt(cuts[k + 1]) ? cuts[k + 1] + 1 : cuts[k + 1]) : spots.length;
+    const all = joinedAt(b) && c - a >= 6 && !who(spots[b]) ? fit(eye, spots.slice(a, c), who(spots[a]), who(spots[c - 1]), true) : null;
+    if (all && all.top > 0.6 && all.top < HIGHEST && all.speed < FASTEST && all.chi < 2.5 * (c - a)) cuts.splice(k, 1); else k++;
+  }
+
+  // 3. 每一段算是滾還是飛。突然轉彎但旁邊沒有人 → 只可能是落地彈起來，那一刻一定在地上
+  const bounce = (s: Spot): Anchor | null => { const at = toPitch(cam, s.u, s.v); return at && { at, bounce: true }; };
+  const flights: Flight[] = [];
+  cuts.forEach((from, k) => {
+    const next = k + 1 < cuts.length ? cuts[k + 1] : spots.length, joined = next < spots.length && spots[next].t - spots[next - 1].t <= BREAK;
+    const part = spots.slice(from, joined ? next + 1 : next);
+    if (part.length < 2) return;
+    const start = who(part[0]), end = who(part[part.length - 1]);
+    const flat = (t: number): V3 => {
+      const i = Math.max(1, part.findIndex((s) => s.t >= t)), a = part[i - 1], b = part[i] ?? a, w = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0;
+      const at = toPitch(cam, a.u + (b.u - a.u) * w, a.v + (b.v - a.v) * w) ?? [L / 2, W / 2];
+      return [at[0], at[1], RADIUS];
+    };
+    let pos = flat, top = 0;
+    if (eye && part.length >= 5) {
+      const roll = fit(eye, part, start, end, false);
+      const fly = fit(eye, part, start ?? (from > 0 && joinedAt(from) ? bounce(part[0]) : null), end ?? (joined ? bounce(part[part.length - 1]) : null), true);
+      if (fly && fly.top > 0.6 && fly.top < HIGHEST && fly.speed < FASTEST && fly.sure < SURE && (!roll || roll.chi > fly.chi + CLEARLY)) { pos = fly.pos; top = fly.top; }
+    }
+    const mid = pos((part[0].t + part[part.length - 1].t) / 2);
+    if (mid[0] < -OUTSIDE || mid[0] > L + OUTSIDE || mid[1] < -OUTSIDE || mid[1] > W + OUTSIDE) return;
+    flights.push({ from: part[0].t, to: part[part.length - 1].t, spots: part, start, end, pos, top });
+  });
+
+  // 4. 碰球：每一段的頭尾在誰旁邊；連續都是同一個人就合成一次（帶球）
+  const touches: Touch[] = [];
+  const add = (hit: Hit | null, t: number, air: number) => {
+    if (!hit) return;
+    const last = touches[touches.length - 1];
+    if (last && last.no === hit.no && t - last.to <= HOLD) { last.to = t; last.at = hit.at; last.air = air; return; }
+    touches.push({ no: hit.no, from: t, to: t, at: hit.at, air });
+  };
+  for (const f of flights) { add(f.start, f.from, f.top); add(f.end, f.to, 0); }
+  const lit = flights.reduce((n, f) => n + f.to - f.from, 0);
+  return { flights, touches, seen: lit };
+}
+
+/** 第 t 秒球在哪、多高。看不到時：前後都在同一個人旁邊 → 在他腳下；很快就接上 → 中間用直線補；都不是就 null。 */
+export function ballAt(play: BallPlay, t: number, feet: (no: number, t: number) => XY | null): BallAt | null {
+  const { flights } = play;
+  let lo = 0, hi = flights.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (flights[m].to < t) lo = m + 1; else hi = m; }
+  const b = flights[lo], a = flights[lo - 1];
+  if (b && t >= b.from) { const p = b.pos(t); return { at: [p[0], p[1]], z: p[2], how: "seen" }; }
+  if (!a || !b) return null;
+  const gap = b.from - a.to, hold = a.end && b.start && a.end.no === b.start.no ? a.end.no : null;
+  if (hold !== null && gap <= HOLD) { const at = feet(hold, t); if (at) return { at, z: RADIUS, how: "feet" }; }
+  if (gap > 1.5) return null;
+  const p = a.pos(a.to), q = b.pos(b.from), w = (t - a.to) / gap;
+  if (Math.hypot(q[0] - p[0], q[1] - p[1]) > FASTEST * gap + 3) return null;
+  return { at: [p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w], z: p[2] + (q[2] - p[2]) * w, how: "guess" };
+}
+
+/** 到第 t 秒為止，最近 n 次碰球（舊的在前面）。超過 window 秒以前的不算。 */
+export const lastTouches = (play: BallPlay, t: number, n = 5, window = 20): Touch[] =>
+  play.touches.filter((x) => x.from <= t && t - x.to <= window).slice(-n);
+
+

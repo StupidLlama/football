@@ -88,13 +88,12 @@ test("腳的位置：前後平均不抖；超過 0.25 秒沒看到就不畫", ()
   assert.ok(footAt(p, 2));
 });
 
-test("這一刻每個人在球場上哪裡；場外遠處的人和不動的備用球不畫", () => {
+test("這一刻每個人在球場上哪裡；場外遠處的人不畫，球另外算（lib/ball.ts）", () => {
   const t = [0, 0.5, 1, 1.5, 2], cam = camera();
   const paths = read(HEAD + t.map((s) => row(s, 1, [30, 20]) + row(s, 2, [52, -3]) + row(s, 3, [52, -9]) + row(s, 8, [80, 5], "", "ball") + row(s, 9, [40 + 5 * s, 34], "", "ball")).join(""));
   const dots = dotsAt(paths, 1, cam, [], () => "other");
-  assert.deepEqual(dots.filter((d) => !d.ball).map((d) => d.no).sort(), [1, 2]);
+  assert.deepEqual(dots.map((d) => d.no).sort(), [1, 2]);
   assert.ok(gap(dots.find((d) => d.no === 1)!.at, [30, 20]) < 0.1);
-  assert.deepEqual(dots.filter((d) => d.ball).map((d) => d.no), [9]);
 });
 
 test("切過的編號：切點以後換成新編號，切兩次也對", () => {

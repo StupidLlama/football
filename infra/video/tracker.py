@@ -67,9 +67,11 @@ def tracker_file(name: str) -> str:
 
 def track(path: str, sample_fps: float, model: str = "yolo11s.pt", imgsz: int = 1280, conf: float = 0.25,
           on_progress: Callable[[float], None] | None = None, tracker: str = "bytetrack.yaml",
-          max_seconds: float | None = None, reid_fps: float = 0, reid_weights: str = "") -> Iterator[Detection]:
+          max_seconds: float | None = None, reid_fps: float = 0, reid_weights: str = "",
+          watch: Callable[[float, np.ndarray, list], None] | None = None) -> Iterator[Detection]:
     """跑整支影片（或只跑前 max_seconds 秒），一個一個吐出框。on_progress(看到第幾秒)。
-    v3.1.2：reid_fps > 0 時，每秒 reid_fps 格幫每個球員算 re-ID 指紋（infra/video/reid.py）；模型載不起來就不算，照常追蹤。"""
+    v3.1.2：reid_fps > 0 時，每秒 reid_fps 格幫每個球員算 re-ID 指紋（infra/video/reid.py）；模型載不起來就不算，照常追蹤。
+    v3.3：watch(第幾秒, 原始畫面, 這一格的人) 每一格叫一次，給 infra/video/ball.py 找球用，影片不用再讀一次。"""
     from ultralytics import YOLO   # 很大的套件：只有真的要追蹤才 import
 
     info = probe(path)
@@ -89,6 +91,9 @@ def track(path: str, sample_fps: float, model: str = "yolo11s.pt", imgsz: int = 
         if max_seconds is not None and t > max_seconds:
             break
         boxes = r.boxes
+        if watch:
+            found = zip(boxes.cls.tolist(), boxes.conf.tolist(), boxes.xywhn.tolist()) if boxes is not None else ()
+            watch(t, r.orig_img, [b for c, p, b in found if int(c) == COCO_PERSON and p >= 0.4])
         if boxes is not None and len(boxes):
             xywhn = boxes.xywhn.tolist()
             classes = boxes.cls.tolist()
