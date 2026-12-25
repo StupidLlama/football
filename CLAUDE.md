@@ -72,6 +72,7 @@ docs/V3_0_1_SETUP.md       v3.0.1 上線步驟（0016、三步驟、一格筆記
 docs/V3_1_SETUP.md         v3.1 上線步驟（0017、Colab GPU 追蹤、SoccerTrack 打分數、對應球員）
 docs/V3_1_1_SETUP.md       v3.1.1 上線步驟（0018、片段合併、網站修正工具）
 docs/V3_1_2_SETUP.md       v3.1.2 上線步驟（0019、人像小圖、政策重新同意）
+docs/V3_2_SETUP.md         v3.2 上線步驟（影片＋即時球場圖、點場地、新的編號方法；沒有 migration）
 docs/SECURITY.md           金鑰保管、換金鑰、個資外洩處理順序
 docs/SECURITY_REVIEW.md    v2.10 資安檢查報告（OWASP 對照、分級、修了什麼、以後每版要做的）
 docs/HANDOFF.md            交接說明：上一版做了什麼、下一版要做什麼、環境的坑（新工作階段先讀它）
@@ -220,9 +221,9 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.2 在球場圖上寫名字**：計算在 `web/lib/naming.ts`（先問誰 `toName`、跳到哪一刻 `clearMoment`、同一人在兩個地方 `doubles`），畫面在 `components/who-is-this.tsx`。放大的畫面從本機影片即時畫在 canvas，**不存、不上傳**。
 - **v3.2 重新編號 `infra/video/follow.py`（`[follow] on = true`）**：Kalman＋衣服顏色＋匈牙利，不用 GPU；`analysis/follow_eval.py` 打分數。2026-12-25 在 117093、128058 都贏才打開（三支平均 HOTA 44.6% → 51.7%、每場要修 7025 → 4167），這三支不能再當沒看過的考題；片段合併改用 `suggest()`（只出題、不再接，再接會變差）。
 
-## 下一步（2026-12-25）
+## 下一步（2026-12-26）
 
-- **v3.2 第一步「影片＋即時球場圖」：做好在 `v3.2` 分支，還沒上線**（從 main 開，沒有 migration，下一個還是 0022）。驗收照 `docs/V3_2_SETUP.md`，合併要 Evan 說好。之後：全隊熱區圖 → 測試球場位置、前後重疊能不能讓追蹤更準。
+- **v3.2 已上線（2026-12-26 合併到 main，沒有 migration，下一個還是 0022）**：影片＋即時球場圖、球場圖上寫名字、主審和邊審、選隊伍的球衣顏色、新的編號方法（三支平均 HOTA 51.7%、每場要修約 4,167 次、偵測率 89.8%）。使用者要打標籤 `v3.2`。**下一版 v3.3：在網站上傳影片、用雲端 GPU 分析**（`v3.3` 分支進行中，使用者 12-25 選的；SPEC 原本的 v3.3 事件偵測往後排），見 `docs/HANDOFF.md`。之後：全隊熱區圖。
 
 - **v3.1.2 已上線（2026-12-25 合併到 main）**：人像小圖、哪一隊是我們、猜誰不是球員、切編號、分隊鎖。0019～0021 已在 Supabase 執行、rls_test RLS OK；`POLICY_VERSION = 2026-12-24`。使用者要打標籤 `v3.1.2`。下一個 migration 是 0022。接下來：v3.1.3（分支做好、沒合併：斷線接著跑、不用 GPU 重算編號）→ v3.2。追蹤成績以三支片段平均為準（HOTA 約 43%、每場要修約 7,300 次），見 `docs/HANDOFF.md`（v3.2 換編號方法後約 52%、4,200 次）。
 
