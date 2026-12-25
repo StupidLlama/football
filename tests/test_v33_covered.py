@@ -31,10 +31,10 @@ def test_far_player_keeps_his_number_when_his_box_slides_onto_the_near_one():
         seen = a + (b - a) * 0.8 if abs(a - b) < 26 else a
         dets += [_box(t, seen, 600), _box(t, b, 612)]
         far[t] = seen
-    out = renumber(dets, load_follow(), load_stitching(aspect=W / H))
+    out = renumber(dets, replace(load_follow(), covered=0.2), load_stitching(aspect=W / H))
     one = {d.track for d in out if d.y < 0.525 and (d.t < 3 or d.t > 5)}
     assert len(one) == 1 and len({d.track for d in out}) == 2
 
 
 def test_can_be_switched_off():
-    assert load_follow().covered < 1 and replace(load_follow(), covered=1.0).covered == 1.0
+    assert load_follow().covered == 1.0            # 先關著：三場平均沒有比較好（docs/PROGRESS.md）
