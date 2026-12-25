@@ -4,9 +4,10 @@
 // v3.0.1：不用填檔名（Colab 回報真檔名）；連線碼只剩 pv_ 權杖；重新整理後可以「產生新連線碼」；三步驟說明。
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { cancelVideoJob, createVideoJob, renewVideoToken, subscribeVideos } from "@/lib/api";
+import { cancelVideoJob, cloudReady, createVideoJob, renewVideoToken, subscribeVideos } from "@/lib/api";
 import { useTeamView } from "@/lib/team";
 import { NOTEBOOK_URL, isActive, isStalled, latestVideo, reasonText, videoInfo, videoLabel, type OurSide, type VideoTrack } from "@/lib/video";
+import { waitText } from "@/lib/cloud";
 import { driveReady } from "@/lib/drive-client";
 import { ConfirmButton } from "./confirm-button";
 import { DriveUpload } from "./drive-upload";
@@ -24,6 +25,8 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
   const [found, setFound] = useState<{ tracks: VideoTrack[]; our: OurSide | null } | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [moved, setMoved] = useState(0);   // 球場圖改了編號 → 下面的清單重讀
+  const [cloud, setCloud] = useState(false);   // v3.3 雲端分析設定好了嗎
+  useEffect(() => { if (driveReady()) void cloudReady().then(setCloud); }, []);
   const onState = useCallback((tracks: VideoTrack[], our: OurSide | null) => setFound({ tracks, our }), []);
   const { reload } = v;
   const teamId = v.data.team.id;
@@ -84,17 +87,20 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
           )}
           {isStalled(video) && (
             <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-              超過 10 分鐘沒有收到進度，Colab 可能斷線或分頁被關掉了。在筆記本重新執行會從頭開始；也可以按「取消分析」再建立一次。
+              {cloud
+                ? "超過 10 分鐘沒有新的進度，雲端可能還在整理結果。等太久的話，按「取消分析」再開始一次，影片不用重新上傳。"
+                : "超過 10 分鐘沒有收到進度，Colab 可能斷線或分頁被關掉了。在筆記本重新執行會從頭開始；也可以按「取消分析」再建立一次。"}
             </p>
           )}
-          {video.status === "queued" && !(manage && token) && <p className="faint" style={{ margin: 0, fontSize: 13 }}>等球隊管理員在 Colab 開始跑。</p>}
+          {video.status === "queued" && !cloud && !(manage && token) && <p className="faint" style={{ margin: 0, fontSize: 13 }}>等球隊管理員在 Colab 開始跑。</p>}
+          {cloud && active && !token && <p style={{ margin: 0, fontSize: 14 }}>{video.status === "queued" ? "雲端分析已經排隊" : "雲端分析已經開始"}{waitText(video.seconds) && `，全部${waitText(video.seconds)}`}。可以關掉這一頁，好了再回來看。</p>}
           {videoInfo(video) && <p className="muted num" style={{ margin: 0, fontSize: 14 }}>{videoInfo(video)}</p>}
           {video.status === "done" && video.reasons.length > 0 && (
             <ul style={{ margin: 0, paddingLeft: 20 }}>
               {video.reasons.map((r) => <li key={r}>{reasonText(r)}</li>)}
             </ul>
           )}
-          {video.status === "failed" && <p className="muted" style={{ margin: 0 }}>{video.error || "Colab 那邊出錯了，可以重新建立一次。"}</p>}
+          {video.status === "failed" && <p className="muted" style={{ margin: 0 }}>{video.error || "分析時出錯了，可以重新開始一次。"}</p>}
           {video.status === "done" && video.grade !== "reject" && found && found.tracks.length > 0 && (mapOpen
             ? <MatchMap key={video.id} videoId={video.id} fileName={video.file_name} tracks={found.tracks} our={found.our} onMoved={() => setMoved((n) => n + 1)} />
             : <p style={{ margin: "4px 0" }}><button type="button" className="btn btn-main" onClick={() => setMapOpen(true)}>看影片＋球場圖</button></p>)}
@@ -124,27 +130,30 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
 
       {manage && active && (
         <div className="chips">
-          {!token && <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={renew}>產生新連線碼</button>}
+          {!token && !cloud && <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={renew}>產生新連線碼</button>}
           <ConfirmButton label="取消分析" confirm="確定取消？" onConfirm={cancel} className="btn btn-line btn-sm" />
         </div>
       )}
-      {manage && active && !token && video?.status === "queued" && (
+      {manage && active && !token && !cloud && video?.status === "queued" && (
         <p className="faint" style={{ margin: 0, fontSize: 13 }}>連線碼只會顯示一次。不見了就按「產生新連線碼」，舊的會失效。</p>
+      )}
+
+      {manage && driveReady() && (
+        <DriveUpload key={matchId} matchId={matchId} cloud={cloud} active={active} onStarted={reload} />
       )}
 
       {manage && !active && (
         <div className="stack" style={{ gap: 6 }}>
+          {cloud && <p className="faint" style={{ margin: "6px 0 0", fontSize: 13 }}>也可以不用雲端，自己在 Google Colab 跑：</p>}
           <div className="chips">
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={create}>
-              {video ? "重新分析" : "建立影片分析"}
+            <button type="button" className={cloud ? "btn btn-line btn-sm" : "btn btn-sm"} disabled={busy} onClick={create}>
+              {cloud ? "用 Colab 分析" : video ? "重新分析" : "建立影片分析"}
             </button>
             <Link className="btn btn-line btn-sm" href="/video-guide">怎麼拍比賽影片</Link>
           </div>
           <p className="faint" style={{ margin: 0, fontSize: 13 }}>影片不用上傳到網站，放在你自己的 Google Drive 就好。</p>
         </div>
       )}
-
-      {manage && driveReady() && <DriveUpload key={matchId} matchId={matchId} />}
     </div>
   );
 }

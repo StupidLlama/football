@@ -1,8 +1,9 @@
 // v3.3 上傳到自己的 Google Drive：同意畫面、檔案檢查、分段、空間。
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { cloudConfig, readStart, waitText } from "../lib/cloud.ts";
 import {
-  CHUNK, DRIVE_SCOPE, authUrl, backoff, contentRange, fileProblem, nextOffset, parseCallback, progressText, spaceProblem, videoQuery,
+  CHUNK, DRIVE_SCOPE, authUrl, backoff, contentRange, enoughTime, fileProblem, nextOffset, parseCallback, progressText, spaceProblem, videoQuery,
 } from "../lib/drive.ts";
 
 const bytes = (s: string) => new Uint8Array([...s].map((c) => c.charCodeAt(0)));
@@ -17,9 +18,9 @@ test("同意畫面只要 drive.file，回到自己的網站", () => {
 });
 
 test("回來的結果：沒勾 Drive 權限、按取消都不算同意", () => {
-  const ok = parseCallback(`#state=s&access_token=t&scope=${encodeURIComponent(DRIVE_SCOPE + " openid")}`);
-  assert.deepEqual(ok, { state: "s", token: "t", error: null });
-  assert.deepEqual(parseCallback("#state=s&access_token=t&scope=openid"), { state: "s", token: null, error: "no_scope" });
+  const ok = parseCallback(`#state=s&access_token=t&expires_in=3599&scope=${encodeURIComponent(DRIVE_SCOPE + " openid")}`);
+  assert.deepEqual(ok, { state: "s", token: "t", error: null, seconds: 3599 });
+  assert.deepEqual(parseCallback("#state=s&access_token=t&scope=openid"), { state: "s", token: null, error: "no_scope", seconds: 3600 });
   assert.equal(parseCallback("#state=s&error=access_denied").error, "access_denied");
   assert.equal(parseCallback("").token, null);
 });
@@ -52,4 +53,24 @@ test("剩下時間用這次傳的速度算；搜尋字串會跳脫", () => {
   assert.equal(progressText(50, 100, 0, 60_000), "50%");
   assert.equal(progressText(60, 100, 20, 60_000), "60%，還要約 2 分鐘");
   assert.ok(videoQuery("a'b").includes("'a\\'b'"));
+});
+
+test("雲端分析：格式不對不送、鑰匙少一把就當作沒設定", () => {
+  const good = { match: "77bad98a-19fc-46e5-954b-96629acb8584", file: "1AbC_def-2345", google: "ya29." + "x".repeat(30) };
+  assert.deepEqual(readStart({ ...good, extra: 1 }), good);
+  for (const bad of [null, {}, { ...good, match: "x" }, { ...good, file: "../../etc" }, { ...good, google: "a b".repeat(20) }, { ...good, file: 5 }]) {
+    assert.equal(readStart(bad), null);
+  }
+  const env = { MODAL_START_URL: "https://me--football-potato-start.modal.run", MODAL_KEY: "wk-1", MODAL_SECRET: "ws-1" };
+  assert.equal(cloudConfig(env)?.headers["Modal-Key"], "wk-1");
+  assert.equal(cloudConfig({ ...env, MODAL_SECRET: "" }), null);
+  assert.equal(cloudConfig({ ...env, MODAL_START_URL: "https://evil.test/x.modal.run" }), null);
+  assert.equal(waitText(null), "");
+  assert.equal(waitText(90 * 60), "大約 45 分鐘");
+});
+
+test("權杖剩不到 15 分鐘就要再允許一次", () => {
+  assert.ok(enoughTime({ token: "t", until: 16 * 60_000 }, 0));
+  assert.ok(!enoughTime({ token: "t", until: 14 * 60_000 }, 0));
+  assert.ok(!enoughTime(null, 0));
 });

@@ -1,7 +1,7 @@
 // v3.3 跟 Google 說話的部分（只在瀏覽器跑）。權杖只放在記憶體：不存 localStorage、不送到我們的伺服器。
 import {
   CHANNEL, CHUNK, DRIVE_FOLDER, answerText, authUrl, backoff, contentRange, folderQuery, nextOffset, spaceProblem, videoQuery,
-  type DriveAnswer,
+  type DriveAnswer, type DriveGrant,
 } from "./drive.ts";
 
 export const GOOGLE_CLIENT_ID = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "").trim();
@@ -19,7 +19,7 @@ export class DriveError extends Error {}
  * 跳出 Google 的同意視窗，回傳權杖（約 1 小時有效）。要在按鈕的 click 裡直接呼叫，不然會被當成廣告視窗擋掉。
  * 我們的網站有 COOP（跳出的視窗拿不到我們），所以用 BroadcastChannel 收結果：只有同一個網站的頁面收得到。
  */
-export function askDrive(signal: AbortSignal): Promise<string> {
+export function askDrive(signal: AbortSignal): Promise<DriveGrant> {
   const state = crypto.randomUUID();
   const popup = window.open(authUrl(GOOGLE_CLIENT_ID, window.location.origin, state), "_blank", "popup,width=520,height=680");
   if (!popup) return Promise.reject(new DriveError("瀏覽器擋住了 Google 的視窗，請允許這個網站跳出視窗再試一次。"));
@@ -31,8 +31,8 @@ export function askDrive(signal: AbortSignal): Promise<string> {
     signal.addEventListener("abort", stop);
     channel.onmessage = (e: MessageEvent<DriveAnswer>) => {
       if (e.data?.state !== state) return;
-      const { token, error } = e.data;
-      end(() => (token ? resolve(token) : reject(new DriveError(answerText(error ?? "")))));
+      const { token, error, seconds } = e.data;
+      end(() => (token ? resolve({ token, until: Date.now() + seconds * 1000 }) : reject(new DriveError(answerText(error ?? "")))));
     };
   });
 }

@@ -598,6 +598,28 @@ export type ContactMessage = {
 };
 export const CONTACT_CATEGORIES: [string, string][] = [["bug", "網站壞掉了"], ["suggestion", "建議"], ["privacy", "個資、帳號"], ["other", "其他"]];
 
+/** v3.3 網站的雲端分析設定好了嗎（沒設定就只顯示 Colab 的做法）。 */
+export async function cloudReady(): Promise<boolean> {
+  try { return ((await (await fetch("/api/analyse")).json()) as { ready?: boolean }).ready === true; } catch { return false; }
+}
+
+/** v3.3 請雲端開始分析 Drive 裡的影片。經過網站自己的伺服器：雲端的鑰匙不能給瀏覽器看到。 */
+export async function startCloudJob(match: string, file: string, google: string): Promise<RpcResult> {
+  const { data } = await supabase().auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return { status: "unauthenticated" };
+  try {
+    const r = await fetch("/api/analyse", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ match, file, google }),
+    });
+    return (await r.json()) as RpcResult;
+  } catch {
+    return { status: "error", detail: "連不到伺服器，請稍後再試。影片已經在你的 Drive，不用重新上傳。" };
+  }
+}
+
 /** 送出回饋：經過網站自己的伺服器（存進資料庫，再通知網站管理員的 Discord）。 */
 export async function sendContact(category: string, body: string, page: string, version = "", device = ""): Promise<RpcResult> {
   const { data } = await supabase().auth.getSession();

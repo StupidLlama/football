@@ -18,7 +18,7 @@ export function authUrl(clientId: string, origin: string, state: string): string
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }
 
-export type DriveAnswer = { state: string; token: string | null; error: string | null };
+export type DriveAnswer = { state: string; token: string | null; error: string | null; seconds: number };
 
 /** 同意畫面跳回來時，網址 # 後面的內容。沒有勾 Drive 權限也算沒同意。 */
 export function parseCallback(hash: string): DriveAnswer {
@@ -26,8 +26,14 @@ export function parseCallback(hash: string): DriveAnswer {
   const token = q.get("access_token");
   const granted = (q.get("scope") ?? "").split(" ").includes(DRIVE_SCOPE);
   const error = q.get("error") ?? (!token ? "no_token" : granted ? null : "no_scope");
-  return { state: q.get("state") ?? "", token: error ? null : token, error };
+  return { state: q.get("state") ?? "", token: error ? null : token, error, seconds: Number(q.get("expires_in")) || 3600 };
 }
+
+/** Google 給的權杖和到期時間（毫秒）。 */
+export type DriveGrant = { token: string; until: number };
+/** 開始雲端分析前，權杖至少要剩 15 分鐘：雲端要排隊、下載影片。上傳很久的話會不夠，要請使用者再允許一次。 */
+export const enoughTime = (grant: DriveGrant | null, now: number = Date.now()): grant is DriveGrant =>
+  !!grant && grant.until - now > 15 * 60_000;
 
 export function answerText(error: string): string {
   if (error === "access_denied") return "你沒有允許 Google Drive 權限，所以還沒上傳。";

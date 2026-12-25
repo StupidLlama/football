@@ -19,6 +19,7 @@ import time
 import urllib.request
 from datetime import datetime
 from pathlib import Path
+from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -71,8 +72,13 @@ def can_track() -> bool:
         return False
 
 
-def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
-    """品質檢查（v3.0）；tracking=True 再做 YOLO＋ByteTrack 追蹤（v3.1），把追蹤編號一起回報。"""
+class TooSlow(Exception):
+    """跑得比預期久很多：停下來，不要一直用雲端的額度。"""
+
+
+def run(video: str, conn: dict, tracking: bool = False, budget: Callable[[VideoInfo], float] | None = None) -> Verdict:
+    """品質檢查（v3.0）；tracking=True 再做 YOLO＋ByteTrack 追蹤（v3.1），把追蹤編號一起回報。
+    budget（v3.3 雲端用）：這支影片最多可以跑幾秒，超過就丟出 TooSlow。"""
     from infra.video.quality import probe, scan   # 只有真的跑影片才需要 OpenCV
 
     rules, every = load_video()
@@ -95,9 +101,12 @@ def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
         return verdict
 
     last = [-1]
+    stop_at = time.monotonic() + budget(info) if budget else float("inf")
 
     def reporter(start: int, end: int, label: str):
         def on_progress(t: float) -> None:
+            if time.monotonic() > stop_at:
+                raise TooSlow
             p = phase_progress(t, info, start, end)
             if p >= last[0] + 2:   # 每 2% 回報一次
                 first = last[0] < 0
