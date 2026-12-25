@@ -221,7 +221,16 @@ function PairPics({ a, b, pics, onOpen }: { a: number; b: number; pics: Pics; on
   );
 }
 
-/** 放大看：原本的大小 ×2，下面寫每張的時間。 */
+function Scissors() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor"
+         strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12" />
+    </svg>
+  );
+}
+
+/** 放大看：下面寫每張的時間。按「這是兩個人」→ 點從哪張開始是別人 → 切成兩個編號。 */
 function ThumbZoom({ no, list, onClose, track, busy, onSplit }: {
   no: number | null; list?: VideoThumb[]; onClose: () => void;
   track?: VideoTrack; busy: boolean; onSplit: (t: VideoTrack, at: number) => void;
@@ -240,52 +249,54 @@ function ThumbZoom({ no, list, onClose, track, busy, onSplit }: {
   const pics = list ?? [];
   const at = parseClock(text);
   const problem = track && splitting ? splitProblem(track, at) : null;
-  const from = (k: number) => {
-    const g = splitGuess(pics, k);
-    if (g !== null) { setSplitting(true); setText(clock(g)); }
-  };
+  const isNew = (p: VideoThumb) => splitting && at !== null && !problem && Number(p.t) >= at;   // 切開後會變成新編號的圖
   return (
     <dialog ref={ref} className="update-pop" aria-labelledby="thumb-zoom-h" onClose={onClose}>
       <h2 id="thumb-zoom-h" style={{ margin: "0 0 12px", fontSize: 22 }}>編號 {no}</h2>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+      {splitting && (
+        <p id="split-help" className="split-ask">{pics.length > 1 ? "從哪一張開始是另一個人？點那張圖。" : "從第幾秒開始是另一個人？"}</p>
+      )}
+      <div className="zoom-pics">
         {pics.map((p, k) => {
           const src = thumbSrc(p.jpeg);
-          return src ? (
-            <figure key={p.idx} style={{ margin: 0 }}>
-              <img src={src} alt={`編號 ${no} 在 ${clock(p.t)}`} width={128} height={212} className="thumb-big" />
-              <figcaption className="faint num" style={{ fontSize: 13 }}>{clock(p.t)}</figcaption>
-              {track && k > 0 && (
-                <button type="button" className="btn btn-text btn-sm" onClick={() => from(k)}>從這張開始是別人</button>
-              )}
+          if (!src) return null;
+          const img = <img src={src} alt={`編號 ${no} 在 ${clock(p.t)}`} width={128} height={212} className="thumb-big" />;
+          const guess = splitGuess(pics, k);
+          return (
+            <figure key={p.idx} className={isNew(p) ? "is-new" : undefined}>
+              {splitting && guess !== null ? (
+                <button type="button" className="thumb-pick" aria-pressed={isNew(p)} aria-label={`從 ${clock(p.t)} 這張開始是另一個人`}
+                        onClick={() => setText(clock(guess))}>{img}</button>
+              ) : img}
+              <figcaption><span className="num">{clock(p.t)}</span>{isNew(p) && <span>新編號</span>}</figcaption>
             </figure>
-          ) : null;
+          );
         })}
       </div>
-      {track && (
-        splitting ? (
-          <div className="stack" style={{ gap: 6, marginTop: 10 }}>
-            <label htmlFor="split-at" style={{ fontWeight: 600 }}>從第幾秒開始是另一個人？</label>
-            <p className="faint" style={{ margin: 0, fontSize: 13 }}>
-              先填了兩張圖中間的時間；打開影片找到換人的那一刻，改成那個時間更準。之後的部分會變成新的編號。
-            </p>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <input id="split-at" className="field num" style={{ width: 110 }} inputMode="decimal" value={text}
-                     onChange={(e) => setText(e.target.value)} placeholder="1:23" />
-              <button className="btn btn-main btn-sm" disabled={busy || !!problem || at === null}
-                      onClick={() => { if (at !== null) onSplit(track, at); }}>切開</button>
-              <button className="btn btn-text btn-sm" onClick={() => setSplitting(false)}>取消</button>
-            </div>
-            {problem && <p className="faint" role="alert" style={{ margin: 0, fontSize: 13 }}>{problem}</p>}
-          </div>
-        ) : (
-          <p style={{ margin: "10px 0 0" }}>
-            <button className="btn btn-line btn-sm" onClick={() => setSplitting(true)}>這個編號其實是兩個人？</button>
+      {track && splitting && (
+        <div className="split-time">
+          <label htmlFor="split-at">從這個時間切開</label>
+          <input id="split-at" className="field num" inputMode="decimal" value={text}
+                 onChange={(e) => setText(e.target.value)} placeholder="1:23" aria-describedby="split-note" />
+          <p id="split-note" className="faint" role={text && problem ? "alert" : undefined}>
+            {text && problem ? problem : "看影片找到換人的那一刻，填那個時間會更準。"}
           </p>
-        )
+        </div>
       )}
-      <p className="faint" style={{ fontSize: 13, margin: "10px 0 0" }}>小圖只有球隊管理員看得到，分析完 30 天後自動刪掉。</p>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
-        <button className="btn btn-line btn-sm" onClick={() => ref.current?.close()}>關閉</button>
+      {!splitting && <p className="faint" style={{ fontSize: 13, margin: "12px 0 0" }}>小圖只有球隊管理員看得到，分析完 30 天後自動刪掉。</p>}
+      <div className="zoom-actions">
+        {track && splitting ? (
+          <>
+            <button type="button" className="btn btn-line" onClick={() => { setSplitting(false); setText(""); }}>取消</button>
+            <button type="button" className="btn btn-main" disabled={busy || !!problem || at === null}
+                    onClick={() => { if (at !== null) onSplit(track, at); }}><Scissors />切成兩個編號</button>
+          </>
+        ) : (
+          <>
+            {track && <button type="button" className="btn btn-line" onClick={() => setSplitting(true)}><Scissors />這是兩個人</button>}
+            <button type="button" className="btn btn-line" style={{ marginLeft: "auto" }} onClick={() => ref.current?.close()}>關閉</button>
+          </>
+        )}
       </div>
     </dialog>
   );
