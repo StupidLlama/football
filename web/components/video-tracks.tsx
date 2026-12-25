@@ -15,10 +15,12 @@ import {
 } from "@/lib/video";
 import { Kpi, useToast } from "./ui";
 
-export function VideoTracks({ videoId, ourSide, onState }: {
+export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
   videoId: string; ourSide: OurSide | null;
   /** v3.2：編號、對應或「哪一隊是我們」一改就告訴上層（即時球場圖要用） */
   onState?: (tracks: VideoTrack[], our: OurSide | null) => void;
+  /** v3.2：數字一變就重讀編號（球場圖把場邊的人移走之後） */
+  refresh?: number;
 }) {
   const v = useTeamView();
   const say = useToast();
@@ -42,7 +44,7 @@ export function VideoTracks({ videoId, ourSide, onState }: {
     getVideoHints(videoId).then((h) => { if (alive) setHints(h); }).catch(() => { if (alive) setHints([]); });
     getVideoThumbs(videoId).then((t) => { if (alive) setThumbs(t); }).catch(() => { if (alive) setThumbs([]); });
     return () => { alive = false; };
-  }, [videoId, reload]);
+  }, [videoId, reload, refresh]);
 
   const questions = useMemo(() => (tracks ? hintQuestions(hints, tracks, our) : []), [hints, tracks, our]);
   const pics = useMemo(() => thumbsByTrack(thumbs), [thumbs]);

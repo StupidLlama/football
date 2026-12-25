@@ -156,3 +156,37 @@ export function dotsAt(paths: Path[], t: number, cam: Camera, tracks: VideoTrack
   if (ball) out.push(ball.dot);
   return out;
 }
+
+// ---------- 一直在邊線或場外的人（Evan 2026-12-25 的點子）----------
+
+export type SideRole = "assistant" | "outside";
+const NEAR_LINE = 2;      // 離邊線幾公尺以內算「在邊線上」（遠的那條邊線，腳的位置會差一兩公尺）
+const SIDE_SHARE = 0.7;   // 看得到的時間有這麼多比例在邊線上或場外 → 不是場上球員
+const SIDE_SECONDS = 5;   // 看得到的時間太短不猜：球員也會去邊線丟球
+const RUNS = 8;           // 沿著邊線跑動超過幾公尺，而且貼著線、只在半場 → 可能是邊審
+
+/** 每個編號（切過的分開算）是不是一直在邊線或場外。球員會進場，邊審、替補、撿球的人不會。球門線上不算：守門員會站在那裡。 */
+export function sideRoles(paths: Path[], cam: Camera, tracks: VideoTrack[]): Map<number, SideRole> {
+  const { length: L, width: W } = cam.size, seen = new Map<number, XY[]>(), secs = new Map<number, number>();
+  for (const p of paths) {
+    if (p.ball) continue;
+    for (let i = 0; i < p.t.length; i++) {
+      const at = toPitch(cam, p.u[i], p.v[i]);
+      if (!at) continue;
+      const no = splitNumber(p.no, p.t[i], tracks), list = seen.get(no);
+      if (list) list.push(at); else seen.set(no, [at]);
+      if (i > 0) secs.set(no, (secs.get(no) ?? 0) + Math.min(0.5, p.t[i] - p.t[i - 1]));
+    }
+  }
+  const out = new Map<number, SideRole>();
+  for (const [no, at] of seen) {
+    if ((secs.get(no) ?? 0) < SIDE_SECONDS) continue;
+    const side = at.filter(([x, y]) => y <= NEAR_LINE || y >= W - NEAR_LINE || x < -NEAR_LINE || x > L + NEAR_LINE);
+    if (side.length < at.length * SIDE_SHARE) continue;
+    const xs = at.map((a) => a[0]).sort((a, b) => a - b), off = at.map(([, y]) => Math.max(-y, y - W)).sort((a, b) => a - b);
+    const q = (a: number[], k: number) => a[Math.floor(k * (a.length - 1))];
+    const lo = q(xs, 0.02), hi = q(xs, 0.98), onePart = hi <= L / 2 + 3 || lo >= L / 2 - 3;
+    out.set(no, hi - lo >= RUNS && onePart && lo > -NEAR_LINE && hi < L + NEAR_LINE && Math.abs(q(off, 0.5)) <= 1.5 ? "assistant" : "outside");
+  }
+  return out;
+}

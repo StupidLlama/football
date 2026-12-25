@@ -1,7 +1,7 @@
 // v3.2 影片＋即時球場圖：場地校正（lib/pitch.ts）和「這一秒每個人在哪」（lib/livemap.ts）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dotsAt, footAt, lowerBound, matchRate, PathReader, pathTeams, splitNumber } from "../lib/livemap.ts";
+import { dotsAt, footAt, lowerBound, matchRate, PathReader, pathTeams, sideRoles, splitNumber } from "../lib/livemap.ts";
 import { calibrate, FULL_SIZE, LANDMARKS, toFrame, toPitch, type Click, type XY } from "../lib/pitch.ts";
 import type { VideoTrack } from "../lib/video.ts";
 
@@ -114,4 +114,23 @@ test("選到別次分析的檔案看得出來", () => {
   const paths = read(HEAD + row(5, 1, [30, 20]) + row(9, 2, [30, 20]));
   assert.equal(matchRate(paths, [track(1, { first_s: 5 }), track(2, { first_s: 9 }), track(101, { split_from: 1, split_at: 6 })]), 1);
   assert.equal(matchRate(paths, [track(1, { first_s: 60 }), track(2, { first_s: 80 })]), 0);
+});
+
+test("一直在邊線或場外的人：邊審、替補挑得出來，球員不會被誤認", () => {
+  const cam = camera(), secs = Array.from({ length: 41 }, (_, i) => i * 0.4);   // 16 秒
+  const walk = (no: number, at: (s: number) => XY) => secs.map((s) => row(s, no, at(s))).join("");
+  const paths = read(HEAD
+    + walk(1, (s) => [60 + s, -0.5])                           // 邊審：貼著近邊線、在半場裡跑
+    + walk(2, () => [52, 70])                                  // 替補：場外不動
+    + walk(3, (s) => [30 + s, s < 6 ? 1 : 20])                 // 邊鋒：貼邊線一陣子又進場
+    + walk(4, () => [0.5, 34])                                 // 守門員站在球門線上
+    + walk(5, (s) => [20 + 4 * s, 67.5])                       // 沿著邊線跑過半場：不是邊審
+    + secs.filter((s) => s < 3).map((s) => row(s, 6, [40, 0])).join(""));   // 丟球：時間太短不猜
+  assert.deepEqual([...sideRoles(paths, cam, [])], [[1, "assistant"], [2, "outside"], [5, "outside"]]);
+});
+
+test("切開的編號分開看：前半是球員、後半是場邊的人", () => {
+  const cam = camera(), secs = Array.from({ length: 101 }, (_, i) => i * 0.2);
+  const paths = read(HEAD + secs.map((s) => row(s, 1, s < 10 ? [40 + s, 30] : [40, 70])).join(""));
+  assert.deepEqual([...sideRoles(paths, cam, [track(1), track(101, { split_from: 1, split_at: 10 })])], [[101, "outside"]]);
 });

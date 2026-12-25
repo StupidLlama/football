@@ -2,12 +2,14 @@
 // v3.2 影片＋即時球場圖：選自己電腦上的影片和 Colab 存的 .stitched.csv，影片播到哪，球場圖就顯示那一刻每個人在哪。
 // 兩個檔案都只在這個瀏覽器裡打開（blob: 網址、File 物件），不上傳、不進資料庫；場地校正的點存在 localStorage。
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import { dotsAt, matchRate, PathReader, pathTeams, type Dot, type Path } from "@/lib/livemap";
+import { moveVideoTracks } from "@/lib/api";
+import { dotsAt, matchRate, PathReader, pathTeams, sideRoles, splitNumber, type Dot, type Path } from "@/lib/livemap";
 import { calibrate, FULL_SIZE, type Click, type Size } from "@/lib/pitch";
 import { useTeamView } from "@/lib/team";
-import { clock, type OurSide, type VideoTrack } from "@/lib/video";
+import { clock, notPlayer, type OurSide, type VideoTrack } from "@/lib/video";
 import { LivePitch, TEAM_COLOR } from "./live-pitch";
 import { PitchPoints } from "./pitch-points";
+import { useToast } from "./ui";
 
 type Clip = { url: string; name: string; key: string };
 const SPEEDS = [0.5, 1, 2, 4];
@@ -21,8 +23,10 @@ function loadPoints(key: string): { clicks: Click[]; size: Size } | null {
   } catch { return null; }
 }
 
-export function MatchMap({ fileName, tracks, our }: { fileName: string; tracks: VideoTrack[]; our: OurSide | null }) {
-  const { data } = useTeamView();
+export function MatchMap({ fileName, tracks, our, onMoved }: { fileName: string; tracks: VideoTrack[]; our: OurSide | null; onMoved: () => void }) {
+  const { data, isCoach, archived } = useTeamView();
+  const say = useToast();
+  const [busy, setBusy] = useState(false);
   const [clip, setClip] = useState<Clip | null>(null);
   const [paths, setPaths] = useState<Path[] | null>(null);
   const [reading, setReading] = useState<string | null>(null);
@@ -87,8 +91,15 @@ export function MatchMap({ fileName, tracks, our }: { fileName: string; tracks: 
   }, [playing, clip]);
 
   const fit = useMemo(() => (aspect ? calibrate(clicks, aspect, size) : null), [clicks, aspect, size]);
-  const teamOf = useMemo(() => (paths ? pathTeams(paths, tracks, our) : null), [paths, tracks, our]);
   const rate = useMemo(() => (paths ? matchRate(paths, tracks) : 1), [paths, tracks]);
+  // 看球場位置猜的：一直在邊線或場外的編號。對應過球員的不動
+  const sides = useMemo(() => (paths && fit && !marking && rate >= 0.5 ? sideRoles(paths, fit.camera, tracks) : null), [paths, fit, marking, rate, tracks]);
+  const teamOf = useMemo(() => {
+    if (!paths) return null;
+    const base = pathTeams(paths, tracks, our), named = new Set(tracks.filter((t) => t.player_id).map((t) => t.track_no));
+    return (p: Path, t: number) => { const no = splitNumber(p.no, t, tracks); return sides?.has(no) && !named.has(no) ? "other" : base(p, t); };
+  }, [paths, tracks, our, sides]);
+  const wrong = tracks.filter((t) => sides?.has(t.track_no) && !t.player_id && !notPlayer(t));
   const live = Boolean(clip && paths && aspect && fit && !marking);
   const dots = useMemo(() => (live && paths && fit && teamOf ? dotsAt(paths, time, fit.camera, tracks, teamOf) : []), [live, paths, fit, teamOf, tracks, time]);
 
@@ -101,6 +112,13 @@ export function MatchMap({ fileName, tracks, our }: { fileName: string; tracks: 
   const seek = (t: number) => { const el = video.current; if (!el) return; el.currentTime = t; setTime(t); };
   const toggle = () => { const el = video.current; if (!el) return; if (el.paused) void el.play().catch(() => setProblem("這個瀏覽器播不了這支影片")); else el.pause(); };
   const known = our === "A" || our === "B";
+  const moveOut = async () => {
+    setBusy(true);
+    try {
+      const r = await moveVideoTracks(wrong.map((t) => t.id), "other");
+      if (r.status === "ok") { say(`改好了：${wrong.length} 個編號不是場上球員`); onMoved(); } else say(r.detail ?? "改不了");
+    } finally { setBusy(false); }
+  };
   const csvName = fileName ? `${fileName.replace(/\.[^.]+$/, "")}.stitched.csv` : "影片檔名.stitched.csv";
 
   const frame = (overlay: ReactNode, cover: ReactNode) => (
@@ -135,7 +153,7 @@ export function MatchMap({ fileName, tracks, our }: { fileName: string; tracks: 
 
   const sel = selected === null ? null : dots.find((d) => d.no === selected) ?? null;
   const selPlayer = selected === null ? null : playerOf(selected);
-  const teamName = (d: Dot) => (d.team === "other" ? "不確定或不是球員" : d.team === "ours" ? "我們" : d.team === "theirs" ? "對手" : `${d.team} 隊`);
+  const teamName = (d: Dot) => (d.team === "other" ? (sides?.get(d.no) === "assistant" ? "可能是邊審" : sides?.has(d.no) ? "一直在場邊，不是場上球員" : "不確定或不是球員") : d.team === "ours" ? "我們" : d.team === "theirs" ? "對手" : `${d.team} 隊`);
   const H = aspect ? 1000 / aspect : 1;
 
   return (
@@ -207,6 +225,13 @@ export function MatchMap({ fileName, tracks, our }: { fileName: string; tracks: 
               </label>
               <button type="button" className="btn btn-line btn-sm" onClick={() => { video.current?.pause(); setMarking(true); }}>調整場地的點</button>
             </div>
+            {isCoach && !archived && wrong.length > 0 && (
+              <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+                <p style={{ margin: 0 }}>這 <b className="num">{wrong.length}</b> 個編號一直在邊線或場外，應該不是場上球員：<span className="num">{wrong.map((t) => t.track_no).join("、")}</span></p>
+                <div><button type="button" className="btn btn-main btn-sm" disabled={busy} onClick={() => { void moveOut(); }}>都改成「不是場上球員」</button></div>
+                <p className="faint" style={{ margin: 0, fontSize: 13 }}>點圖上的編號可以先看是誰。改錯了，在下面的編號清單勾起來就能移回去。</p>
+              </div>
+            )}
             </div>
           </div>
         </div>
