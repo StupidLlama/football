@@ -216,12 +216,14 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.1.2 角色、切編號、re-ID**：`role` 只能是 player／keeper／other，三邊一致（`domain/roles.py` 的 `ROLES`、0020 的 check、`web/lib/video.ts` 的 `TrackRole`）。切編號只能經過 `split_video_track`。re-ID 指紋跟每格位置一樣**只存在使用者 Drive**，不進網站和資料庫；`infra/video/reid.py` 的層名不要改（權重對不上，`tests/test_v312_fix.py` 有 torch 時會檢查）。
 - **v3.1 追蹤**：YOLO／ByteTrack 只在 `infra/video/tracker.py`（`ultralytics` 很大，函式裡才 import）；整理、分隊在 `domain/tracking.py`，門檻在 `[tracking]`。資料庫只存每個追蹤編號的摘要（`video_tracks`，最多 100 個、沒有畫面）；**每一格的位置不進資料庫**，存在使用者 Drive 的 `<影片>.tracks.csv`。`tracks_payload` 的欄位要跟 0017 `jsonb_to_recordset` 的欄位一樣（`tests/test_v31.py` 會檢查）。畫面位置白話 `screen_area` 有 Python 和 `web/lib/video.ts` 兩份，要一致。
 
-## 下一步（2026-12-24）
+## 下一步（2026-12-25）
+
+- **v3.1.2 已上線（2026-12-25 合併到 main）**：人像小圖、哪一隊是我們、猜誰不是球員、切編號、分隊鎖。0019～0021 已在 Supabase 執行、rls_test RLS OK；`POLICY_VERSION = 2026-12-24`。使用者要打標籤 `v3.1.2`。下一個 migration 是 0022。接下來：v3.1.3（分支做好、沒合併：斷線接著跑、不用 GPU 重算編號）→ v3.2。追蹤成績以三支片段平均為準（HOTA 約 43%、每場要修約 7,300 次），見 `docs/HANDOFF.md`。
 
 - **v3.1.2 追加：哪一隊是我們（Evan 2026-12-25 的點子，選「先放進 v3.1.2 再合併」）**：網站只有我們的球員，對手永遠對應不到。球隊管理員每支影片選一次（`match_videos.our_side`：A／B／unsure／還沒選），對手收起來、不算「還沒對應」、兩個都是對手的問題不問（`web/lib/video.ts` 的 `isOpponent`）。A、B 是每次分析各自編的，重新分析要重選。AI 分錯隊用 `move_video_tracks` 移。**0021 要先在 Supabase 執行，網站才讀得到影片**。
-- **v3.1.2 追加（同一分支，Evan「全部都做」）**：`domain/roles.py` 猜誰不是球員（門檻 `[roles]`，網站另外列「可能不是場上球員」）；0020 `split_video_track`（放大小圖切編號，小圖照時間分過去；Drive 的 CSV 不改，看 `split_from`／`split_at`）；re-ID `infra/video/reid.py`（每秒一格、512 bytes 存在 `.tracks.csv` 的 `emb`，`[tracking] reid_fps`、`[stitching] w_reid`；**還沒用真的權重跑過**，用 `analysis/stitch_eval.py --reid` 調）。0020 還沒在 Supabase 執行；v3.2 的 migration 變 0022（0021 是下面的「哪一隊是我們」）。
+- **v3.1.2 追加（同一分支，Evan「全部都做」）**：`domain/roles.py` 猜誰不是球員（門檻 `[roles]`，網站另外列「可能不是場上球員」）；0020 `split_video_track`（放大小圖切編號，小圖照時間分過去；Drive 的 CSV 不改，看 `split_from`／`split_at`）；re-ID `infra/video/reid.py`（每秒一格、512 bytes 存在 `.tracks.csv` 的 `emb`，`[tracking] reid_fps`、`[stitching] w_reid`；**還沒用真的權重跑過**，用 `analysis/stitch_eval.py --reid` 調）。v3.2 的 migration 變 0022（0021 是下面的「哪一隊是我們」）。
 - **v3.1.2 修正（同一分支）：分隊鎖＋跑動方向**：`domain/stitching.py` 的 `team_labels`（上衣只看色調、加權 2-means）、`team_run` 連續 8 格換隊就切、兩隊不接、`w_turn` 掉頭成本、速度用 1 秒最小平方法；`overlap_s` 緩衝區（Evan 的點子）實測略差預設 0；小圖用 `snapshots.main_team` 只挑主要隊伍。118577：要修 5671 → 4793、HOTA 41 → 46%。
-- **v3.1.2 人像小圖：做好在 `v3.1.2` 分支，還沒上線。** 使用者 2026-12-24 選「放在網站上」，四個決定：64×106、只給球隊管理員、30 天自動刪除、不放進下載資料；`POLICY_VERSION = 2026-12-24`（大家要重新同意）。0019 還沒在 Supabase 執行。照 `docs/V3_1_2_SETUP.md` 驗收。發現：看小圖會看到有些編號前後是不同的人（合併或 ByteTrack 換人），之後可能要做「把一個編號從某秒切開」。
+- **v3.1.2 人像小圖。** 使用者 2026-12-24 選「放在網站上」，四個決定：64×106、只給球隊管理員、30 天自動刪除、不放進下載資料；`POLICY_VERSION = 2026-12-24`（大家要重新同意）。發現：看小圖會看到有些編號前後是不同的人（合併或 ByteTrack 換人），之後可能要做「把一個編號從某秒切開」。
 
 - **v3.0 已上線（2026-12-22 合併到 main）。** 0015 早就在 Supabase 執行過，rls_test RLS OK；Colab 用 SoccerTrack v2 的 4 分鐘片段跑通（4096×1080 · 25 fps → 品質合格，網站即時更新）。合併前補了：解析度／幀率／長度不合格直接拒絕、處理中超過 10 分鐘沒回報顯示「可能斷線」、比賽頁直接顯示完整連線碼。**還沒驗收**：不合格影片（720p、很暗）會被拒絕、`evan` 看不到建立表單、同一場建兩次、還沒踢的比賽沒有影片分析；糊／晃／場地線門檻只用一支影片測過。使用者要打標籤 `v3.0`。
 - **v3.1 球員辨識與追蹤：已上線（2026-12-24 合併到 main）**；0017 已在 Supabase 執行、rls_test RLS OK；Colab T4 實跑成功（4 分鐘 4K 全景約 4 分鐘），對應球員重新整理還在。SoccerTrack 118577 打分數：預設 2560＋`config/bytetrack_potato.yaml`＋每秒 10 格，偵測率 93%，但編號切換很多（每 10 分鐘約 820 次、每人約 3.6 個編號／分鐘）→ v3.1.1 追蹤片段合併（`v3.1.1` 分支，另一個討論串）。使用者決定政策不升版本、`video_tracks` 不放進下載資料（等 v3.2）。使用者要打標籤 `v3.1`。下一版 v3.2 場地 4 點校正、跑動距離、熱區圖。

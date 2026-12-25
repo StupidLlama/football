@@ -103,5 +103,5 @@ npm.cmd run dev
 
 ## 5. 合併（使用者說好之後）
 
-- [ ] 合併到 main、Vercel 部署成功
+- [x] 合併到 main（2026-12-25）、Vercel 部署成功
 - [ ] 打標籤 `v3.1.2`（release 內容由 Claude 提供）

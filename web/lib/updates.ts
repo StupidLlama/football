@@ -13,7 +13,7 @@ export type Update = {
 
 export const UPDATES: Update[] = [
   {
-    version: "v3.1.2", date: "2026-12-24", title: "追蹤編號有小圖了", big: false,
+    version: "v3.1.2", date: "2026-12-25", title: "追蹤編號有小圖了", big: false,
     items: [
       "球隊管理員在比賽頁看得到每個追蹤編號的小圖（題目裡也有），看圖就知道是誰；點一下可以放大。",
       "追蹤比較不會把兩隊的人接成同一個編號；裁判、場邊的人另外列在「可能不是場上球員」。",
