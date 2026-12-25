@@ -131,6 +131,18 @@ test("一直在邊線或場外的人：邊審、替補挑得出來，球員不�
   assert.deepEqual([...sideRoles(paths, cam, [])], [[1, "assistant"], [2, "outside"], [5, "outside"]]);
 });
 
+test("邊審站斜對角：站錯半場的不是，站著沒跑的也認得；同一條線同時只有一個", () => {
+  const cam = camera(), secs = Array.from({ length: 101 }, (_, i) => i * 0.4);   // 40 秒
+  const walk = (no: number, at: (s: number) => XY, from = 0, to = 40) => secs.filter((s) => s >= from && s <= to).map((s) => row(s, no, at(s))).join("");
+  const paths = read(HEAD
+    + walk(1, (s) => [60 + s, -0.5])                           // 近邊線、右半
+    + walk(2, (s) => [10 + s, 67.5], 0, 15)                    // 遠邊線、左半
+    + walk(3, () => [45, 67.2], 18, 40)                        // 同一個人換了編號，站著等
+    + walk(4, () => [30, 68.5], 20, 38)                        // 同時站在旁邊的替補
+    + walk(5, (s) => [60 + s, 67.5], 0, 20));                  // 遠邊線、右半熱身的人
+  assert.deepEqual([...sideRoles(paths, cam, [])].sort((a, b) => a[0] - b[0]), [[1, "assistant"], [2, "assistant"], [3, "assistant"], [4, "outside"], [5, "outside"]]);
+});
+
 test("切開的編號分開看：前半是球員、後半是場邊的人", () => {
   const cam = camera(), secs = Array.from({ length: 101 }, (_, i) => i * 0.2);
   const paths = read(HEAD + secs.map((s) => row(s, 1, s < 10 ? [40 + s, 30] : [40, 70])).join(""));

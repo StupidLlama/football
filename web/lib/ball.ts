@@ -7,7 +7,7 @@ import { footAt, splitNumber, type Path } from "./livemap.ts";
 import { rayAt, toPitch, type Camera, type XY } from "./pitch.ts";
 import type { VideoTrack } from "./video.ts";
 
-export type BallAt = { at: XY; z: number; how: "seen" | "feet" | "guess" };
+export type BallAt = { at: XY; z: number; how: "seen" | "feet" | "guess"; px?: { u: number; v: number } };      // px = 在影片畫面上的位置（真的看到才有）
 /** 一次碰球：誰、什麼時候、在哪裡。air = 這一腳踢出去以後最高飛幾公尺（地滾球 0）。 */
 export type Touch = { no: number; from: number; to: number; at: XY; air: number };
 type Spot = { t: number; u: number; v: number };
@@ -226,7 +226,10 @@ export function ballAt(play: BallPlay, t: number, feet: (no: number, t: number) 
   let lo = 0, hi = flights.length;
   while (lo < hi) { const m = (lo + hi) >> 1; if (flights[m].to < t) lo = m + 1; else hi = m; }
   const b = flights[lo], a = flights[lo - 1];
-  if (b && t >= b.from) { const p = b.pos(t); return { at: [p[0], p[1]], z: p[2], how: "seen" }; }
+  if (b && t >= b.from) {
+    const p = b.pos(t), i = Math.max(1, b.spots.findIndex((s) => s.t >= t)), s0 = b.spots[i - 1], s1 = b.spots[i], w = (t - s0.t) / (s1.t - s0.t);
+    return { at: [p[0], p[1]], z: p[2], how: "seen", px: { u: s0.u + (s1.u - s0.u) * w, v: s0.v + (s1.v - s0.v) * w } };
+  }
   if (!a || !b) return null;
   const gap = b.from - a.to, hold = a.end && b.start && a.end.no === b.start.no ? a.end.no : null;
   if (hold !== null && gap <= HOLD) { const at = feet(hold, t); if (at) return { at, z: RADIUS, how: "feet" }; }

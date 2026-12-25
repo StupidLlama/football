@@ -122,9 +122,10 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
     return dotsAt(paths, time, fit.camera, tracks, teamOf).map((d) => {
       if (d.no === ref) return { ...d, team: "referee" as const };
       const k = keeperAt(keepers, d.no, time);
-      return k ? { ...d, keeper: true, team: k.team ? teamName(k.team) : d.team } : d;
+      if (k) return { ...d, keeper: true, team: k.team ? teamName(k.team) : d.team };
+      return d.team === "other" && sides?.get(d.no) === "assistant" ? { ...d, assistant: true } : d;
     });
-  }, [live, paths, fit, teamOf, tracks, refs, keepers, our, time]);
+  }, [live, paths, fit, teamOf, tracks, refs, keepers, sides, our, time]);
 
   // ---- 球：現在在哪、剛剛怎麼飛、最近幾次是誰碰到 ----
   /** 某個編號第 t 秒的腳在球場哪裡。 */
@@ -159,7 +160,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
     const id = tracks.find((t) => t.track_no === no)?.player_id;
     return id ? data.players.find((p) => p.id === id) ?? null : null;
   }, [tracks, data.players]);
-  const labelOf = useCallback((d: Dot) => { if (d.team === "referee") return "裁"; const p = playerOf(d.no); return !p && d.keeper ? "門" : p ? String(p.jersey_number ?? p.name.slice(0, 1)) : String(d.no); }, [playerOf]);
+  const labelOf = useCallback((d: Dot) => { if (d.team === "referee") return "R"; if (d.keeper) return "GK"; const p = playerOf(d.no); return !p && d.assistant ? "AR" : p ? String(p.jersey_number ?? p.name.slice(0, 1)) : String(d.no); }, [playerOf]);
 
   const seek = (t: number) => { const el = video.current; if (!el) return; el.currentTime = t; setTime(t); };
   const toggle = () => { const el = video.current; if (!el) return; if (el.paused) void el.play().catch(() => setProblem("這個瀏覽器播不了這支影片")); else el.pause(); };
@@ -310,9 +311,10 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
                   <g key={d.no} transform={`translate(${d.u * 1000} ${d.v * H})`}>
                     <ellipse rx={d.h * H * 0.32} ry={d.h * H * 0.12} fill="none" stroke={d.no === selected ? "#FFFFFF" : TEAM_COLOR[d.team]}
                              strokeWidth={d.no === selected ? 2.5 : 1.5} vectorEffect="non-scaling-stroke" />
-                    {d.no === selected && <text className="num" y={-d.h * H - 4} textAnchor="middle" fontSize="16" fill="#FFFFFF" stroke="#0B1220" strokeWidth="3" paintOrder="stroke">{labelOf(d)}</text>}
+                    {(d.no === selected || d.keeper || d.assistant || d.team === "referee") && <text className="num" y={-d.h * H - 4} textAnchor="middle" fontSize="16" fill="#FFFFFF" stroke="#0B1220" strokeWidth="3" paintOrder="stroke">{labelOf(d)}</text>}
                   </g>
                 ))}
+                {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" stroke="#FFFFFF" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
               </svg>,
               <button type="button" className="frame-pad" style={{ cursor: "pointer" }} onClick={toggle} aria-label={playing ? "暫停" : "播放"} />,
             )}
@@ -325,11 +327,11 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
             <div className="legend-row">
               <span><i style={{ background: TEAM_COLOR.ours }} />{known ? "我們" : "A 隊"}</span>
               <span><i style={{ background: TEAM_COLOR.theirs }} />{known ? "對手" : "B 隊"}</span>
-              {refs.length > 0 && <span><i style={{ background: TEAM_COLOR.referee }} />主審</span>}
-              <span><i style={{ background: TEAM_COLOR.other }} />不確定、邊審</span>
-              {keepers.length > 0 && <span><i style={{ border: `2px solid ${TEAM_COLOR.ours}` }} />門 = 守門員</span>}
+              {refs.length > 0 && <span><i style={{ background: TEAM_COLOR.referee }} />R = 主審</span>}
+              <span><i style={{ background: TEAM_COLOR.other }} />AR = 邊審，淡灰 = 不確定</span>
+              {keepers.length > 0 && <span><i style={{ border: `2px solid ${TEAM_COLOR.ours}` }} />GK = 守門員</span>}
               <span><i style={{ background: "#FFFFFF" }} />球</span>
-              {play && play.flights.some((f) => f.top > 1) && <span><i style={{ background: "#FFFFFF", margin: "0 4px", boxShadow: "0 0 0 2px var(--bg), 0 0 0 4px var(--orange)" }} />球在空中，越高越大（高度是推算的）</span>}
+              {play && play.flights.some((f) => f.top > 1) && <span><i style={{ background: "#FFFFFF", margin: "0 4px", boxShadow: "0 0 0 2px var(--bg), 0 0 0 4px #FFFFFF" }} />球在空中，越高越大（高度是推算的）</span>}
             </div>
             {play && play.flights.length > 0 ? (
               <div className="chips" style={{ alignItems: "center", fontSize: 14 }}>

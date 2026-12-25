@@ -1,6 +1,6 @@
 "use client";
 // v3.2 即時球場圖（SVG）：線和點都用公尺，靠鏡頭的邊線在下面（跟影片看到的上下左右一樣）。
-// v3.3：球（飛得越高畫得越大，外面多一圈橘色）、最近幾秒的軌跡、最近幾次傳球的線、守門員。
+// v3.3：球（飛得越高畫得越大，外面多一圈白色）、最近幾秒的軌跡、最近幾次傳球的線；GK 守門員、R 主審、AR 邊審。
 import type { ReactNode } from "react";
 import type { BallAt } from "@/lib/ball";
 import type { Dot, Team } from "@/lib/livemap";
@@ -45,7 +45,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
   ball: BallAt | null; trail: XY[][]; passes: PassLine[];
 }) {
   const y = (v: number) => size.width - v;
-  const rank = (d: Dot) => (d.no === selected ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面
+  const rank = (d: Dot) => (d.no === selected ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
   const high = ball !== null && ball.z >= IN_AIR, big = ball ? 1 + Math.min(1.8, Math.max(0, ball.z) * 0.16) : 1;
   return (
     <PitchBase size={size} label="這一刻每個人和球在球場上的位置，下面是靠鏡頭的那一邊">
@@ -66,14 +66,14 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
       {[...dots].sort((a, b) => rank(a) - rank(b)).map((d) => (
         <g key={d.no} className="live-dot" transform={`translate(${d.at[0].toFixed(2)} ${y(d.at[1]).toFixed(2)})`}
            onClick={() => onSelect(d.no === selected ? null : d.no)}>
-          <circle r={d.no === selected ? 2.9 : 2.2} fill={d.keeper ? DARK : TEAM_COLOR[d.team]} fillOpacity={d.team === "other" ? 0.55 : 1}
+          <circle r={d.no === selected ? 2.9 : 2.2} fill={d.keeper ? DARK : TEAM_COLOR[d.team]} fillOpacity={d.team === "other" && !d.assistant ? 0.55 : 1}
                   stroke={d.no === selected || isNamed(d.no) ? "#FFFFFF" : d.keeper ? TEAM_COLOR[d.team] : DARK} strokeWidth={d.no === selected ? 0.6 : d.keeper ? 0.55 : isNamed(d.no) ? 0.45 : 0.3} />
-          <text className="num" textAnchor="middle" dominantBaseline="central" fontSize={d.keeper ? 2.2 : 2.5} fontWeight={d.keeper ? 700 : undefined} fill={d.keeper ? TEAM_COLOR[d.team] : DARK}>{labelOf(d)}</text>
+          <text className="num" textAnchor="middle" dominantBaseline="central" fontSize={2.5} fontWeight={d.keeper || d.assistant || d.team === "referee" ? 700 : undefined} fill={d.keeper ? TEAM_COLOR[d.team] : DARK}>{labelOf(d)}</text>
         </g>
       ))}
       {ball && (
-        <g transform={`translate(${ball.at[0].toFixed(2)} ${y(ball.at[1]).toFixed(2)})`} pointerEvents="none" opacity={ball.how === "guess" ? 0.55 : 1}>
-          {high && <circle r={big + 0.9} fill="none" stroke="#F59E0B" strokeWidth={0.5} />}
+        <g transform={`translate(${ball.at[0].toFixed(2)} ${y(ball.at[1]).toFixed(2)})`} pointerEvents="none">
+          {high && <circle r={big + 0.9} fill="none" stroke="#FFFFFF" strokeWidth={0.5} />}
           <circle r={big} fill="#FFFFFF" stroke={DARK} strokeWidth="0.3" />
           {high && <text className="num" y={-big - 1.9} textAnchor="middle" fontSize="3" fontWeight="600" fill="#FFFFFF" stroke={DARK} strokeWidth="0.7" paintOrder="stroke">{Math.round(ball.z)} m</text>}
         </g>

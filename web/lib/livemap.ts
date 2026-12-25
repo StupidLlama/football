@@ -132,7 +132,7 @@ export function footAt(p: Path, t: number): { u: number; v: number; h: number } 
   return w ? { u: u / w, v: v / w, h: h / w } : null;
 }
 
-export type Dot = { no: number; team: Team; at: XY; u: number; v: number; h: number; keeper?: boolean };
+export type Dot = { no: number; team: Team; at: XY; u: number; v: number; h: number; keeper?: boolean; assistant?: boolean };
 
 /** 第 t 秒場上每個人的位置。球另外算（lib/ball.ts）：它會飛，不能當成站在地上。 */
 export function dotsAt(paths: Path[], t: number, cam: Camera, tracks: VideoTrack[], teamOf: (p: Path, t: number) => Team): Dot[] {
@@ -153,10 +153,13 @@ const NEAR_LINE = 2;      // 離邊線幾公尺以內算「在邊線上」（遠
 const SIDE_SHARE = 0.7;   // 看得到的時間有這麼多比例在邊線上或場外 → 不是場上球員
 const SIDE_SECONDS = 5;   // 看得到的時間太短不猜：球員也會去邊線丟球
 const RUNS = 8;           // 沿著邊線跑動超過幾公尺，而且貼著線、只在半場 → 可能是邊審
+const ON_LINE: XY = [-2, 1.5];   // 邊審平常站的地方：線內 2 公尺到線外 1.5 公尺（再外面是替補、球隊的人）
 
-/** 每個編號（切過的分開算）是不是一直在邊線或場外。球員會進場，邊審、替補、撿球的人不會。球門線上不算：守門員會站在那裡。 */
+/** 每個編號（切過的分開算）是不是一直在邊線或場外。球員會進場，邊審、替補、撿球的人不會。球門線上不算：守門員會站在那裡。
+ *  邊審一條邊線只有一個、只跑半場，而且兩個人站斜對角：所以先看會跑的那幾個決定是哪一條對角線，
+ *  站錯半場的不是邊審；同一條線、同一個半場，只是剛好站著沒跑的，也是他（追蹤編號會換）。 */
 export function sideRoles(paths: Path[], cam: Camera, tracks: VideoTrack[]): Map<number, SideRole> {
-  const { length: L, width: W } = cam.size, seen = new Map<number, XY[]>(), secs = new Map<number, number>();
+  const { length: L, width: W } = cam.size, seen = new Map<number, XY[]>(), secs = new Map<number, number>(), when = new Map<number, XY>();
   for (const p of paths) {
     if (p.ball) continue;
     for (let i = 0; i < p.t.length; i++) {
@@ -164,10 +167,13 @@ export function sideRoles(paths: Path[], cam: Camera, tracks: VideoTrack[]): Map
       if (!at) continue;
       const no = splitNumber(p.no, p.t[i], tracks), list = seen.get(no);
       if (list) list.push(at); else seen.set(no, [at]);
+      const w = when.get(no);
+      when.set(no, w ? [Math.min(w[0], p.t[i]), Math.max(w[1], p.t[i])] : [p.t[i], p.t[i]]);
       if (i > 0) secs.set(no, (secs.get(no) ?? 0) + Math.min(0.5, p.t[i] - p.t[i - 1]));
     }
   }
   const out = new Map<number, SideRole>();
+  const near: { no: number; far: boolean; right: boolean; runs: boolean; secs: number; when: XY }[] = [];
   for (const [no, at] of seen) {
     if ((secs.get(no) ?? 0) < SIDE_SECONDS) continue;
     const side = at.filter(([x, y]) => y <= NEAR_LINE || y >= W - NEAR_LINE || x < -NEAR_LINE || x > L + NEAR_LINE);
@@ -175,7 +181,18 @@ export function sideRoles(paths: Path[], cam: Camera, tracks: VideoTrack[]): Map
     const xs = at.map((a) => a[0]).sort((a, b) => a - b), off = at.map(([, y]) => Math.max(-y, y - W)).sort((a, b) => a - b);
     const q = (a: number[], k: number) => a[Math.floor(k * (a.length - 1))];
     const lo = q(xs, 0.02), hi = q(xs, 0.98), onePart = hi <= L / 2 + 3 || lo >= L / 2 - 3;
-    out.set(no, hi - lo >= RUNS && onePart && lo > -NEAR_LINE && hi < L + NEAR_LINE && Math.abs(q(off, 0.5)) <= 1.5 ? "assistant" : "outside");
+    out.set(no, "outside");
+    if (onePart && lo > -NEAR_LINE && hi < L + NEAR_LINE && q(off, 0.5) >= ON_LINE[0] && q(off, 0.5) <= ON_LINE[1])
+      near.push({ no, far: at.filter(([, y]) => y > W / 2).length > at.length / 2, right: q(xs, 0.5) > L / 2, runs: hi - lo >= RUNS, secs: secs.get(no)!, when: when.get(no)! });
+  }
+  // 兩種站法：靠鏡頭的右半＋遠的左半，或反過來。會跑的人加起來比較久的那一種才對
+  const lean = near.reduce((n, a) => n + (a.runs ? (a.far !== a.right ? a.secs : -a.secs) : 0), 0);
+  const picked: typeof near = [];
+  for (const a of near.filter((x) => lean !== 0 && (x.far !== x.right) === lean > 0).sort((x, y) => Number(y.runs) - Number(x.runs) || y.secs - x.secs)) {
+    const both = picked.filter((b) => b.far === a.far).reduce((n, b) => n + Math.max(0, Math.min(a.when[1], b.when[1]) - Math.max(a.when[0], b.when[0])), 0);
+    if (both > (a.when[1] - a.when[0]) / 2) continue;       // 同一條邊線同時已經有一個邊審了
+    picked.push(a);
+    out.set(a.no, "assistant");
   }
   return out;
 }
