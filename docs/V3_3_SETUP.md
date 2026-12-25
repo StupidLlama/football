@@ -56,7 +56,7 @@ py -m modal run infra/cloud/modal_app.py --video 118577.mp4
    - `http://localhost:3000/drive-callback`
    - `https://football-analysis-potato.vercel.app/drive-callback`
 5. 複製「用戶端編號」（結尾是 `.apps.googleusercontent.com`，公開的值）。**用戶端密鑰用不到，不要貼到任何地方。**
-6. 在 `web/.env.local` 加一行：`NEXT_PUBLIC_GOOGLE_CLIENT_ID=剛剛複製的編號`，重新 `npm.cmd run dev`。
+6. 在 `web/.env.local` 加一行：`NEXT_PUBLIC_GOOGLE_CLIENT_ID=剛剛複製的編號`，在終端機按 Ctrl+C 停掉網站，再重新 `npm.cmd run dev`（一定要重開：安全標頭只在啟動時讀一次，不重開會連不到 Google）。
 7. 用測試隊打開一場已經踢完的比賽 → 選 `118577.mp4` →「上傳到我的 Google Drive」→ 允許。
 
 驗收：Drive 出現「Football Analysis Potato」資料夾和影片；上傳到一半關掉 Wi-Fi 再打開會接著傳；按「暫停」→「接著上傳」；Google 視窗按取消會說沒有允許；同一支再傳一次會馬上完成；上傳完網站還是登入狀態。
