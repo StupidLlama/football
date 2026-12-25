@@ -63,7 +63,10 @@ test("雲端分析：格式不對不送、鑰匙少一把就當作沒設定", ()
   }
   const env = { MODAL_START_URL: "https://me--football-potato-start.modal.run", MODAL_KEY: "wk-1", MODAL_SECRET: "ws-1" };
   assert.equal(cloudConfig(env)?.headers["Modal-Key"], "wk-1");
+  assert.ok(cloudConfig({ ...env, MODAL_START_URL: "https://me--football-potato-start.us-east.modal.run" }));   // Modal 會在網址加上地區
   assert.equal(cloudConfig({ ...env, MODAL_SECRET: "" }), null);
+  assert.equal(cloudConfig({ ...env, MODAL_START_URL: "https://modal.run.evil.test" }), null);
+  assert.equal(cloudConfig({ ...env, MODAL_START_URL: "http://me.modal.run" }), null);
   assert.equal(cloudConfig({ ...env, MODAL_START_URL: "https://evil.test/x.modal.run" }), null);
   assert.equal(waitText(null), "");
   assert.equal(waitText(90 * 60), "大約 45 分鐘");

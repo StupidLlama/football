@@ -18,7 +18,7 @@ export function cloudConfig(env: Record<string, string | undefined>): { url: str
   const url = (env.MODAL_START_URL ?? "").trim();
   const key = (env.MODAL_KEY ?? "").trim();
   const secret = (env.MODAL_SECRET ?? "").trim();
-  if (!/^https:\/\/[a-z0-9-]+\.modal\.run\/?$/.test(url) || !key || !secret) return null;
+  if (!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.modal\.run\/?$/.test(url) || !key || !secret) return null;
   return { url, headers: { "Modal-Key": key, "Modal-Secret": secret, "content-type": "application/json" } };
 }
 
