@@ -2,7 +2,7 @@
 
 用法（在專案資料夾）：
     py -m modal run infra/cloud/modal_app.py --video 118577.mp4
-做的事：影片傳到你自己的 Modal 空間 → 三種顯示卡各跑前 60 秒比速度和價錢 → 用最便宜的跑完整支 →
+做的事：影片傳到你自己的 Modal 空間 → 兩種顯示卡各跑前 60 秒比速度和價錢 → 用最便宜的跑完整支 →
 結果存回影片旁邊 → 把雲端上的影片刪掉（中途出錯也會刪）。
 """
 import sys
@@ -31,6 +31,7 @@ image = (
 for name in ("domain", "stats", "adapters", "infra", "config"):
     image = image.add_local_dir(ROOT / name, f"/app/{name}", ignore=["**/__pycache__/**", "**/*.pyc"])
 
+WAIT_S = 240      # 等一張顯示卡最多幾秒：2026-12-26 試跑時 L4 排隊 15 分鐘以上都排不到
 # timeout：跑太久自動停，不會一直燒錢；scaledown_window：跑完 2 秒就關機
 SAFE = {"image": image, "cpu": CPU_CORES, "memory": MEMORY_GIB * 1024, "scaledown_window": 2, "max_containers": 1}
 
@@ -47,7 +48,7 @@ def number(csv: bytes, width: int, height: int) -> dict:
 
 
 @app.local_entrypoint()
-def main(video: str, gpus: str = "T4,L4,A10", seconds: int = 60, size: str = "4096x1080"):
+def main(video: str, gpus: str = "T4,A10", seconds: int = 60, size: str = "4096x1080"):
     path = Path(video)
     if not path.is_file():
         raise SystemExit(f"Cannot find {path}")
@@ -65,9 +66,11 @@ def main(video: str, gpus: str = "T4,L4,A10", seconds: int = 60, size: str = "40
         results = {}
         for gpu, call in calls.items():
             try:
-                results[gpu] = call.get()
-            except Exception as e:  # noqa: BLE001  一種卡失敗，其他的照樣比
-                print(f"    {gpu} failed: {type(e).__name__}: {str(e)[:200]}")
+                results[gpu] = call.get(timeout=WAIT_S)
+                print(f"    {gpu} done")
+            except Exception as e:  # noqa: BLE001  一種卡失敗或排隊太久，其他的照樣比
+                call.cancel()
+                print(f"    {gpu} skipped: {type(e).__name__}: {str(e)[:200]}")
         if not results:
             raise SystemExit("All of them failed. Paste the lines above to Claude.")
         best = cheapest(results)

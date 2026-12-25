@@ -27,7 +27,7 @@ py -m modal run infra/cloud/modal_app.py --video 118577.mp4
 
 5. 把 `copy from here` 到 `to here` 中間貼給 Claude。
 
-它做的事：影片傳到你自己的 Modal 空間 → 三種顯示卡各跑前 60 秒 → 用整場最便宜的跑完整支 → 結果存成 `118577.cloud.tracks.csv`、`118577.cloud.stitched.csv` → **刪掉雲端上的影片**。
+它做的事：影片傳到你自己的 Modal 空間 → T4、A10 各跑前 60 秒（L4 常常排不到，一張卡等超過 4 分鐘就跳過） → 用整場最便宜的跑完整支 → 結果存成 `118577.cloud.tracks.csv`、`118577.cloud.stitched.csv` → **刪掉雲端上的影片**。
 
 - 只上傳影片和五個程式資料夾；`data/`、`.env`、`.streamlit/` 不會上去。
 - 只用公開的測試片段試；自己球隊的影片要等隱私權政策改好（第 6 步）。
