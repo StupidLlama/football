@@ -198,6 +198,30 @@ def test_failures_tell_the_website_without_file_names(error, why):
     assert out["why"] == why and sent[-1]["p_status"] == "failed" and "secret" not in str(sent) and not store.folder.exists()
 
 
+def test_connection_check_never_touches_the_video_or_the_website_data(google):
+    """測試連線：讀小檔、原樣寫回去、用不存在的權杖問網站一次。沒有下載影片、沒有開顯示卡。"""
+    google.data = b"potato 123"
+    google.drops = 0
+    asked = []
+
+    def send(conn, payload):
+        asked.append(conn["token"])
+        return {"status": "not_found"}
+
+    ask = {"check": True, "file_id": JOB["file_id"], "google": JOB["google"]}
+    assert job.check(ask, send=send) == {"status": "ok", "drive": "", "reply": "new-file", "site": True}
+    assert google.saved["body"] == b"potato 123" and google.saved["meta"]["appProperties"]["potatoKind"] == "test"
+    assert asked == ["pv_" + "0" * 64]                                  # 不是真的權杖：什麼都改不到
+    assert job.check({"check": True}) == {"status": "ok"}               # 只問鑰匙：不碰 Drive、不碰網站
+    assert job.check(ask | {"file_id": "../x"}) == {"status": "invalid"}
+    google.data = b"x" * 5000
+    assert "不是測試用" in job.check(ask, send=send)["drive"]             # 不會不小心讀整支影片
+    google.code = 401
+    assert "過期" in job.check(ask, send=send)["drive"]
+    service = (ROOT / "infra/cloud/service.py").read_text(encoding="utf-8")
+    assert service.index('job.get("check") is True') < service.index("analyse.spawn(")
+
+
 def test_only_well_formed_jobs_start():
     assert job.valid(JOB)
     for bad in ({}, JOB | {"file_id": "../x"}, JOB | {"token": "pv_1"}, JOB | {"google": "a b" * 20}, JOB | {"video_id": 5}, []):

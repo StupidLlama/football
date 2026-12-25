@@ -30,6 +30,30 @@ def valid(job: dict) -> bool:
     return isinstance(job, dict) and all(isinstance(job.get(k), str) and rule.fullmatch(job[k]) for k, rule in rules.items())
 
 
+def check(job: dict, send=None, store=drive) -> dict:
+    """測試連線：不下載影片、不用顯示卡、不改網站上的任何資料。
+    只有 {"check": true} = 問「鑰匙對不對」；再加 file_id、google = 連 Drive 的讀寫、回報網站都試一次。"""
+    if "file_id" not in job:
+        return {"status": "ok"}
+    if not all(isinstance(job.get(k), str) and r.fullmatch(job[k]) for k, r in (("file_id", FILE_ID), ("google", GOOGLE_TOKEN))):
+        return {"status": "invalid"}
+    from analysis import run_job
+    out = {"status": "ok", "drive": "", "reply": "", "site": False}
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            out["reply"] = store.echo(job["google"], job["file_id"], Path(folder))
+    except drive.DriveProblem as e:
+        out["drive"] = str(e)
+    except Exception as e:  # noqa: BLE001
+        out["drive"] = f"連不到 Google Drive（{type(e).__name__}）"
+    try:      # 用一組不存在的權杖回報：網站回「找不到」就代表連得到，而且什麼都不會改
+        answer = (send or run_job.send)(run_job.parse_connection("pv_" + "0" * 64), {"p_status": "processing", "p_progress": 0})
+        out["site"] = answer.get("status") == "not_found"
+    except Exception as e:  # noqa: BLE001
+        print(f"site not reached: {type(e).__name__}")
+    return out
+
+
 def analyse(job: dict, keep: Callable[[str, Path], None], run=None, send=None, store=drive) -> dict:
     """跑一次分析。keep(video_id, 檔案)：結果放不回 Drive 時先留著。run、send、store 測試時可以換掉。"""
     from analysis import run_job

@@ -10,12 +10,12 @@ import { findReferee, refereeAt, refereePlan, sideOf, type RefPlan } from "@/lib
 import { useTeamView } from "@/lib/team";
 import { clock, isOpponent, notPlayer, type OurSide, type VideoTrack } from "@/lib/video";
 import { LivePitch, TEAM_COLOR } from "./live-pitch";
+import { PlayBar } from "./play-bar";
 import { PitchPoints } from "./pitch-points";
 import { useToast } from "./ui";
 import { CloseUp, PlayerChoices } from "./who-is-this";
 
 type Clip = { url: string; name: string; key: string };
-const SPEEDS = [0.5, 1, 2, 4];
 
 /** 記住這支影片點過的點（同一個檔名＋大小就是同一支）。 */
 function loadPoints(key: string): { clicks: Click[]; size: Size } | null {
@@ -187,18 +187,8 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
     </div>
   );
   const controls = (
-    <div className="play-row">
-      <button type="button" className="btn btn-main btn-sm" onClick={toggle}>{playing ? "暫停" : "播放"}</button>
-      <button type="button" className="btn btn-line btn-sm num" aria-label="倒退 5 秒" onClick={() => seek(Math.max(0, time - 5))}>−5</button>
-      <button type="button" className="btn btn-line btn-sm num" aria-label="快轉 5 秒" onClick={() => seek(Math.min(length || time + 5, time + 5))}>+5</button>
-      <input type="range" min={0} max={length || 1} step={0.1} value={Math.min(time, length || 1)} aria-label="影片時間" aria-valuetext={clock(time)}
-             onChange={(e) => seek(Number(e.target.value))} />
-      <span className="num" style={{ fontSize: 14 }}>{clock(time)} / {clock(length)}</span>
-      <select className="field" style={{ width: 84 }} aria-label="播放速度" value={speed}
-              onChange={(e) => { if (video.current) video.current.playbackRate = Number(e.target.value); }}>
-        {SPEEDS.map((s) => <option key={s} value={s}>{s} 倍</option>)}
-      </select>
-    </div>
+    <PlayBar playing={playing} time={time} length={length} speed={speed} onToggle={toggle} onSeek={seek}
+             onSpeed={(x) => { if (video.current) video.current.playbackRate = x; }} />
   );
 
   const sel = selected === null ? null : dots.find((d) => d.no === selected) ?? null;
@@ -266,10 +256,12 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
 
       {clip && !marking && (
         <div className={`live-view${aspect && aspect < 2.2 ? " side" : ""}`}
-             onKeyDown={(e) => {   // 左右鍵 = 前後 5 秒（在輸入欄、時間軸、選單裡不搶）
-               if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || (e.target as HTMLElement).closest("input,select")) return;
+             onKeyDown={(e) => {   // 左右鍵 = 前後 5 秒，空白鍵 = 播放／暫停（在輸入欄、時間軸、選單、按鈕上不搶）
+               const on = e.target as HTMLElement, arrow = e.key === "ArrowLeft" || e.key === "ArrowRight";
+               if (on.closest("input,select") || (!arrow && (e.key !== " " || on.closest("button,summary,a")))) return;
                e.preventDefault();
-               seek(Math.max(0, Math.min(length || 0, time + (e.key === "ArrowLeft" ? -5 : 5))));
+               if (!arrow) toggle();
+               else seek(Math.max(0, Math.min(length || 0, time + (e.key === "ArrowLeft" ? -5 : 5))));
              }}>
           <div className="stack" style={{ gap: 8 }}>
             {frame(

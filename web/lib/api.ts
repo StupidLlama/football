@@ -603,8 +603,8 @@ export async function cloudReady(): Promise<boolean> {
   try { return ((await (await fetch("/api/analyse")).json()) as { ready?: boolean }).ready === true; } catch { return false; }
 }
 
-/** v3.3 請雲端開始分析 Drive 裡的影片。經過網站自己的伺服器：雲端的鑰匙不能給瀏覽器看到。 */
-export async function startCloudJob(match: string, file: string, google: string): Promise<RpcResult> {
+/** 呼叫網站自己的 /api/analyse：雲端的鑰匙不能給瀏覽器看到，所以經過伺服器。 */
+async function callAnalyse<T extends RpcResult>(body: object): Promise<T | RpcResult> {
   const { data } = await supabase().auth.getSession();
   const token = data.session?.access_token;
   if (!token) return { status: "unauthenticated" };
@@ -612,13 +612,23 @@ export async function startCloudJob(match: string, file: string, google: string)
     const r = await fetch("/api/analyse", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ match, file, google }),
+      body: JSON.stringify(body),
     });
-    return (await r.json()) as RpcResult;
+    return (await r.json()) as T;
   } catch {
-    return { status: "error", detail: "連不到伺服器，請稍後再試。影片已經在你的 Drive，不用重新上傳。" };
+    return { status: "error", detail: "連不到網站的伺服器，請稍後再試。" };
   }
 }
+
+/** v3.3 請雲端開始分析 Drive 裡的影片。 */
+export const startCloudJob = (match: string, file: string, google: string): Promise<RpcResult> => callAnalyse({ match, file, google });
+
+/** v3.3 上傳之前先問：雲端連得到、鑰匙對嗎？不建立分析、不開顯示卡。 */
+export const pingCloud = (match: string): Promise<RpcResult> => callAnalyse({ check: true, match });
+
+export type CloudCheck = RpcResult & { drive?: string; reply?: string; site?: boolean };
+/** v3.3 測試連線：雲端讀 Drive 裡的小檔、寫一個回來、連一次網站的資料庫。不建立分析、不開顯示卡。 */
+export const checkCloud = (match: string, file: string, google: string): Promise<CloudCheck> => callAnalyse<CloudCheck>({ check: true, match, file, google });
 
 /** 送出回饋：經過網站自己的伺服器（存進資料庫，再通知網站管理員的 Discord）。 */
 export async function sendContact(category: string, body: string, page: string, version = "", device = ""): Promise<RpcResult> {

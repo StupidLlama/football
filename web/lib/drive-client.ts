@@ -1,7 +1,7 @@
 // v3.3 跟 Google 說話的部分（只在瀏覽器跑）。權杖只放在記憶體：不存 localStorage、不送到我們的伺服器。
 import {
-  CHANNEL, CHUNK, DRIVE_FOLDER, answerText, authUrl, backoff, contentRange, folderQuery, nextOffset, spaceProblem, videoQuery,
-  type DriveAnswer, type DriveGrant,
+  CHANNEL, CHUNK, DRIVE_FOLDER, answerText, authUrl, backoff, contentRange, enoughTime, folderQuery, nextOffset, spaceProblem, videoQuery,
+  type DriveAnswer, type DriveGrant, type Stored,
 } from "./drive.ts";
 
 export const GOOGLE_CLIENT_ID = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "").trim();
@@ -15,11 +15,16 @@ const WAIT_MS = 5 * 60_000;
 /** 給使用者看的錯誤（白話）。 */
 export class DriveError extends Error {}
 
+let last: DriveGrant | null = null;   // 上一次的允許：還沒過期就不再跳視窗（只在記憶體，重新整理就沒了）
+/** 忘掉上一次的允許（Google 說不能用了）。 */
+export const forgetDrive = () => { last = null; };
+
 /**
  * 跳出 Google 的同意視窗，回傳權杖（約 1 小時有效）。要在按鈕的 click 裡直接呼叫，不然會被當成廣告視窗擋掉。
  * 我們的網站有 COOP（跳出的視窗拿不到我們），所以用 BroadcastChannel 收結果：只有同一個網站的頁面收得到。
  */
 export function askDrive(signal: AbortSignal): Promise<DriveGrant> {
+  if (enoughTime(last)) return Promise.resolve(last);
   const state = crypto.randomUUID();
   const popup = window.open(authUrl(GOOGLE_CLIENT_ID, window.location.origin, state), "_blank", "popup,width=520,height=680");
   if (!popup) return Promise.reject(new DriveError("瀏覽器擋住了 Google 的視窗，請允許這個網站跳出視窗再試一次。"));
@@ -32,7 +37,7 @@ export function askDrive(signal: AbortSignal): Promise<DriveGrant> {
     channel.onmessage = (e: MessageEvent<DriveAnswer>) => {
       if (e.data?.state !== state) return;
       const { token, error, seconds } = e.data;
-      end(() => (token ? resolve({ token, until: Date.now() + seconds * 1000 }) : reject(new DriveError(answerText(error ?? "")))));
+      end(() => (token ? resolve(last = { token, until: Date.now() + seconds * 1000 }) : reject(new DriveError(answerText(error ?? "")))));
     };
   });
 }
@@ -42,13 +47,14 @@ async function api<T>(token: string, url: string, init: RequestInit = {}): Promi
   try {
     r = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
   } catch { throw new DriveError("連不到 Google Drive，請檢查網路再試一次。"); }
+  if (r.status === 401) forgetDrive();
   if (!r.ok) throw new DriveError(`Google Drive 沒有接受（${r.status}），請再試一次。`);
   return (await r.json()) as T;
 }
 const json = (body: unknown): RequestInit =>
   ({ method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8" }, body: JSON.stringify(body) });
 
-export type DriveFile = { id: string; name: string; size: string };
+export type DriveFile = Stored;
 type List<T> = { files: T[] };
 
 async function folder(token: string): Promise<string> {
@@ -63,6 +69,33 @@ async function folder(token: string): Promise<string> {
 export async function uploadedBefore(token: string, matchId: string, file: File): Promise<DriveFile | null> {
   const r = await api<List<DriveFile>>(token, `${API}/files?${new URLSearchParams({ q: videoQuery(matchId), fields: "files(id,name,size)", pageSize: "50" })}`);
   return r.files.find((f) => f.name === file.name && Number(f.size) === file.size) ?? null;
+}
+
+/** 記住的那支影片還在 Drive 嗎（被刪掉、丟進垃圾桶就 false）。 */
+export async function stillThere(token: string, id: string): Promise<boolean> {
+  try { return (await api<{ trashed: boolean }>(token, `${API}/files/${encodeURIComponent(id)}?fields=trashed`)).trashed === false; }
+  catch (e) { if (e instanceof DriveError && e.message.includes("404")) return false; throw e; }
+}
+
+// ---------- 測試連線：幾十個字的小檔，測完就刪 ----------
+
+/** 放一個小文字檔到 Drive 的資料夾，回傳檔案編號。 */
+export async function putNote(token: string, text: string): Promise<string> {
+  const mark = `potato${crypto.randomUUID()}`, part = (type: string, body: string) => `--${mark}\r\nContent-Type: ${type}\r\n\r\n${body}\r\n`;
+  const meta = { name: "connection-test.txt", parents: [await folder(token)], appProperties: { potatoKind: "test" } };
+  return (await api<{ id: string }>(token, `${UPLOAD}?uploadType=multipart&fields=id`, {
+    method: "POST", headers: { "Content-Type": `multipart/related; boundary=${mark}` },
+    body: `${part("application/json; charset=UTF-8", JSON.stringify(meta))}${part("text/plain", text)}--${mark}--`,
+  })).id;
+}
+export async function readNote(token: string, id: string): Promise<string> {
+  try {
+    const r = await fetch(`${API}/files/${encodeURIComponent(id)}?alt=media`, { headers: { Authorization: `Bearer ${token}` } });
+    return r.ok ? await r.text() : "";
+  } catch { return ""; }
+}
+export async function dropNote(token: string, id: string): Promise<void> {
+  await fetch(`${API}/files/${encodeURIComponent(id)}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
 }
 
 /** 檢查空間、建好資料夾，向 Google 要一個「可以分段傳、斷線可以接著傳」的網址（一週內有效）。 */

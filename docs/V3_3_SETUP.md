@@ -86,7 +86,7 @@ py -m modal deploy infra/cloud/service.py
 
 第一次要幾分鐘。最後會印出一個網址，結尾是 `start.modal.run`，複製起來。沒有人用的時候沒有機器開著，不用錢（每天有一次幾秒鐘的清理）。
 
-2. 打開 https://modal.com/settings/proxy-auth-tokens → 建立一組，名稱 `potato-website`。會給兩段：`wk-` 開頭和 `ws-` 開頭。**像密碼一樣，不要貼給任何人（包括 Claude）。**
+2. 打開 https://modal.com/settings/proxy-auth-tokens → 建立一組，名稱 `potato-website`。會給兩段：`wk-` 開頭和 `ws-` 開頭。**像密碼一樣，不要貼給任何人（包括 Claude）。** 這組還要能用在 `main` 這個環境（分析程式在那裡）；沒有的話 Modal 會回 401「invalid credentials」，看起來像鑰匙打錯。補開的方法：`py -m modal workspace proxy-tokens allow wk-開頭那段 main`。
 3. 在 `web/.env.local` 加三行：
 
 ```
@@ -96,6 +96,14 @@ MODAL_SECRET=ws- 開頭那段
 ```
 
 4. 在跑網站的終端機按 Ctrl+C，再 `npm.cmd run dev`。
+
+### 先按「測試連線」（不分析、不開顯示卡，幾乎不用額度）
+
+比賽頁的「影片分析」最下面，只有網站管理員看得到。它用一個幾十個字的小檔走完整條路，五項都打 ✓ 才需要真的分析；測完小檔會刪掉，也不會動到這場比賽現在的結果：
+
+1. 網站 → 雲端（鑰匙對不對） 2. 電腦 → 自己的 Drive 3. 雲端讀得到 Drive 4. 雲端的結果回得來 5. 雲端 → 網站的資料庫
+
+平常改了網站或雲端的程式，用這個測就好；只有分析程式本身改了才需要真的跑一次。
 
 ### 驗收（118577 約 0.04 美元）
 

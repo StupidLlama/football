@@ -1,9 +1,9 @@
 // v3.3 上傳到自己的 Google Drive：同意畫面、檔案檢查、分段、空間。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cloudConfig, readStart, waitText } from "../lib/cloud.ts";
+import { cloudConfig, cloudProblem, readCheck, readStart, waitText } from "../lib/cloud.ts";
 import {
-  CHUNK, DRIVE_SCOPE, authUrl, backoff, contentRange, enoughTime, fileProblem, nextOffset, parseCallback, progressText, spaceProblem, videoQuery,
+  CHUNK, DRIVE_SCOPE, authUrl, backoff, contentRange, enoughTime, fileProblem, nextOffset, parseCallback, progressText, readStored, spaceProblem, videoQuery,
 } from "../lib/drive.ts";
 
 const bytes = (s: string) => new Uint8Array([...s].map((c) => c.charCodeAt(0)));
@@ -76,4 +76,20 @@ test("權杖剩不到 15 分鐘就要再允許一次", () => {
   assert.ok(enoughTime({ token: "t", until: 16 * 60_000 }, 0));
   assert.ok(!enoughTime({ token: "t", until: 14 * 60_000 }, 0));
   assert.ok(!enoughTime(null, 0));
+});
+
+test("測試連線的格式；鑰匙不對要說是鑰匙，不是叫人再試一次", () => {
+  const match = "77bad98a-19fc-46e5-954b-96629acb8584", file = "1AbC_def-2345", google = "ya29." + "x".repeat(30);
+  assert.deepEqual(readCheck({ check: true, match }), { match, drive: null });
+  assert.deepEqual(readCheck({ check: true, match, file, google }), { match, drive: { file, google } });
+  for (const bad of [null, { match }, { check: "true", match }, { check: true, match: "x" }, { check: true, match, file }, { check: true, match, file: "../x", google }]) assert.equal(readCheck(bad), null);
+  assert.match(cloudProblem(401), /鑰匙/);
+  assert.match(cloudProblem(200), /舊的/);
+  assert.match(cloudProblem(0), /連不到/);
+});
+
+test("記住上傳過的影片：只留檔案編號、檔名、大小", () => {
+  const v = { id: "1AbC_def-2345", name: "a.mp4", size: "270151489" };
+  assert.deepEqual(readStored(JSON.stringify({ ...v, token: "SECRET" })), v);
+  for (const bad of [null, "", "x", "{}", JSON.stringify({ ...v, id: "../x" }), JSON.stringify({ ...v, size: 5 })]) assert.equal(readStored(bad), null);
 });

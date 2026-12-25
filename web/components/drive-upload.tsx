@@ -1,9 +1,9 @@
 "use client";
 // v3.3 比賽頁：選影片 → 允許 Google Drive → 直接上傳到自己的 Drive（不經過我們的網站）→ cloud = true 就接著請雲端開始分析。
 import { useEffect, useRef, useState } from "react";
-import { startCloudJob } from "@/lib/api";
-import { DRIVE_FOLDER, enoughTime, fileProblem, progressText, sizeText, type DriveGrant } from "@/lib/drive";
-import { DriveError, askDrive, sendFile, startUpload, uploadedBefore, type DriveFile } from "@/lib/drive-client";
+import { pingCloud, startCloudJob } from "@/lib/api";
+import { DRIVE_FOLDER, enoughTime, fileProblem, progressText, readStored, sizeText, type DriveGrant } from "@/lib/drive";
+import { DriveError, askDrive, sendFile, startUpload, stillThere, uploadedBefore, type DriveFile } from "@/lib/drive-client";
 import { message } from "@/lib/status";
 import { useLeaveGuard } from "./back-button";
 
@@ -22,7 +22,16 @@ export function DriveUpload({ matchId, cloud, active, onStarted }: {
   const control = useRef<AbortController | null>(null);
   const grant = useRef<DriveGrant | null>(null);
   const stored = useRef<DriveFile | null>(null);
+  const [kept, setKept] = useState<DriveFile | null>(null);      // 之前就在 Drive 的那支：不用再選檔案、不用再上傳
+  const memory = `fap.drive.${matchId}`;
   const guard = useLeaveGuard(step === "sending" || step === "starting");
+  useEffect(() => { if (cloud) try { setKept(readStored(localStorage.getItem(memory))); } catch { /* 無痕模式 */ } }, [cloud, memory]);
+  const remember = (f: DriveFile | null) => {
+    setKept(f);
+    try {
+      if (f) localStorage.setItem(memory, JSON.stringify({ id: f.id, name: f.name, size: String(f.size) })); else localStorage.removeItem(memory);
+    } catch { /* 無痕模式：這次用得到，下次要重選 */ }
+  };
   useEffect(() => () => control.current?.abort(), []);
 
   const pick = async (f: File | undefined) => {
@@ -44,8 +53,9 @@ export function DriveUpload({ matchId, cloud, active, onStarted }: {
   };
 
   const start = async () => {
-    const video = stored.current;
+    const video = stored.current ?? kept;
     if (!video) return;
+    const back: Step = stored.current ? "ready" : "pick";
     setNote("");
     try {
       if (!enoughTime(grant.current)) {
@@ -54,10 +64,18 @@ export function DriveUpload({ matchId, cloud, active, onStarted }: {
         setStep("asking");
         grant.current = await askDrive(c.signal);
       }
+      if (!(await stillThere(grant.current.token, video.id))) {
+        stored.current = null;
+        remember(null);
+        setNote("你的 Google Drive 裡找不到這支影片了，請重新選影片上傳。");
+        setStep("pick");
+        return;
+      }
+      stored.current = video;
       await begin(video, grant.current);
     } catch (e) {
       setNote(e instanceof DriveError ? e.message : "沒有成功，請再試一次。");
-      setStep("ready");
+      setStep(stored.current ? "ready" : back);
     }
   };
 
@@ -71,8 +89,10 @@ export function DriveUpload({ matchId, cloud, active, onStarted }: {
       let done: DriveFile | null = null;
       if (!session.current) {
         setStep("asking");
+        const alive = cloud ? pingCloud(matchId) : null;   // 跟 Google 視窗同時問：雲端不能用的話，不要讓人白白上傳好幾 GB
         grant.current = await askDrive(c.signal);        // 一定要在按下按鈕後馬上開視窗
-        const { token } = grant.current;
+        const { token } = grant.current, answer = await alive;
+        if (answer && answer.status !== "ok") { setNote(`${message(answer)}影片還沒上傳。`); setStep("pick"); return; }
         done = await uploadedBefore(token, matchId, file);
         if (!done) session.current = await startUpload(token, matchId, file);
       }
@@ -89,6 +109,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted }: {
       }
       if (done) {
         stored.current = done;
+        if (cloud) remember(done);
         session.current = null;
         if (!cloud) setStep("done");
         else if (enoughTime(grant.current)) await begin(done, grant.current);
@@ -107,9 +128,15 @@ export function DriveUpload({ matchId, cloud, active, onStarted }: {
   return (
     <div className="stack" style={{ gap: 8 }}>
       {guard}
+      {kept && !file && step === "pick" && (
+        <div className="stack" style={{ gap: 6 }}>
+          <p style={{ margin: 0, overflowWrap: "anywhere" }}>✓ <b>{kept.name}</b>（{sizeText(Number(kept.size))}）已經在你的 Google Drive，不用再上傳。</p>
+          <div><button type="button" className="btn btn-main" onClick={() => void start()}>開始分析這一支</button></div>
+        </div>
+      )}
       {(step === "pick" || step === "stopped") && (
         <label className="stack" style={{ gap: 4 }}>
-          <span style={{ fontWeight: 600 }}>選電腦或手機上的比賽影片</span>
+          <span style={{ fontWeight: 600 }}>{kept && !file && step === "pick" ? "或換一支影片" : "選電腦或手機上的比賽影片"}</span>
           <input type="file" accept="video/*,.mkv" onChange={(e) => void pick(e.target.files?.[0])} />
         </label>
       )}
@@ -141,7 +168,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted }: {
           <p className="faint" style={{ margin: 0, fontSize: 13 }}>{cloud ? "上傳完、看到「雲端分析已經排隊」之後，就可以關掉這一頁。" : "上傳完之前不要關掉這一頁。"}</p>
         </>
       )}
-      {step === "starting" && <p style={{ margin: 0 }}>影片上傳好了，正在請雲端開始…</p>}
+      {step === "starting" && <p style={{ margin: 0 }}>影片在你的 Drive 了，正在請雲端開始…</p>}
       {step === "ready" && (
         <div className="stack" style={{ gap: 6 }}>
           <p style={{ margin: 0 }}>✓ 影片上傳好了，再按一下就開始分析。</p>

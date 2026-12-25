@@ -46,10 +46,26 @@ def safe_name(name: str) -> str:
     return stem.encode()[:150].decode(errors="ignore") + ext
 
 
-def file_info(token: str, file_id: str) -> dict:
+def _meta(token: str, file_id: str) -> dict:
     url = f"{API}/{urllib.parse.quote(file_id, safe='')}?fields=id,name,size,trashed,parents,appProperties"
     with _open(_get(token, url)) as r:
-        info = json.loads(r.read())
+        return json.loads(r.read())
+
+
+def echo(token: str, file_id: str, folder: Path) -> str:
+    """測試連線：讀網站放的小文字檔，把同樣的字寫成一個新檔放在旁邊。回傳新檔的 id（網站讀完會把兩個都刪掉）。"""
+    info = _meta(token, file_id)
+    if int(info.get("size", 0)) > 1000:              # 只收測試檔，不會不小心把影片整支讀進來
+        raise DriveProblem("這不是測試用的檔案。")
+    with _open(_get(token, f"{API}/{urllib.parse.quote(info['id'], safe='')}?alt=media")) as r:
+        word = r.read(1000)
+    reply = folder / "cloud-reply.txt"
+    reply.write_bytes(word)
+    return upload(token, reply, info, kind="test")
+
+
+def file_info(token: str, file_id: str) -> dict:
+    info = _meta(token, file_id)
     if info.get("trashed"):
         raise DriveProblem("這支影片在你的 Google Drive 垃圾桶裡，請先還原。")
     if Path(info.get("name", "")).suffix.lower() not in EXTENSIONS or not 0 < int(info.get("size", 0)) <= MAX_BYTES:
@@ -84,21 +100,21 @@ def download(token: str, info: dict, folder: Path) -> Path:
     return path
 
 
-def upload(token: str, path: Path, video: dict) -> str:
+def upload(token: str, path: Path, video: dict, kind: str = "stitched") -> str:
     """把結果檔放到影片旁邊，標上是哪一場比賽、哪一支影片。回傳新檔案的 id。"""
     props = {k: v for k, v in (video.get("appProperties") or {}).items() if k == "potatoMatch"}
-    meta = {"name": path.name, "appProperties": props | {"potatoVideo": video["id"], "potatoKind": "stitched"}}
+    meta = {"name": path.name, "appProperties": props | {"potatoVideo": video["id"], "potatoKind": kind}}
     if video.get("parents"):
         meta["parents"] = video["parents"][:1]
-    size = path.stat().st_size
+    size, mime = path.stat().st_size, "text/csv" if path.suffix == ".csv" else "text/plain"
     start = urllib.request.Request(f"{UPLOAD}?uploadType=resumable&fields=id", data=json.dumps(meta).encode(), method="POST", headers={
         "Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=UTF-8",
-        "X-Upload-Content-Type": "text/csv", "X-Upload-Content-Length": str(size)})
+        "X-Upload-Content-Type": mime, "X-Upload-Content-Length": str(size)})
     with _open(start) as r:
         session = r.headers["Location"]
     if urllib.parse.urlsplit(session)[:2] != urllib.parse.urlsplit(UPLOAD)[:2]:   # 權杖不會送去，但結果檔也只給 Google
         raise DriveProblem("Google Drive 不讓我們存結果。")
     with path.open("rb") as f:
-        put = urllib.request.Request(session, data=f, method="PUT", headers={"Content-Length": str(size), "Content-Type": "text/csv"})
+        put = urllib.request.Request(session, data=f, method="PUT", headers={"Content-Length": str(size), "Content-Type": mime})
         with _open(put, timeout=600) as r:
             return json.loads(r.read())["id"]

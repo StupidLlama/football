@@ -5,10 +5,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { cancelVideoJob, cloudReady, createVideoJob, renewVideoToken, subscribeVideos } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { useTeamView } from "@/lib/team";
 import { NOTEBOOK_URL, isActive, isStalled, latestVideo, reasonText, videoInfo, videoLabel, type OurSide, type VideoTrack } from "@/lib/video";
 import { waitText } from "@/lib/cloud";
 import { driveReady } from "@/lib/drive-client";
+import { CloudCheckBox } from "./cloud-check";
 import { ConfirmButton } from "./confirm-button";
 import { DriveUpload } from "./drive-upload";
 import { MatchMap } from "./match-map";
@@ -18,6 +20,7 @@ import { useToast } from "./ui";
 export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean }) {
   const v = useTeamView();
   const say = useToast();
+  const { profile } = useAuth();
   const video = latestVideo(v.data.videos, matchId);
   const active = isActive(video);
   const [token, setToken] = useState<string | null>(null);
@@ -141,6 +144,7 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
       {manage && driveReady() && (
         <DriveUpload key={matchId} matchId={matchId} cloud={cloud} active={active} onStarted={reload} />
       )}
+      {manage && cloud && !active && profile?.is_admin && <CloudCheckBox matchId={matchId} />}
 
       {manage && !active && (
         <div className="stack" style={{ gap: 6 }}>

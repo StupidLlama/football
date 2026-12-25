@@ -11,7 +11,7 @@ const PV = "pv_" + "a".repeat(64);
 const want = { match: JOB, file: "1AbC_def-2345", google: GOOGLE };
 
 type Call = { url: string; headers: Headers; body: string };
-async function call(opts: { body?: unknown; auth?: string; made?: object; cloud?: () => Response; env?: boolean }) {
+async function call(opts: { body?: unknown; auth?: string; made?: object; may?: boolean; cloud?: () => Response; env?: boolean }) {
   Object.assign(process.env, { NEXT_PUBLIC_SUPABASE_URL: DB, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "pk", MODAL_START_URL: opts.env === false ? "" : CLOUD, MODAL_KEY: "wk-1", MODAL_SECRET: "ws-1" });
   const calls: Call[] = [];
   const real = globalThis.fetch;
@@ -19,6 +19,8 @@ async function call(opts: { body?: unknown; auth?: string; made?: object; cloud?
     const url = String(input instanceof Request ? input.url : input);
     calls.push({ url, headers: new Headers(init?.headers), body: String(init?.body ?? "") });
     if (url.includes("create_video_job")) return Response.json(opts.made ?? { status: "ok", id: JOB, token: PV });
+    if (url.includes("/rest/v1/matches")) return Response.json({ team_id: JOB });
+    if (url.includes("can_manage")) return Response.json(opts.may ?? true);
     if (url.includes("cancel_video_job")) return Response.json({ status: "ok" });
     if (url.startsWith(CLOUD)) return (opts.cloud ?? (() => Response.json({ status: "ok" })))();
     throw new Error("unexpected " + url);
@@ -62,4 +64,21 @@ test("雲端沒收下或連不上：取消那一筆，紀錄裡沒有權杖", as
     assert.equal(names(r.calls).at(-1), "cancel_video_job");
     assert.ok(!r.logged.includes(GOOGLE) && !r.text.includes(GOOGLE));
   }
+  assert.match((await call({ cloud: () => new Response("no", { status: 401 }) })).text, /鑰匙.*不用重新上傳/);
+});
+
+test("測試連線：不建立分析；不是球隊管理員就不叫雲端", async () => {
+  const body = { check: true, match: JOB }, full = { ...body, file: want.file, google: GOOGLE };
+  const ping = await call({ body });
+  assert.deepEqual([ping.code, JSON.parse(ping.text).status], [200, "ok"]);
+  assert.deepEqual(JSON.parse(ping.calls.at(-1)!.body), { check: true });
+  const all = await call({ body: full, cloud: () => Response.json({ status: "ok", drive: "", reply: "r-1", site: true }) });
+  assert.deepEqual(JSON.parse(all.text), { status: "ok", drive: "", reply: "r-1", site: true });
+  assert.deepEqual(JSON.parse(all.calls.at(-1)!.body), { check: true, file_id: want.file, google: GOOGLE });
+  for (const r of [ping, all]) assert.ok(!names(r.calls).some((n) => /video_job/.test(n!)));
+  const no = await call({ body: full, may: false });
+  assert.deepEqual([no.code, no.calls.some((c) => c.url.startsWith(CLOUD))], [403, false]);
+  const bad = await call({ body, cloud: () => new Response("no", { status: 401 }) });
+  assert.equal(bad.code, 502);
+  assert.match(bad.text, /鑰匙/);
 });

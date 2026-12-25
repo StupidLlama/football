@@ -31,6 +31,14 @@ export function parseCallback(hash: string): DriveAnswer {
 
 /** Google 給的權杖和到期時間（毫秒）。 */
 export type DriveGrant = { token: string; until: number };
+/** 上傳完記在瀏覽器裡的那一支（只有檔案編號、檔名、大小；權杖不存）：重新整理以後不用再選一次檔案。 */
+export type Stored = { id: string; name: string; size: string };
+export function readStored(text: string | null): Stored | null {
+  try {
+    const d = JSON.parse(text ?? "null");
+    return /^[A-Za-z0-9_-]{10,200}$/.test(d?.id) && typeof d.name === "string" && typeof d.size === "string" && /^\d+$/.test(d.size) ? { id: d.id, name: d.name, size: d.size } : null;
+  } catch { return null; }
+}
 /** 開始雲端分析前，權杖至少要剩 15 分鐘：雲端要排隊、下載影片。上傳很久的話會不夠，要請使用者再允許一次。 */
 export const enoughTime = (grant: DriveGrant | null, now: number = Date.now()): grant is DriveGrant =>
   !!grant && grant.until - now > 15 * 60_000;

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2] if modal.is_local() else Path("/app")
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from infra.cloud.job import analyse as run_analysis, valid  # noqa: E402
+from infra.cloud.job import analyse as run_analysis, check, valid  # noqa: E402
 
 KEEP_DAYS = 7
 app = modal.App("football-potato")
@@ -57,6 +57,8 @@ def analyse(job: dict) -> dict:
 @app.function(image=web_image, cpu=0.25, memory=512, max_containers=2, timeout=60)
 @modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)
 def start(job: dict) -> dict:
+    if job.get("check") is True:         # 測試連線：在這台小機器上做完，不會開顯示卡
+        return check(job)
     if not valid(job):
         return {"status": "invalid"}
     analyse.spawn({k: job[k] for k in ("token", "video_id", "file_id", "google")})
