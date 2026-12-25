@@ -1,4 +1,4 @@
-"""v3.1.3：先找人（YOLO，存檔、斷線可以接著跑）、再編號（BoT-SORT）。YOLO 用假的。"""
+"""v3.1.3：先找人（YOLO，存檔、斷線可以接著跑）、再編號（ByteTrack）。YOLO 用假的。"""
 from pathlib import Path
 
 import pytest
@@ -89,9 +89,10 @@ def test_sampling():
     assert tr.sampling(25, 10) == (2, 12.5) and tr.sampling(30, 10) == (3, 10.0) and tr.sampling(5, 10) == (1, 5.0)
 
 
-def test_botsort_keeps_two_players_apart():
+@pytest.mark.parametrize("tracker, package", [("bytetrack_potato.yaml", "ultralytics"), ("botsort", "trackers")])
+def test_two_players_keep_their_numbers(tracker, package):
     """兩個人各走各的，中間斷 1 秒：編號不變；球不編號；信心太低的雜訊不會有編號。"""
-    pytest.importorskip("trackers")
+    pytest.importorskip(package)
     boxes = []
     for i in range(100):
         t = round(i / 10, 2)
@@ -101,13 +102,13 @@ def test_botsort_keeps_two_players_apart():
         boxes.append(Detection(t, -1, BALL, .5, .5, .005, .01, .5))
         if i == 20:
             boxes.append(Detection(t, -1, PLAYER, .5, .1, .02, .08, .15, RED))
-    out = tr.assign_ids(boxes, 10, 1920, 1080)
+    out = tr.assign_ids(boxes, 10, 1920, 1080, tracker)
     people = [d for d in out if d.kind == PLAYER]
     left, right = ({d.track for d in people if side(d.x)} for side in (lambda x: x < .4, lambda x: x > .6))
     assert len(left) == len(right) == 1 and left != right and min(left | right) >= 0
     assert not [d for d in people if d.conf < .2] and len(people) >= 185
     assert len([d for d in out if d.kind == BALL]) == 100 and [d.t for d in out] == sorted(d.t for d in out)
-    assert tr.assign_ids([], 10, 1920, 1080) == []
+    assert tr.assign_ids([], 10, 1920, 1080, tracker) == []
 
 
 def test_boxes_stay_out_of_git():

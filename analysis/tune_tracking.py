@@ -1,5 +1,6 @@
 """v3.1.3 比追蹤器：同一份框，用不同追蹤器各編一次號，跟標準答案比，印成一張表。
 
+BoT-SORT 要先裝：pip install trackers==2.7.1（roboflow/trackers，網站的分析用不到）。
 用法（第一次要跑 YOLO，GPU 比較快；框存在 <影片>.boxes.csv，之後再比就不用 GPU、不到 1 分鐘）：
     python analysis/tune_tracking.py <影片> <標準答案 gt.txt>
 
@@ -19,19 +20,18 @@ from domain.stitching import stitch  # noqa: E402
 from infra.config import load_benchmark, load_stitching, load_tracking  # noqa: E402
 from stats.benchmark import Benchmark, benchmark, interpolate  # noqa: E402
 
-TRACKERS = (("ByteTrack（以前）", "bytetrack_potato.yaml"), ("BoT-SORT", "botsort"))
+TRACKERS = (("ByteTrack（現在）", "bytetrack_potato.yaml"), ("BoT-SORT", "botsort"))
 
 
 def compare(boxes, truth: dict, info) -> list[Benchmark]:
     from infra.video.tracker import assign_ids, sampling
 
-    trules, tools = load_tracking()
+    trules, _ = load_tracking()
     std, srules = load_benchmark(), load_stitching(aspect=info.width / info.height)
     stride, rate = sampling(info.fps, trules.sample_fps)
     out = []
     for name, tracker in TRACKERS:
-        dets = assign_ids(boxes, rate, info.width, info.height, tracker, float(tools.get("start_conf", 0.4)),
-                          float(tools.get("high_conf", 0.25)))
+        dets = assign_ids(boxes, rate, info.width, info.height, tracker)
         for label, rows in ((name, dets), (name + "＋合併", stitch(dets, srules).detections)):
             ours = interpolate(ours_to_frames(rows, info.width, info.height, info.fps), stride * 2)
             out.append(benchmark(label, truth, ours, info.fps, None, std))

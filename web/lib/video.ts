@@ -8,7 +8,7 @@ export type MatchVideo = {
   fps: number | null; seconds: number | null; error: string; created_at: string; updated_at: string;
 };
 
-/** v3.1 一個追蹤編號（YOLO＋BoT-SORT），球隊管理員對應到球員。 */
+/** v3.1 一個追蹤編號（YOLO＋ByteTrack），球隊管理員對應到球員。 */
 export type VideoTrack = {
   id: string; video_id: string; team_id: string; track_no: number; team_side: "A" | "B" | null; color: string | null;
   first_s: number; last_s: number; seen_s: number; x: number; y: number; player_id: string | null; assigned_at: string | null;

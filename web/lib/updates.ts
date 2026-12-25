@@ -13,11 +13,10 @@ export type Update = {
 
 export const UPDATES: Update[] = [
   {
-    version: "v3.1.3", date: "2026-12-25", title: "追蹤更準，斷線可以接著跑", big: false,
+    version: "v3.1.3", date: "2026-12-25", title: "影片分析斷線可以接著跑", big: false,
     items: [
-      "換了一個幫球員編號的方法（BoT-SORT），同一個人比較不會被換編號，要修的次數變少。",
       "Colab 跑到一半斷線，重新執行會從斷掉的地方接著跑，不用從頭來。",
-      "找過球員的影片再分析一次，不用等 GPU。",
+      "找過球員的影片再分析一次，不用 GPU，也快很多。",
     ],
   },
   {

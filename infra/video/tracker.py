@@ -3,12 +3,12 @@
 
 1. find_boxes：YOLO 看影片，把每一格的框存成 <影片>.boxes.csv（使用者自己的 Drive）。慢、要 GPU。
    每 30 秒影片存一次；Colab 斷線的話，下次從斷掉的地方接著跑。跑完的檔下次直接用，不再跑 YOLO。
-2. assign_ids：幫框編號（BoT-SORT）。只看框的位置，不看畫面，CPU 幾秒到幾分鐘；換追蹤器、調設定不用重跑第 1 步。
+2. assign_ids：幫框編號（ByteTrack）。只看框的位置，不看畫面，CPU 幾秒到幾分鐘；換追蹤器、調設定不用重跑第 1 步。
 
 比喻：先把整場每一秒的站位拍下來，再坐下來慢慢連出每個人的跑動路線。
 
-YOLO 用 Ultralytics（AGPL-3.0，跟 repo 一樣）；BoT-SORT 用 roboflow/trackers（Apache-2.0）。
-2026-12-24 SoccerTrack 118577 用同一份框比：BoT-SORT 比 ByteTrack 準，也比 Deep-EIoU、Norfair 準（docs/V3_1_3_SETUP.md）。
+YOLO 用 Ultralytics（AGPL-3.0，跟 repo 一樣）。BoT-SORT（roboflow/trackers，Apache-2.0）只留著比較用：
+2026-12-25 三支影片贏兩支、輸一支，沒有過「另外兩支都要贏」的條件，所以沒換（docs/V3_1_3_SETUP.md）。
 """
 import csv
 import json
@@ -193,10 +193,10 @@ def find_boxes(video: str, sample_fps: float, model: str = "yolo11s.pt", imgsz: 
     return rows + new
 
 
-def assign_ids(boxes: list[Detection], rate: float, width: int, height: int, tracker: str = "botsort",
+def assign_ids(boxes: list[Detection], rate: float, width: int, height: int, tracker: str = "bytetrack_potato.yaml",
                start_conf: float = 0.4, high_conf: float = 0.25) -> list[Detection]:
     """幫每個人的框編號，回傳有編號的人（沒編到的 = 沒把握，丟掉）和全部的球。rate = 實際每秒看幾格（sampling）。
-    tracker："botsort"，或 config/ 裡的 ByteTrack 設定檔（bytetrack_potato.yaml，比較用）。"""
+    tracker：config/ 裡的 ByteTrack 設定檔，或 "botsort"（比較用，start_conf、high_conf 只給它）。"""
     frames: dict[int, list[Detection]] = {}
     for d in boxes:
         if d.kind == PLAYER:
@@ -227,7 +227,7 @@ def _botsort(rate: float, start_conf: float, high_conf: float):
 
 
 def _bytetrack(name: str, width: int, height: int):
-    """Ultralytics 的 ByteTrack（v3.1–v3.1.2 用的），留著當比較的基準。"""
+    """Ultralytics 的 ByteTrack，直接餵框，不用再跑一次 YOLO。"""
     from types import SimpleNamespace
 
     import yaml

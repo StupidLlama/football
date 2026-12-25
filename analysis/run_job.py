@@ -63,26 +63,16 @@ def send(conn: dict, payload: dict) -> dict:
     return {}
 
 
-TRACKERS = "trackers==2.7.1"     # BoT-SORT（roboflow/trackers，Apache-2.0）
-
-
 def can_track() -> bool:
     try:
         import ultralytics  # noqa: F401
+        return True
     except ImportError:
         return False
-    try:
-        import trackers  # noqa: F401
-    except ImportError:   # 以前存的筆記本沒有裝這個套件：這裡補裝，使用者不用換筆記本
-        import importlib
-        import subprocess
-        subprocess.run([sys.executable, "-m", "pip", "install", "-q", TRACKERS], check=True)
-        importlib.invalidate_caches()
-    return True
 
 
 def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
-    """品質檢查（v3.0）；tracking=True 再用 YOLO 找球員、BoT-SORT 編號（v3.1.3），把追蹤編號一起回報。"""
+    """品質檢查（v3.0）；tracking=True 再用 YOLO 找球員、ByteTrack 編號（v3.1，v3.1.3 拆成兩步），把追蹤編號一起回報。"""
     from infra.video.quality import probe, scan   # 只有真的跑影片才需要 OpenCV
 
     rules, every = load_video()
@@ -141,10 +131,9 @@ def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
             print("這支影片找過球員了，直接用上次的框（不用 GPU；想重跑就刪掉 .boxes.csv）" if ready else "開始找球員（YOLO）")
             boxes = find_boxes(video, *yolo, reporter(30, 99, "找球員"), reid_fps=float(tools.get("reid_fps", 0)),
                                reid_weights=str(tools.get("reid_weights", "")))
-            print("\n幫球員編號（BoT-SORT）")
+            print("\n幫球員編號（ByteTrack）")
             dets = assign_ids(boxes, sampling(info.fps, trules.sample_fps)[1], info.width, info.height,
-                              str(tools.get("tracker", "botsort")), float(tools.get("start_conf", 0.4)),
-                              float(tools.get("high_conf", 0.25)))
+                              str(tools.get("tracker", "bytetrack_potato.yaml")))
         srules = load_stitching(aspect=info.width / info.height if info.height else None)
         glued = stitch(dets, srules)
         # v3.1.2：重新分隊（只看色調）＋猜誰是裁判、門將、場邊的人（網站分開列）

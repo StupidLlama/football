@@ -116,8 +116,8 @@ def test_run_reports_tracks(monkeypatch, tmp_path):
             out += [Detection(i / 5, -1, PLAYER, .2, .8, .02, .06, .9, RED), Detection(i / 5, -1, PLAYER, .8, .2, .02, .06, .9, BLUE)]
         return out
 
-    def fake_ids(boxes, rate, width, height, tracker, start_conf, high_conf):
-        assert tracker == "botsort" and rate == 12.5      # 25 fps 每 2 格看一格
+    def fake_ids(boxes, rate, width, height, tracker):
+        assert tracker == "bytetrack_potato.yaml" and rate == 12.5      # 25 fps 每 2 格看一格
         return [replace(d, track=3 if d.x < .5 else 4) for d in boxes]
     monkeypatch.setattr(tr, "find_boxes", fake_find)
     monkeypatch.setattr(tr, "assign_ids", fake_ids)
@@ -148,15 +148,14 @@ def test_notebook_installs_tracker_and_uses_gpu():
     import json
     nb = json.loads((ROOT / "analysis" / "potato_v3.ipynb").read_text(encoding="utf-8"))
     code = "".join(nb["cells"][1]["source"])
-    from analysis.run_job import TRACKERS
-    assert "pip -q install ultralytics" in code and TRACKERS in code and nb["metadata"].get("accelerator") == "GPU"
+    assert "pip -q install ultralytics" in code and nb["metadata"].get("accelerator") == "GPU"
 
 
 def test_tracker_settings_file():
-    """[tracking] 選的追蹤器要存在；ByteTrack 設定檔留著當比較基準，欄位要跟 Ultralytics 的一樣。"""
+    """[tracking] 選的追蹤器要存在；ByteTrack 設定檔的欄位要跟 Ultralytics 的一樣。"""
     from infra.config import load_tracking
     _, tools = load_tracking()
-    assert tools["tracker"] == "botsort" and 0 < tools["conf"] <= tools["high_conf"] <= tools["start_conf"] < 1
+    assert (ROOT / "config" / tools["tracker"]).is_file()
     text = (ROOT / "config" / "bytetrack_potato.yaml").read_text(encoding="utf-8")
     found = {line.split(":")[0].strip() for line in text.splitlines() if line.strip() and not line.startswith("#")}
     assert found == {"tracker_type", "track_high_thresh", "track_low_thresh", "new_track_thresh", "track_buffer",
