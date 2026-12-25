@@ -355,10 +355,10 @@ def train(data: Path, hours: float, batch: int, workers: int, steps: int, check:
     else:
         slow.load_state_dict(model.state_dict())
     torch.manual_seed(step + 1)
+    for name in names + unseen:                              # 背景先一段一段算好，才開很多條一起讀影片（一起算會把記憶體吃光）
+        empty_pitch(data, name)
     more = {"num_workers": workers, "persistent_workers": True, "prefetch_factor": 4} if workers else {}
     load = iter(DataLoader(Crops(data, names), batch_size=batch, pin_memory=device == "cuda", **more))
-    with ThreadPoolExecutor(4) as ex:
-        list(ex.map(lambda n: empty_pitch(data, n), names + unseen))
     print(f"{device}：練 {len(names)} 段、小考 {len(unseen)} 段，最多 {hours} 小時", flush=True)
     began, last, total, since = time.time(), time.time(), 0.0, 0
     while True:
