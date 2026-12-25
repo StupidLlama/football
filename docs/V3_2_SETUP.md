@@ -2,7 +2,7 @@
 
 比賽頁多一個「看影片＋球場圖」：左邊（或上面）播影片，球場圖同時顯示**那一刻**每個人站在哪裡。
 
-- **影片和追蹤結果都留在你的電腦**：只在瀏覽器裡打開，不上傳、不進資料庫。所以**不用跑 SQL、不用重跑 Colab、隱私權政策不用重新同意**。
+- **影片和追蹤結果都留在你的電腦**：只在瀏覽器裡打開，不上傳、不進資料庫。所以**不用跑 SQL、隱私權政策不用重新同意**；球場圖用舊的分析結果就能看，要用新的編號才需要重跑 Colab（第 5 節）。
 - **場地的點**：在影片上點白線交點（角旗、禁區角、中線…），至少 6 個、10 個左右最準。網站算出「畫面上這一點 = 球場上哪裡」，再把場地線畫回影片上給你檢查。點的位置存在這台電腦的瀏覽器，同一支影片下次不用重點。
 - **誰是誰**：用網站上對應好的球員、分隊、切過的編號。對應好的有白框、寫背號；其他寫追蹤編號。
 
@@ -51,28 +51,24 @@ npm.cmd run dev
 - 人被擋住、只看到上半身時，「腳」的位置會猜得比較遠。
 - 影片要瀏覽器能播（H.264 的 mp4 最保險）。
 
-## 5. 新的編號方法：考試（要 Evan 在 Colab 跑一次）
+## 5. 新的編號方法：考過了，已打開
 
-`infra/video/follow.py`：同一批框，換一種方法決定誰是誰（記得每個人往哪跑、比衣服顏色、全部的人一起配）。118577 每場要修 4793 → 3151 次，但只在這一支真的影片上試過，所以 `config/settings.toml` 的 `[follow] on = false`，**現在分析的結果跟以前完全一樣**。
+`infra/video/follow.py`：同一批框，換一種方法決定誰是誰（記得每個人往哪跑、比衣服顏色、全部的人一起配）。規則先講好：`117093`、`128058` 兩支都要 HOTA 變高、要修的次數變少才打開。Evan 2026-12-25 在 Colab 跑的結果，兩支都贏：
 
-規則先講好：`117093`、`128058` 兩支都要 HOTA 變高、要修的次數變少，才改成 `true`。不看成績改設定。
+| 影片（4 分鐘） | HOTA 舊 → 新 | 每場要修 舊 → 新 | 偵測率 舊 → 新 |
+|---|---|---|---|
+| 118577（調設定用的） | 45.8% → 54.5% | 4793 → 3151 | 90.5% → 89.5% |
+| 117093 | 44.2% → 52.7% | 7433 → 4632 | 90.8% → 90.2% |
+| 128058 | 43.9% → 47.9% | 8848 → 4717 | 90.2% → 89.6% |
+| 平均 | 44.6% → 51.7% | 7025 → 4167 | 90.5% → 89.8% |
 
-開一個新的 Colab（執行階段 → 變更執行階段類型 → **T4 GPU**），貼這一格，出現輸入框時貼 Hugging Face 的 token：
+三支都是同一種全景鏡頭的影片；自己拍的影片還沒試過。`config/settings.toml` 的 `[follow] on` 改回 `false` 就是舊的方法。
 
-```python
-!pip -q install ultralytics lap
-!rm -rf /content/football && git clone -q -b v3.2 https://github.com/StupidLlama/football.git /content/football
-%cd /content/football
-from getpass import getpass
-from huggingface_hub import hf_hub_download
-token = getpass("Hugging Face token：")
-for clip in ("117093", "128058"):
-    video, truth = (hf_hub_download("atomscott/soccertrack-v2", f"mot/{f}", repo_type="dataset", local_dir="/content/st", token=token)
-                    for f in (f"clips/{clip}.mp4", f"{clip}.txt"))
-    !python analysis/follow_eval.py {video} {truth}
-```
+- 已經分析過的影片不會自己變，**重新分析才會用新的編號**；重新分析後，之前寫的名字要重寫。
+- 合併到 main 之前要在 Colab 試：筆記本按「顯示程式碼」，把 `--depth 1` 改成 `--depth 1 -b v3.2`。
 
-把兩張表貼回來就好。
+- [ ] 重新分析 118577 → 比賽頁要寫名字的編號變少，小圖、題目、「哪一隊是我們」都正常
+- [ ] 下載新的 `118577.stitched.csv`，球場圖沒有「編號對不起來」的提醒
 
 ## 6. 上線（Evan 說好才做）
 

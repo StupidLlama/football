@@ -29,8 +29,8 @@ def _run(dets):
     return renumber(dets, load_follow(), load_stitching(aspect=W / H))
 
 
-def test_switched_off_until_it_wins_on_two_more_clips():
-    assert load_follow().on is False
+def test_switched_on_after_winning_on_two_more_clips():
+    assert load_follow().on is True      # 117093、128058 的 HOTA 和要修的次數都贏（2026-12-25）
 
 
 def test_two_players_crossing_keep_their_own_number():

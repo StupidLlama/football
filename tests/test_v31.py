@@ -96,6 +96,7 @@ def test_architecture_core_has_no_tools():
 
 
 def test_run_reports_tracks(monkeypatch, tmp_path):
+    pytest.importorskip("scipy")     # v3.2 重新編號要用
     """Colab 流程：品質檢查 → 追蹤（YOLO 用假的）→ 完成時一起回報追蹤編號，每一格存 CSV。"""
     pytest.importorskip("cv2")
     import analysis.run_job as rj
