@@ -6,12 +6,14 @@ import { assignVideoTracks, getVideoTracks, moveVideoTracks, splitVideoTrack } f
 import { ballAt, lastTouches, readBall } from "@/lib/ball";
 import { spotAt, steady } from "@/lib/covered";
 import { findKeepers, keeperAt } from "@/lib/keeper";
+import { STEP, type Spot } from "@/lib/heatmap";
 import { dotsAt, matchRate, footAt, PathReader, pathTeams, sideRoles, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
 import { clearMoment, doubles, toName } from "@/lib/naming";
 import { calibrate, FULL_SIZE, toPitch, type Click, type Size, type XY } from "@/lib/pitch";
 import { findReferee, refereeAt, refereePlan, sideOf, type RefPlan } from "@/lib/referee";
 import { useTeamView } from "@/lib/team";
 import { clock, isOpponent, notPlayer, type OurSide, type VideoTrack } from "@/lib/video";
+import { HeatMap, type Person } from "./heat-map";
 import { LivePitch, TEAM_COLOR, type PassLine } from "./live-pitch";
 import { PlayBar } from "./play-bar";
 import { PitchPoints } from "./pitch-points";
@@ -47,6 +49,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const [speed, setSpeed] = useState(1);
   const [tags, setTags] = useState(true);
   const [passesOn, setPassesOn] = useState(true);
+  const [heat, setHeat] = useState(false);           // 球場圖那一格：即時位置，還是熱區圖
   const [selected, setSelected] = useState<number | null>(null);
   const [tick, setTick] = useState(0);               // 影片畫面真的換好了（跳時間之後）：放大畫面要重畫
   const [skipped, setSkipped] = useState<Set<number>>(new Set());
@@ -158,6 +161,27 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
     const a = touches[i];
     return { key: `${a.no}-${a.to}`, from: a.at, to: b.at, team: teamAt(a.no, a.to), air: a.air > 1 };
   }) : [];
+
+  // ---- 熱區圖：打開時才算，每 0.5 秒記一次兩隊每個人在哪（裁判、場邊的人不算）----
+  const spots = useMemo<Spot[] | null>(() => {
+    if (!heat || !live || !paths || !fit || !calm) return null;
+    const team = pathTeams(paths, tracks, null), out: Spot[] = [], named = new Set(tracks.filter((t) => t.player_id).map((t) => t.track_no));
+    const end = paths.reduce((n, p) => (p.ball || !p.t.length ? n : Math.max(n, p.t[p.t.length - 1])), 0);
+    for (const p of paths) {
+      if (p.ball || !p.t.length) continue;
+      for (let t = Math.ceil(p.t[0] / STEP) * STEP; t <= Math.min(end, p.t[p.t.length - 1]); t += STEP) {
+        const no = splitNumber(p.no, t, tracks);
+        if (refereeAt(refs, t) === no || (sides?.has(no) && !named.has(no))) continue;
+        const f = spotAt(calm.get(p)!, t), at = f && toPitch(fit.camera, f.u, f.v), k = keeperAt(keepers, no, t), s = k?.team ?? team(p, t);
+        if (at && (s === "A" || s === "B")) out.push({ t, no, side: s, at, keeper: k !== null });
+      }
+    }
+    return out;
+  }, [heat, live, paths, fit, calm, tracks, refs, sides, keepers]);
+  const people = useMemo<Person[]>(() => data.players.flatMap((p) => {
+    const numbers = tracks.filter((t) => t.player_id === p.id).map((t) => t.track_no);
+    return numbers.length ? [{ id: p.id, label: `${p.jersey_number ? `#${p.jersey_number} ` : ""}${p.name}`, numbers }] : [];
+  }), [data.players, tracks]);
 
   const playerOf = useCallback((no: number) => {
     const id = tracks.find((t) => t.track_no === no)?.player_id;
@@ -323,7 +347,12 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
             )}
             {controls}
           </div>
-          <div className="live-map">
+          {fit && <div role="radiogroup" aria-label="球場圖要看什麼" className="seg" style={{ justifySelf: "start" }}>
+            <button type="button" role="radio" aria-checked={!heat} onClick={() => setHeat(false)}>即時位置</button>
+            <button type="button" role="radio" aria-checked={heat} onClick={() => setHeat(true)}>熱區圖</button>
+          </div>}
+          {heat && fit && spots && <div className="live-map"><HeatMap size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
+          {!heat && <div className="live-map">
             {fit && <LivePitch size={size} dots={dots} labelOf={labelOf} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected}
                                ball={ball} trail={trail} passes={passes} />}
             <div className="stack" style={{ gap: 8 }}>
@@ -418,7 +447,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
               </div>
             )}
             </div>
-          </div>
+          </div>}
         </div>
       )}
     </div>

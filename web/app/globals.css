@@ -242,6 +242,8 @@ textarea.field { padding: 10px 12px; min-height: 96px; resize: vertical; line-he
 @media (min-width: 760px) { .live-view:not(.side) .live-map { grid-template-columns: minmax(0, min(66%, 100vh)) 1fr; gap: 16px; align-items: start; } }
 .points-side { display: grid; gap: 14px; }
 @media (min-width: 760px) { .points-side { grid-template-columns: 1fr 1fr; align-items: center; } }
+.heat-table { width: 100%; max-width: 360px; border-collapse: collapse; font-size: 15px; }
+.heat-table td { padding: 6px 0; border-top: 1px solid var(--line); }
 .live-dot { cursor: pointer; }
 .live-dot:focus-visible { outline: none; }
 .live-dot:focus-visible circle:last-of-type { stroke: var(--orange); }
