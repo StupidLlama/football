@@ -184,6 +184,16 @@ export function VideoTracks({ videoId, ourSide }: { videoId: string; ourSide: Ou
         </div>
       )}
 
+      {opponents.length > 0 && (
+        <details className="opponents">
+          <summary>對手（<span className="num">{opponents.length}</span> 個編號，不用對應）</summary>
+          {manage && (
+            <p className="faint" style={{ margin: "2px 0 0", fontSize: 13 }}>裡面有我們的人？勾起來，直接選是哪位球員，或選「我們的人，還不知道是誰」。</p>
+          )}
+          <ul className="track-list">{opponents.map(row)}</ul>
+        </details>
+      )}
+
       {manage && questions.length > 0 && (
         <div className="stack" style={{ gap: 4 }}>
           <p style={{ margin: 0, fontWeight: 600 }}>AI 沒把握的地方</p>
@@ -260,15 +270,6 @@ export function VideoTracks({ videoId, ourSide }: { videoId: string; ourSide: Ou
         </div>
       )}
 
-      {opponents.length > 0 && (
-        <details className="opponents">
-          <summary>對手（<span className="num">{opponents.length}</span> 個編號，不用對應）</summary>
-          {manage && (
-            <p className="faint" style={{ margin: "2px 0 0", fontSize: 13 }}>裡面有我們的人？勾起來，直接選是哪位球員，或選「我們的人，還不知道是誰」。</p>
-          )}
-          <ul className="track-list">{opponents.map(row)}</ul>
-        </details>
-      )}
     </div>
   );
 }
