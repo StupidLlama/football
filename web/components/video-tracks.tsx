@@ -7,6 +7,7 @@
 // v3.1.2：小圖（只有球隊管理員）、「可能不是場上球員」分開列、放大小圖時可以把一個編號從某一秒切成兩個。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { answerVideoHint, assignVideoTracks, getVideoHints, getVideoThumbs, getVideoTracks, moveVideoTracks, setVideoSide, splitVideoTrack } from "@/lib/api";
+import { teamShirt, type Pixels } from "@/lib/shirt";
 import { useTeamView } from "@/lib/team";
 import {
   clock, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, parseClock, screenArea, splitGuess, splitProblem, teamSides,
@@ -14,6 +15,37 @@ import {
   type CrossQuestion, type OurSide, type SameQuestion, type VideoHint, type VideoThumb, type VideoTrack,
 } from "@/lib/video";
 import { Kpi, useToast } from "./ui";
+
+/** 小圖 → 像素（給 lib/shirt.ts 算顏色）。圖是我們自己的 base64，不會有跨網站的問題。 */
+async function pixelsOf(src: string): Promise<Pixels | null> {
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    if (!g) return null;
+    g.drawImage(img, 0, 0);
+    return g.getImageData(0, 0, c.width, c.height);
+  } catch { return null; }
+}
+
+/** v3.2：兩隊球衣的顏色，用小圖裡的草地扣掉光線。還沒算好、小圖過期時是空的，畫面先用原本的平均。 */
+function useTeamShirts(sides: ReturnType<typeof teamSides>, pics: Map<number, VideoThumb[]>) {
+  const [shirts, setShirts] = useState<{ A?: string | null; B?: string | null }>({});
+  useEffect(() => {
+    let alive = true;
+    setShirts({});
+    void Promise.all((sides ?? []).map(async (s) => {
+      const srcs = s.numbers.flatMap((no) => pics.get(no) ?? []).map((t) => thumbSrc(t.jpeg)).filter((x): x is string => Boolean(x));
+      const px = (await Promise.all(srcs.map(pixelsOf))).filter((p): p is Pixels => p !== null);
+      return [s.side, teamShirt(px)] as const;
+    })).then((out) => { if (alive) setShirts(Object.fromEntries(out)); });
+    return () => { alive = false; };
+  }, [sides, pics]);
+  return shirts;
+}
 
 export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
   videoId: string; ourSide: OurSide | null;
@@ -48,6 +80,8 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
 
   const questions = useMemo(() => (tracks ? hintQuestions(hints, tracks, our) : []), [hints, tracks, our]);
   const pics = useMemo(() => thumbsByTrack(thumbs), [thumbs]);
+  const sides = useMemo(() => (tracks ? teamSides(tracks, (no) => Boolean(pics.get(no)?.length)) : null), [tracks, pics]);
+  const shirts = useTeamShirts(sides, pics);
   if (!tracks || tracks.length === 0) return null;
 
   const nameOf = (id: string | null) => {
@@ -56,7 +90,6 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
   };
   const { groups, unmatched, others, opponents } = groupTracks(tracks, players.map((p) => p.id), our);
   const left = fixesLeft(tracks, questions, our);
-  const sides = teamSides(tracks, (no) => Boolean(pics.get(no)?.length));
   const known = our === "A" || our === "B";
   const ourInfo = sides?.find((s) => s.side === our);
   const theirs = our === "A" ? "B" : "A";
@@ -159,7 +192,7 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
           <div className="side-pick" role="group" aria-labelledby="our-side-h">
             {sides.map((s) => (
               <button key={s.side} type="button" disabled={busy} onClick={() => { void chooseSide(s.side); }}>
-                <span className="side-name"><span className="swatch" style={{ background: s.color ?? "transparent" }} aria-hidden />這隊是我們</span>
+                <span className="side-name"><span className="swatch swatch-team" style={{ background: shirts[s.side] ?? s.color ?? "transparent" }} aria-hidden />這隊是我們</span>
                 <span className="side-pics" aria-hidden>
                   {s.examples.map((no) => {
                     const src = thumbSrc(pics.get(no)![0].jpeg);
@@ -179,7 +212,7 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
           {known ? (
             <><span>我們是這隊</span>
-              <span className="swatch" style={{ background: ourInfo?.color ?? "transparent" }} aria-hidden />
+              <span className="swatch swatch-team" style={{ background: (ourInfo && (shirts[ourInfo.side] ?? ourInfo.color)) ?? "transparent" }} aria-hidden />
               <span style={{ display: "inline-flex", gap: 2 }} aria-hidden>
                 {ourInfo?.examples.slice(0, 3).map((no) => {
                   const src = thumbSrc(pics.get(no)![0].jpeg);

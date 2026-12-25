@@ -187,7 +187,7 @@ textarea.field { padding: 10px 12px; min-height: 96px; resize: vertical; line-he
 .side-pick button:hover { border-color: var(--blue); background: #1A2540; }
 .side-pick button:disabled { cursor: not-allowed; opacity: .55; }
 .side-name { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
-.side-pick .swatch { width: 20px; height: 20px; border-radius: 5px; }
+.side-pick .swatch-team { width: 32px; height: 32px; border-radius: 7px; }
 .side-pics { display: grid; grid-template-columns: repeat(4, minmax(0, 64px)); gap: 6px; }
 .side-pics img { display: block; width: 100%; height: auto; border-radius: 4px; }
 .opponents > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; gap: 8px;
@@ -224,6 +224,7 @@ textarea.field { padding: 10px 12px; min-height: 96px; resize: vertical; line-he
 .file-btn { cursor: pointer; }
 .file-btn:focus-within { outline: 2px solid var(--orange); outline-offset: 2px; }
 .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+.swatch-team { width: 20px; height: 20px; border-radius: 5px; }
 /* v3.0.1 影片分析三步驟：編號＋分隔線，不用卡片 */
 .video-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; }
 .video-steps > li { padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 6px; }

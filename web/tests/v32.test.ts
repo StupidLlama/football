@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { dotsAt, footAt, lowerBound, matchRate, PathReader, pathTeams, sideRoles, splitNumber } from "../lib/livemap.ts";
 import { calibrate, FULL_SIZE, LANDMARKS, toFrame, toPitch, type Click, type XY } from "../lib/pitch.ts";
 import { findReferee, oddness, refereeAt, refereePlan, sideOf, teamKits } from "../lib/referee.ts";
-import type { VideoTrack } from "../lib/video.ts";
+import { isGrass, shirtLight, teamShirt, type Pixels, type RGB } from "../lib/shirt.ts";
+import { teamSides, type VideoTrack } from "../lib/video.ts";
 
 // SoccerTrack v2 的 118577 全景畫面（4096×1080），人工量的白線交點（像素）
 const PANO: Record<string, XY> = {
@@ -188,4 +189,52 @@ test("守門員、跑進場的醫護、一群人圍在一起：都不當主審",
   const staff = [21, 22, 23, 24].map((no) => ({ no, at: (): XY => [40 + no - 20, 30], shirt: () => "60 122 110" }));
   assert.deepEqual(findReferee(game([...squad, ...staff]).paths, camera(), listed()), []);
   assert.deepEqual(findReferee(game(squad).paths, camera(), []), []);   // 還不知道兩隊長怎樣：不猜
+});
+
+// ---------- 選隊伍時的球衣顏色（lib/shirt.ts） ----------
+
+/** 假的小圖：草地上站一個人（上衣在中間），整張乘上光線（每個顏色照到多少，線性光）。 */
+const picture = (shirt: RGB, light: RGB = [1, 1, 1], ground: RGB = [89, 120, 65]): Pixels => {
+  const width = 64, height = 106, data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const c = x >= 25 && x < 39 && y >= 28 && y < 52 ? shirt : ground;
+    c.forEach((v, k) => { data[(y * width + x) * 4 + k] = 255 * ((v / 255) ** 2.2 * light[k]) ** (1 / 2.2); });
+    data[(y * width + x) * 4 + 3] = 255;
+  }
+  return { data, width, height };
+};
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const three = (p: Pixels) => rgb(teamShirt([p, p, p])!);
+const SHADE: RGB = [0.2, 0.25, 0.5];      // 陰影：暗，而且偏藍
+
+test("球衣顏色：陰影裡變成藍灰色的米白，扣掉草地的光線之後回到米白", () => {
+  const p = picture([205, 190, 160], SHADE), i = (40 * 64 + 32) * 4;
+  assert.ok(p.data[i + 2] > p.data[i]);                   // 畫面上看起來偏藍
+  const [r, g, b] = three(p);
+  assert.ok(r > g && g > b, `${r},${g},${b}`);            // 修正後是暖色
+  assert.ok(r > p.data[i] + 30);                          // 也比較亮
+  const red = three(picture([200, 40, 50], SHADE));
+  assert.ok(red[0] > 150 && red[1] < 80 && red[2] < 90, String(red));
+});
+
+test("球衣顏色：光線正常的白色、藍色不會被改掉", () => {
+  three(picture([240, 242, 238])).forEach((v, k) => assert.ok(Math.abs(v - [240, 242, 238][k]) <= 6));
+  three(picture([240, 242, 238], [1, 1, 1], [90, 140, 20])).forEach((v) => assert.ok(v > 220));      // 草皮本來就沒什麼藍色
+  const [r, g, b] = three(picture([50, 70, 150]));
+  assert.ok(b > g * 1.5 && b > r * 1.5);
+});
+
+test("球衣顏色：混進幾張裁判不影響；看不到草地或小圖太少就不猜", () => {
+  const red = picture([200, 40, 50]), black = picture([25, 25, 28]);
+  assert.equal(teamShirt([red, red, red, red, black]), teamShirt([red, red, red]));
+  assert.equal(teamShirt([red, red]), null);
+  assert.equal(shirtLight(picture([200, 40, 50], [1, 1, 1], [120, 118, 122])), null);      // 腳邊是跑道
+  assert.equal(shirtLight(picture([89, 120, 65])), null);      // 上衣的位置只有草地（沒切到人）
+  assert.ok(isGrass(60, 120, 50) && !isGrass(200, 190, 160) && !isGrass(40, 70, 160));
+});
+
+test("選隊伍：每一隊有哪些編號（不含可能不是球員的）", () => {
+  const sides = teamSides([track(1, { id: "a", team_side: "A" }), track(2, { id: "b", team_side: "B" }),
+    track(3, { id: "c", team_side: "B", role: "other" })], () => false)!;
+  assert.deepEqual(sides.map((s) => s.numbers), [[1], [2]]);
 });

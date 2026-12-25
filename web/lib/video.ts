@@ -141,9 +141,10 @@ export function isOpponent(t: VideoTrack, our: OurSide | null): boolean {
   return !t.player_id && !notPlayer(t) && t.team_side !== null && t.team_side !== our;
 }
 
-/** 問「哪一隊是我們」用的：每一隊幾個編號、平均球衣顏色、挑幾個有小圖而且看得最久的編號給人看。只有一隊時回傳 null（不用問）。 */
+/** 問「哪一隊是我們」用的：每一隊有哪些編號、平均球衣顏色（沒有小圖時才用，有小圖看 lib/shirt.ts）、
+ *  挑幾個有小圖而且看得最久的編號給人看。只有一隊時回傳 null（不用問）。 */
 export function teamSides(tracks: VideoTrack[], hasPic: (no: number) => boolean, show = 4):
-  { side: "A" | "B"; count: number; color: string | null; examples: number[] }[] | null {
+  { side: "A" | "B"; count: number; color: string | null; numbers: number[]; examples: number[] }[] | null {
   const out = (["A", "B"] as const).map((side) => {
     const ts = tracks.filter((t) => t.team_side === side && !notPlayer(t)).sort((a, b) => Number(b.seen_s) - Number(a.seen_s));
     const rgb = [0, 0, 0];
@@ -155,7 +156,7 @@ export function teamSides(tracks: VideoTrack[], hasPic: (no: number) => boolean,
       [1, 3, 5].forEach((i, k) => { rgb[k] += parseInt(t.color!.slice(i, i + 2), 16) * s; });
     }
     return {
-      side, count: ts.length,
+      side, count: ts.length, numbers: ts.map((t) => t.track_no),
       color: w ? `#${rgb.map((v) => Math.round(v / w).toString(16).padStart(2, "0")).join("")}` : null,
       examples: ts.filter((t) => hasPic(t.track_no)).slice(0, show).map((t) => t.track_no),
     };
