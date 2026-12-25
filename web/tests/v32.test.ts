@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dotsAt, footAt, lowerBound, matchRate, PathReader, pathTeams, sideRoles, splitNumber } from "../lib/livemap.ts";
 import { calibrate, FULL_SIZE, LANDMARKS, toFrame, toPitch, type Click, type XY } from "../lib/pitch.ts";
+import { findReferee, oddness, refereeAt, refereePlan, sideOf, teamKits } from "../lib/referee.ts";
 import type { VideoTrack } from "../lib/video.ts";
 
 // SoccerTrack v2 的 118577 全景畫面（4096×1080），人工量的白線交點（像素）
@@ -133,4 +134,58 @@ test("切開的編號分開看：前半是球員、後半是場邊的人", () =>
   const cam = camera(), secs = Array.from({ length: 101 }, (_, i) => i * 0.2);
   const paths = read(HEAD + secs.map((s) => row(s, 1, s < 10 ? [40 + s, 30] : [40, 70])).join(""));
   assert.deepEqual([...sideRoles(paths, cam, [track(1), track(101, { split_from: 1, split_at: 10 })])], [[101, "outside"]]);
+});
+
+// ---------- 主審 ----------
+
+/** 一場小比賽：紅隊、米色隊各 3 人，一個黑衣主審。每 0.2 秒一格。shirt(t) 回傳那一刻上衣的 Lab。 */
+const RED = "95 156 140", BEIGE = "126 125 132", BLACK = "55 125 125";
+const shade = (lab: string, k: number) => { const [L, a, b] = lab.split(" ").map(Number); return `${L * k} ${a} ${b}`; };
+function game(people: { no: number; from?: number; to?: number; at: (s: number) => XY; shirt: (s: number) => string }[], length = 60) {
+  const cam = camera();
+  let text = HEAD;
+  for (const p of people) for (let i = 0; i <= length * 5; i++) {
+    const t = i / 5;
+    if (t < (p.from ?? 0) || t > (p.to ?? length)) continue;
+    const at = p.at(t), [u, v] = toFrame(cam, at[0], at[1])!;
+    text += `${t},${p.no},player,${u},${v - 0.02},0.01,0.04,0.9,1,2,3,${p.shirt(t)} 0 0 0 0 0 0,\n`;
+  }
+  return { cam, paths: read(text) };
+}
+// 球員跑進影子裡會暗三成（跟主審一樣暗的程度，但顏色還是紅的／米色的）
+const squad = [1, 2, 3].map((no) => ({ no, at: (s: number): XY => [30 + 8 * no + 5 * Math.sin(s / 5 + no), 10 * no + 5], shirt: (s: number) => shade(RED, Math.sin(s / 4 + no) > 0.5 ? 0.7 : 1) }))
+  .concat([4, 5, 6].map((no) => ({ no, at: (s: number): XY => [30 + 6 * no + 5 * Math.cos(s / 5 + no), 8 * no], shirt: (s: number) => shade(BEIGE, Math.sin(s / 4 + no) > 0.5 ? 0.75 : 1) })));
+const listed = () => [1, 2, 3, 4, 5, 6].map((no) => track(no, { id: `t${no}`, team_side: no <= 3 ? "B" : "A" }));
+const refAt = (s: number): XY => [40 + 10 * Math.sin(s / 8), 34];
+
+test("主審：場內穿得跟兩隊都不一樣的那一個；球員跑進影子裡不會被當成主審", () => {
+  const { cam, paths } = game([...squad, { no: 9, at: refAt, shirt: () => BLACK }]);
+  const spans = findReferee(paths, cam, listed());
+  assert.deepEqual(spans.map((s) => s.no), [9]);
+  assert.ok(spans[0].from <= 1 && spans[0].to >= 58);
+  assert.equal(refereeAt(spans, 30), 9);
+  const kits = teamKits(paths, listed())!;
+  assert.ok(oddness([55, 125, 125], kits) > 1.2 && oddness([95 * 0.7, 156, 140], kits) <= 1.01);
+});
+
+test("編號跳到主審身上：找得到接續的編號，建議從那一刻切開", () => {
+  const { cam, paths } = game([...squad, { no: 9, to: 25, at: refAt, shirt: () => BLACK },
+    { no: 8, at: (s) => (s < 25 ? [60, 50] : refAt(s)), shirt: (s) => (s < 25 ? RED : BLACK) }]);
+  const tr = [...listed(), track(8, { id: "t8", team_side: "B" }), track(9, { id: "t9" })], spans = findReferee(paths, cam, tr);
+  assert.deepEqual(spans.map((s) => s.no), [9, 8]);
+  const plan = refereePlan(spans, paths, tr);
+  assert.deepEqual(plan.whole.map((t) => t.track_no), [9]);
+  assert.deepEqual(plan.cuts.map((c) => [c.track.track_no, c.refFirst]), [[8, false]]);
+  assert.ok(Math.abs(plan.cuts[0].at - 25) <= 2);
+  assert.equal(sideOf(8, paths, tr, 0, plan.cuts[0].at), "B");
+});
+
+test("守門員、跑進場的醫護、一群人圍在一起：都不當主審", () => {
+  const keeper = { no: 10, at: (s: number): XY => [6 + 2 * Math.sin(s), 34], shirt: () => "80 95 140" };
+  assert.deepEqual(findReferee(game([...squad, keeper]).paths, camera(), listed()), []);
+  const medic = { no: 11, from: 20, at: (s: number): XY => [50, Math.min(30, (s - 20) * 4)], shirt: () => BLACK };
+  assert.deepEqual(findReferee(game([...squad, medic]).paths, camera(), listed()), []);
+  const staff = [21, 22, 23, 24].map((no) => ({ no, at: (): XY => [40 + no - 20, 30], shirt: () => "60 122 110" }));
+  assert.deepEqual(findReferee(game([...squad, ...staff]).paths, camera(), listed()), []);
+  assert.deepEqual(findReferee(game(squad).paths, camera(), []), []);   // 還不知道兩隊長怎樣：不猜
 });

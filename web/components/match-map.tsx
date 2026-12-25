@@ -2,9 +2,10 @@
 // v3.2 影片＋即時球場圖：選自己電腦上的影片和 Colab 存的 .stitched.csv，影片播到哪，球場圖就顯示那一刻每個人在哪。
 // 兩個檔案都只在這個瀏覽器裡打開（blob: 網址、File 物件），不上傳、不進資料庫；場地校正的點存在 localStorage。
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import { moveVideoTracks } from "@/lib/api";
+import { assignVideoTracks, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
 import { dotsAt, matchRate, PathReader, pathTeams, sideRoles, splitNumber, type Dot, type Path } from "@/lib/livemap";
 import { calibrate, FULL_SIZE, type Click, type Size } from "@/lib/pitch";
+import { findReferee, refereeAt, refereePlan, sideOf, type RefPlan } from "@/lib/referee";
 import { useTeamView } from "@/lib/team";
 import { clock, notPlayer, type OurSide, type VideoTrack } from "@/lib/video";
 import { LivePitch, TEAM_COLOR } from "./live-pitch";
@@ -23,7 +24,7 @@ function loadPoints(key: string): { clicks: Click[]; size: Size } | null {
   } catch { return null; }
 }
 
-export function MatchMap({ fileName, tracks, our, onMoved }: { fileName: string; tracks: VideoTrack[]; our: OurSide | null; onMoved: () => void }) {
+export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId: string; fileName: string; tracks: VideoTrack[]; our: OurSide | null; onMoved: () => void }) {
   const { data, isCoach, archived } = useTeamView();
   const say = useToast();
   const [busy, setBusy] = useState(false);
@@ -99,15 +100,22 @@ export function MatchMap({ fileName, tracks, our, onMoved }: { fileName: string;
     const base = pathTeams(paths, tracks, our), named = new Set(tracks.filter((t) => t.player_id).map((t) => t.track_no));
     return (p: Path, t: number) => { const no = splitNumber(p.no, t, tracks); return sides?.has(no) && !named.has(no) ? "other" : base(p, t); };
   }, [paths, tracks, our, sides]);
-  const wrong = tracks.filter((t) => sides?.has(t.track_no) && !t.player_id && !notPlayer(t));
+  // 扣掉場邊的人，場內穿得跟兩隊都不一樣的那一個 = 主審（一段一段，追蹤編號會換）
+  const refs = useMemo(() => (sides && paths && fit ? findReferee(paths, fit.camera, tracks) : []), [sides, paths, fit, tracks]);
+  const plan = useMemo<RefPlan>(() => (refs.length && paths ? refereePlan(refs, paths, tracks) : { whole: [], cuts: [] }), [refs, paths, tracks]);
+  const wrong = tracks.filter((t) => !t.player_id && !notPlayer(t) && (sides?.has(t.track_no) || plan.whole.includes(t)));
   const live = Boolean(clip && paths && aspect && fit && !marking);
-  const dots = useMemo(() => (live && paths && fit && teamOf ? dotsAt(paths, time, fit.camera, tracks, teamOf) : []), [live, paths, fit, teamOf, tracks, time]);
+  const dots = useMemo(() => {
+    if (!live || !paths || !fit || !teamOf) return [];
+    const ref = refereeAt(refs, time);
+    return dotsAt(paths, time, fit.camera, tracks, teamOf).map((d) => (d.no === ref && !d.ball ? { ...d, team: "referee" as const } : d));
+  }, [live, paths, fit, teamOf, tracks, refs, time]);
 
   const playerOf = useCallback((no: number) => {
     const id = tracks.find((t) => t.track_no === no)?.player_id;
     return id ? data.players.find((p) => p.id === id) ?? null : null;
   }, [tracks, data.players]);
-  const labelOf = useCallback((d: Dot) => { const p = playerOf(d.no); return p ? String(p.jersey_number ?? p.name.slice(0, 1)) : String(d.no); }, [playerOf]);
+  const labelOf = useCallback((d: Dot) => { if (d.team === "referee") return "裁"; const p = playerOf(d.no); return p ? String(p.jersey_number ?? p.name.slice(0, 1)) : String(d.no); }, [playerOf]);
 
   const seek = (t: number) => { const el = video.current; if (!el) return; el.currentTime = t; setTime(t); };
   const toggle = () => { const el = video.current; if (!el) return; if (el.paused) void el.play().catch(() => setProblem("這個瀏覽器播不了這支影片")); else el.pause(); };
@@ -153,7 +161,23 @@ export function MatchMap({ fileName, tracks, our, onMoved }: { fileName: string;
 
   const sel = selected === null ? null : dots.find((d) => d.no === selected) ?? null;
   const selPlayer = selected === null ? null : playerOf(selected);
-  const teamName = (d: Dot) => (d.team === "other" ? (sides?.get(d.no) === "assistant" ? "可能是邊審" : sides?.has(d.no) ? "一直在場邊，不是場上球員" : "不確定或不是球員") : d.team === "ours" ? "我們" : d.team === "theirs" ? "對手" : `${d.team} 隊`);
+  /** 一個編號前後是不同的人（球員和主審）：切開，主審那段移到「不是場上球員」，球員那段放回他那隊、名字留給他。 */
+  const cut = async ({ track, at, refFirst }: RefPlan["cuts"][number]) => {
+    if (!paths) return;
+    setBusy(true);
+    try {
+      const side = sideOf(track.track_no, paths, tracks, refFirst ? at : 0, refFirst ? Infinity : at);
+      const r = await splitVideoTrack(track.id, at);
+      if (r.status !== "ok") { say(r.detail ?? "切不開"); return; }
+      const fresh = (await getVideoTracks(videoId)).find((t) => t.track_no === r.track_no);
+      const ref = refFirst ? track.id : fresh?.id, player = refFirst ? fresh?.id : track.id;
+      const steps = [ref && (() => moveVideoTracks([ref], "other")), player && side && (track.team_side !== side || notPlayer(track)) && (() => moveVideoTracks([player], side)),
+        refFirst && player && track.player_id && (() => assignVideoTracks([player], track.player_id))];
+      for (const step of steps) if (step) { const x = await step(); if (x.status !== "ok") { say(`切開了，但沒分好：${x.detail ?? "請在下面的清單移"}`); return; } }
+      say(`切好了：${clock(at)} ${refFirst ? "之前" : "之後"}是主審`);
+    } finally { setBusy(false); onMoved(); }
+  };
+  const teamName = (d: Dot) => (d.team === "referee" ? "主審" : d.team === "other" ? (sides?.get(d.no) === "assistant" ? "可能是邊審" : sides?.has(d.no) ? "一直在場邊，不是場上球員" : "不確定或不是球員") : d.team === "ours" ? "我們" : d.team === "theirs" ? "對手" : `${d.team} 隊`);
   const H = aspect ? 1000 / aspect : 1;
 
   return (
@@ -212,7 +236,8 @@ export function MatchMap({ fileName, tracks, our, onMoved }: { fileName: string;
             <div className="legend-row">
               <span><i style={{ background: TEAM_COLOR.ours }} />{known ? "我們" : "A 隊"}</span>
               <span><i style={{ background: TEAM_COLOR.theirs }} />{known ? "對手" : "B 隊"}</span>
-              <span><i style={{ background: TEAM_COLOR.other }} />不確定、裁判、門將</span>
+              {refs.length > 0 && <span><i style={{ background: TEAM_COLOR.referee }} />主審</span>}
+              <span><i style={{ background: TEAM_COLOR.other }} />不確定、邊審、門將</span>
               <span><i style={{ background: "#FFFFFF" }} />球</span>
             </div>
             <p style={{ margin: 0, minHeight: 26 }} role="status">
@@ -225,9 +250,23 @@ export function MatchMap({ fileName, tracks, our, onMoved }: { fileName: string;
               </label>
               <button type="button" className="btn btn-line btn-sm" onClick={() => { video.current?.pause(); setMarking(true); }}>調整場地的點</button>
             </div>
+            {isCoach && !archived && plan.cuts.length > 0 && (
+              <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+                <p style={{ margin: 0 }}>這些編號一段是球員、一段是主審，切開才不會算錯：</p>
+                {plan.cuts.map((c) => (
+                  <div key={c.track.id} className="stack" style={{ gap: 6 }}>
+                    <span style={{ fontSize: 14 }}>編號 <b className="num">{c.track.track_no}</b>：<span className="num">{clock(c.at)}</span> {c.refFirst ? "之前是主審，之後是球員" : "之前是球員，之後是主審"}</span>
+                    <div className="chips">
+                      <button type="button" className="btn btn-main btn-sm" disabled={busy} onClick={() => { void cut(c); }}>切開</button>
+                      <button type="button" className="btn btn-line btn-sm" onClick={() => { seek(Math.max(0, c.at - 2)); setSelected(c.track.track_no); }}>先看那一刻</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             {isCoach && !archived && wrong.length > 0 && (
               <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
-                <p style={{ margin: 0 }}>這 <b className="num">{wrong.length}</b> 個編號一直在邊線或場外，應該不是場上球員：<span className="num">{wrong.map((t) => t.track_no).join("、")}</span></p>
+                <p style={{ margin: 0 }}>這 <b className="num">{wrong.length}</b> 個編號應該不是場上球員（一直在邊線或場外，或是主審）：<span className="num">{wrong.map((t) => t.track_no).join("、")}</span></p>
                 <div><button type="button" className="btn btn-main btn-sm" disabled={busy} onClick={() => { void moveOut(); }}>都改成「不是場上球員」</button></div>
                 <p className="faint" style={{ margin: 0, fontSize: 13 }}>點圖上的編號可以先看是誰。改錯了，在下面的編號清單勾起來就能移回去。</p>
               </div>

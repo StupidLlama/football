@@ -5,7 +5,7 @@ import type { Dot, Team } from "@/lib/livemap";
 import { pitchLines, type Size, type XY } from "@/lib/pitch";
 import { PITCH_BG } from "./lineup-pitch";
 
-export const TEAM_COLOR: Record<Team, string> = { ours: "#60A5FA", theirs: "#F59E0B", A: "#60A5FA", B: "#F59E0B", other: "#8A97AD" };
+export const TEAM_COLOR: Record<Team, string> = { ours: "#60A5FA", theirs: "#F59E0B", A: "#60A5FA", B: "#F59E0B", referee: "#E9EDF3", other: "#8A97AD" };
 const PAD = 5;
 
 export const linePath = (pts: XY[], y: (v: number) => number) => pts.map(([a, b], i) => `${i ? "L" : "M"}${a.toFixed(2)} ${y(b).toFixed(2)}`).join("");

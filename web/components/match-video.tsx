@@ -94,7 +94,7 @@ export function MatchVideo({ matchId, ended }: { matchId: string; ended: boolean
           )}
           {video.status === "failed" && <p className="muted" style={{ margin: 0 }}>{video.error || "Colab 那邊出錯了，可以重新建立一次。"}</p>}
           {video.status === "done" && video.grade !== "reject" && found && found.tracks.length > 0 && (mapOpen
-            ? <MatchMap key={video.id} fileName={video.file_name} tracks={found.tracks} our={found.our} onMoved={() => setMoved((n) => n + 1)} />
+            ? <MatchMap key={video.id} videoId={video.id} fileName={video.file_name} tracks={found.tracks} our={found.our} onMoved={() => setMoved((n) => n + 1)} />
             : <p style={{ margin: "4px 0" }}><button type="button" className="btn btn-main" onClick={() => setMapOpen(true)}>看影片＋球場圖</button></p>)}
           {video.status === "done" && video.grade !== "reject" && <VideoTracks key={`t${video.id}`} videoId={video.id} ourSide={video.our_side ?? null} onState={onState} refresh={moved} />}
           {(video.grade === "low" || video.grade === "reject") && (

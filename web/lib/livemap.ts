@@ -4,8 +4,8 @@
 import { toPitch, type Camera, type XY } from "./pitch.ts";
 import { isOpponent, notPlayer, type OurSide, type VideoTrack } from "./video.ts";
 
-/** 一個編號的所有格子。u、v 是「腳」的畫面位置（框的底邊中間，0–1）；ab 是上衣色調（Lab 的 a、b）平均。 */
-export type Path = { no: number; ball: boolean; t: number[]; u: number[]; v: number[]; h: number[]; ab: XY | null };
+/** 一個編號的所有格子。u、v 是「腳」的畫面位置（框的底邊中間，0–1）；ab 是上衣色調（Lab 的 a、b）平均；shirt 是每一格上衣的 Lab。 */
+export type Path = { no: number; ball: boolean; t: number[]; u: number[]; v: number[]; h: number[]; ab: XY | null; shirt: ([number, number, number] | null)[] };
 
 /** 逐行讀 CSV：整場比賽的檔案很大，不要一次把整個檔變成一個字串。 */
 export class PathReader {
@@ -33,14 +33,13 @@ export class PathReader {
     if (cells.length < 7 || ![t, no, x, y, h].every(Number.isFinite)) return;
     const ball = cells[c.kind] === "ball", key = `${ball ? "b" : "p"}${no}`;
     let p = this.paths.get(key);
-    if (!p) this.paths.set(key, (p = { no, ball, t: [], u: [], v: [], h: [], ab: null, sum: [0, 0, 0] }));
+    if (!p) this.paths.set(key, (p = { no, ball, t: [], u: [], v: [], h: [], ab: null, shirt: [], sum: [0, 0, 0] }));
     p.t.push(t); p.u.push(x); p.v.push(Math.min(1, y + h / 2)); p.h.push(h);
     this.rows++;
     const look = c.look === undefined ? "" : cells[c.look];
-    if (look) {
-      const [, a, b] = look.split(" ").map(Number);
-      if (Number.isFinite(a) && Number.isFinite(b)) { p.sum[0] += a; p.sum[1] += b; p.sum[2]++; }
-    }
+    const [L, a, b] = look ? look.split(" ", 3).map(Number) : [NaN, NaN, NaN], good = [L, a, b].every(Number.isFinite);
+    p.shirt.push(good ? [L, a, b] : null);
+    if (good) { p.sum[0] += a; p.sum[1] += b; p.sum[2]++; }
   }
 
   done(): Path[] {
@@ -48,8 +47,8 @@ export class PathReader {
     if (!this.col) throw new Error("not-tracks");
     return [...this.paths.values()].map(({ sum, ...p }) => {
       const order = p.t.some((t, i) => i > 0 && t < p.t[i - 1]) ? p.t.map((_, i) => i).sort((i, j) => p.t[i] - p.t[j]) : null;
-      const pick = (a: number[]) => (order ? order.map((i) => a[i]) : a);
-      return { ...p, t: pick(p.t), u: pick(p.u), v: pick(p.v), h: pick(p.h), ab: sum[2] ? [sum[0] / sum[2], sum[1] / sum[2]] as XY : null };
+      const pick = <T,>(a: T[]) => (order ? order.map((i) => a[i]) : a);
+      return { ...p, t: pick(p.t), u: pick(p.u), v: pick(p.v), h: pick(p.h), shirt: pick(p.shirt), ab: sum[2] ? [sum[0] / sum[2], sum[1] / sum[2]] as XY : null };
     });
   }
 }
@@ -77,7 +76,7 @@ export function splitNumber(no: number, t: number, tracks: VideoTrack[]): number
   return now;
 }
 
-export type Team = "ours" | "theirs" | "A" | "B" | "other";
+export type Team = "ours" | "theirs" | "A" | "B" | "referee" | "other";
 
 /** 每個 CSV 編號是哪一隊。網站上有列的照網站（管理員改過的才算數）；沒列的碎片用上衣色調比誰近，差不多就不猜。 */
 export function pathTeams(paths: Path[], tracks: VideoTrack[], our: OurSide | null): (p: Path, t: number) => Team {
