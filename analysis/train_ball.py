@@ -1,0 +1,390 @@
+"""訓練找球的小模型（v3.3，infra/video/ball_net.py）。要有 NVIDIA 顯示卡；只需要 torch、numpy、opencv-python。
+
+資料：SoccerTrack v1 的廣角影片（Kaggle atomscott/soccertrack，LGPL 3.0，66 段 × 30 秒，6500×1000，球每一格都有標）。
+不用帳號，只下載廣角的影片和標註（約 600 MB）。
+
+    python -m analysis.train_ball get   --data D:/ball               # 下載
+    python -m analysis.train_ball train --data D:/ball --hours 6     # 訓練；中斷後再跑同一行會接著練
+    python -m analysis.train_ball test  --data D:/ball               # 沒看過的 12 段打分數
+
+存在 --data 資料夾：ball_net.pt（沒看過的影片上分數最好的那一版）、last.pt（接著練用）、log.csv。不要放進 repo。
+"""
+import argparse
+import csv
+import io
+import math
+import os
+import random
+import time
+import urllib.error
+import urllib.request
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import cv2
+import numpy as np
+import torch
+from torch.utils.data import DataLoader, IterableDataset, get_worker_info
+
+from infra.video.ball_net import STRIDE, BallNet, peaks, ready, stack
+
+SOURCE = "https://www.kaggle.com/api/v1/datasets/download/atomscott/soccertrack"
+CROP = 256                       # 每次看多大一塊
+SCALE = (0.4, 1.15)              # 原片 6500 寬、球的中位數 11 像素；我們的影片 4096 寬、5–12 像素 → 縮小看居多
+HARD_ALPHA, HARD_BETA = 2.0, 4.0
+
+
+# ---------- 下載：只從大壓縮檔裡拿需要的那幾個檔 ----------
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def _bytes(url: str, a: int, b: int) -> tuple[bytes, int]:
+    for k in range(5):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={a}-{b}"}), timeout=60) as r:
+                return r.read(), int(r.headers["Content-Range"].split("/")[1])
+        except (OSError, urllib.error.URLError):
+            if k == 4:
+                raise
+            time.sleep(2 ** k)
+    raise RuntimeError("unreachable")
+
+
+class _Remote(io.RawIOBase):
+    def __init__(self, url: str):
+        self.url, self.at, self.size = url, 0, _bytes(url, 0, 0)[1]
+
+    def seekable(self): return True
+    def readable(self): return True
+    def tell(self): return self.at
+
+    def seek(self, o, whence=0):
+        self.at = o if whence == 0 else self.at + o if whence == 1 else self.size + o
+        return self.at
+
+    def readinto(self, buf):
+        if self.at >= self.size:
+            return 0
+        d, _ = _bytes(self.url, self.at, min(self.size, self.at + len(buf)) - 1)
+        buf[:len(d)] = d
+        self.at += len(d)
+        return len(d)
+
+
+def get(data: Path) -> None:
+    try:
+        urllib.request.build_opener(_NoRedirect).open(SOURCE, timeout=60)
+        raise RuntimeError("Kaggle 沒有給下載網址")
+    except urllib.error.HTTPError as e:
+        url = e.headers["Location"]
+    todo = [i for i in zipfile.ZipFile(io.BufferedReader(_Remote(url), 1 << 20)).infolist()
+            if i.filename.startswith(("wide_view/videos/", "wide_view/annotations/")) and not i.is_dir()]
+
+    def some(part):
+        z = zipfile.ZipFile(io.BufferedReader(_Remote(url), 1 << 22))
+        for i in part:
+            to = data / Path(i.filename).parent.name / Path(i.filename).name
+            if to.exists():
+                continue
+            to.parent.mkdir(parents=True, exist_ok=True)
+            tmp = to.with_suffix(".part")
+            tmp.write_bytes(z.read(i))
+            tmp.replace(to)
+    with ThreadPoolExecutor(6) as ex:
+        list(ex.map(some, [todo[k::6] for k in range(6)]))
+    print(f"下載好了：{len(todo)} 個檔")
+
+
+# ---------- 資料 ----------
+
+def balls(path: Path) -> list[tuple[float, float, float] | None]:
+    """每一格球的中心和直徑（像素）；沒標的是 None。"""
+    rows = list(csv.reader(path.open(encoding="utf-8")))
+    if rows[0][-1] != "BALL":
+        raise ValueError(path.name)
+    out = []
+    for r in rows[4:]:
+        try:
+            h, left, top, w = map(float, r[-4:])
+            out.append((left + w / 2, top + h / 2, max(3.0, (w + h) / 2)))
+        except ValueError:
+            out.append(None)
+    return out
+
+
+def split(data: Path) -> tuple[list[str], list[str]]:
+    """每一場最後的 6 段留著考試，前面的拿來練。"""
+    names = sorted(p.stem for p in (data / "videos").glob("*.mp4"))
+    train, test = [], []
+    for match in sorted({n[:10] for n in names}):
+        own = [n for n in names if n[:10] == match]
+        train += own[:-6]
+        test += own[-6:]
+    return train, test
+
+
+def people(path: Path) -> list[list[tuple[float, float]]]:
+    """每一格每個球員的腳在哪裡（像素）：最容易認錯的是白襪子、白鞋，所以多看球員旁邊。"""
+    out = []
+    for r in list(csv.reader(path.open(encoding="utf-8")))[4:]:
+        v, own = r[1:-4], []
+        for k in range(0, len(v) - 3, 4):
+            if v[k] and v[k + 1] and v[k + 2] and v[k + 3]:
+                h, left, top, w = map(float, v[k:k + 4])
+                own.append((left + w / 2, top + h * 0.9))
+        out.append(own)
+    return out
+
+
+class Crops(IterableDataset):
+    """一直從隨機的影片、隨機的時間拿連續 3 格，切成小塊（一半有球，一半沒有），打散後交出去。"""
+
+    def __init__(self, data: Path, names: list[str], pool: int = 500):
+        self.data, self.names, self.pool = data, names, pool
+
+    def __iter__(self):
+        me = get_worker_info()
+        seed = torch.initial_seed() % 2 ** 32 if me else 0
+        rng, nrng = random.Random(seed), np.random.default_rng(seed)
+        cv2.setNumThreads(1)
+        pool = []
+        while True:
+            for item in self._clip(rng, nrng):
+                if len(pool) < self.pool:
+                    pool.append(item)
+                    continue
+                k = rng.randrange(len(pool))
+                pool[k], item = item, pool[k]
+                yield item
+
+    def _clip(self, rng: random.Random, nrng):
+        name = rng.choice(self.names)
+        notes = self.data / "annotations" / f"{name}.csv"
+        where, feet = balls(notes), people(notes)
+        cap = cv2.VideoCapture(str(self.data / "videos" / f"{name}.mp4"))
+        cap.set(cv2.CAP_PROP_POS_FRAMES, rng.randrange(0, 650))
+        first = int(cap.get(cv2.CAP_PROP_POS_FRAMES))
+        gap, kept = rng.choice((1, 2, 2)), []                # 分析時每秒 12.5 格 = 隔 2 格
+        for i in range(first, min(first + 200, len(where))):
+            ok, img = cap.read()
+            if not ok:
+                break
+            kept = (kept + [img])[-(2 * gap + 1):]
+            mid = i - gap
+            if len(kept) < 2 * gap + 1 or i % 2:
+                continue
+            for want in (True, True, True, False, False, False):
+                item = self._cut([kept[0], kept[gap], kept[-1]], where[mid], feet[mid], want, rng, nrng)
+                if item:
+                    yield item
+        cap.release()
+
+    def _cut(self, three, ball, feet, want: bool, rng: random.Random, nrng):
+        H, W = three[1].shape[:2]
+        if ball is None:                                    # 這一格沒標球：不知道有沒有，不能當「沒有球」教它
+            return None
+        s = math.exp(rng.uniform(math.log(SCALE[0]), math.log(SCALE[1])))
+        side = int(round(CROP / s))
+        if side >= H:
+            side, s = H, CROP / H
+        if want:
+            m = 0.06 * side
+            x0, y0 = ball[0] - rng.uniform(m, side - m), ball[1] - rng.uniform(m, side - m)
+        elif feet and rng.random() < 0.75:
+            x, y = rng.choice(feet)
+            x0, y0 = x - rng.uniform(0.1, 0.9) * side, y - rng.uniform(0.1, 0.9) * side
+        else:
+            x0, y0 = rng.uniform(0, W - side), rng.uniform(0.35 * H, H - side) if 0.35 * H < H - side else rng.uniform(0, H - side)
+        x0, y0 = int(min(max(0, x0), W - side)), int(min(max(0, y0), H - side))
+        crop = [cv2.resize(f[y0:y0 + side, x0:x0 + side], (CROP, CROP), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_LINEAR) for f in three]
+        x, y, d = (ball[0] - x0) * s, (ball[1] - y0) * s, ball[2] * s
+        inside = 0 <= x < CROP and 0 <= y < CROP
+        if rng.random() < 0.5:
+            crop = [c[:, ::-1] for c in crop]
+            x = CROP - 1 - x
+        crop = self._light(crop, rng, nrng)
+        return stack(crop), np.array([x, y, d, 1.0 if inside else 0.0], np.float32)
+
+    @staticmethod
+    def _light(crop, rng: random.Random, nrng):
+        """亮度、對比、顏色、雜訊、壓縮：別的球場、別的天氣也要認得。三格用同一套，才不會變成「假的在動」。"""
+        all_of = rng.uniform(0.65, 1.55)
+        gain = np.array([all_of * rng.uniform(0.9, 1.1) for _ in range(3)])
+        shift, power = rng.uniform(-18, 18), math.exp(rng.uniform(-0.35, 0.35))
+        x = np.clip(np.arange(256)[:, None] / 255.0, 0, 1) ** power * 255.0 * gain + shift
+        lut = np.clip(x, 0, 255).astype(np.uint8)[:, None]
+        crop = [cv2.LUT(np.ascontiguousarray(c), lut) for c in crop]
+        if rng.random() < 0.3:
+            k = rng.uniform(0.3, 0.9)
+            crop = [cv2.GaussianBlur(c, (3, 3), k) for c in crop]
+        if rng.random() < 0.4:
+            n = rng.uniform(1, 7)
+            crop = [np.clip(c + nrng.normal(0, n, c.shape[:2] + (1,)), 0, 255).astype(np.uint8) for c in crop]
+        if rng.random() < 0.4:
+            q = [cv2.IMWRITE_JPEG_QUALITY, rng.randrange(45, 95)]
+            crop = [cv2.imdecode(cv2.imencode(".jpg", c, q)[1], cv2.IMREAD_COLOR) for c in crop]
+        return crop
+
+
+def target(where: torch.Tensor, side: int) -> torch.Tensor:
+    """答案圖：球的中心是 1，往外變淡（球越大圈越大）。"""
+    n = side // STRIDE
+    g = torch.arange(n, device=where.device, dtype=torch.float32) * STRIDE + 0.5
+    x, y, d, has = where.T[:, :, None, None]
+    s = (d * 0.35).clamp(min=2.0)
+    return (torch.exp(-((g[None, None, :] - x) ** 2 + (g[None, :, None] - y) ** 2) / (2 * s ** 2)) * has)[:, None]
+
+
+def loss_of(logit: torch.Tensor, want: torch.Tensor, has: torch.Tensor) -> torch.Tensor:
+    """CenterNet 的 focal loss：球只佔幾個像素，大片草地不能把它淹掉；球旁邊畫亮一點不太罰。"""
+    p = logit.float().sigmoid().clamp(1e-5, 1 - 1e-5)
+    best = want.amax((2, 3), keepdim=True)
+    hit = (want >= best * 0.98) & (want > 0.5)
+    pos = -torch.log(p) * (1 - p) ** HARD_ALPHA * hit
+    neg = -torch.log(1 - p) * p ** HARD_ALPHA * (1 - want) ** HARD_BETA * ~hit
+    return (pos.sum() + neg.sum()) / has.sum().clamp(min=1)
+
+
+# ---------- 考試：沒看過的影片，整張畫面 ----------
+
+@torch.no_grad()
+def score(model: BallNet, data: Path, names: list[str], device: str, every: int, width: int = 4096) -> dict[str, float]:
+    """整張畫面縮到我們影片的寬度，每隔 every 格考一題。
+
+    found：信心最高的點就是球；shown：信心 ≥ 0.3 的點裡有球；wrong：每張圖有幾個信心 ≥ 0.3、但不是球的點。
+    """
+    model.eval()
+    n = found = shown = wrong = 0
+    for name in names:
+        where, cap = balls(data / "annotations" / f"{name}.csv"), cv2.VideoCapture(str(data / "videos" / f"{name}.mp4"))
+        kept: list[np.ndarray] = []
+        for i in range(len(where)):
+            need = any((i + k) % every == 0 for k in range(-4, 5))
+            if not (cap.read() if need else (cap.grab(), None))[0]:
+                break
+            if not need:
+                kept = []
+                continue
+            img = cap.retrieve()[1]
+            s = width / img.shape[1]
+            kept = (kept + [cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)])[-5:]
+            ball = where[i - 2] if i >= 4 else None
+            if len(kept) < 5 or (i - 2) % every or ball is None:
+                continue
+            H, W = (v // 16 * 16 for v in kept[0].shape[:2])
+            x = torch.from_numpy(stack([kept[0], kept[2], kept[4]])[None, :, :H, :W]).to(device)
+            with torch.autocast(device, enabled=device == "cuda"):
+                heat = model(ready(x)).float().sigmoid()
+            got = peaks(heat, 0.1)[0]
+            near = [math.hypot(px - ball[0] * s, py - ball[1] * s) <= max(6.0, ball[2] * s) for px, py, _ in got]
+            n += 1
+            found += bool(near and near[0])
+            shown += any(ok and c >= 0.3 for ok, (_, _, c) in zip(near, got))
+            wrong += sum(not ok and c >= 0.3 for ok, (_, _, c) in zip(near, got))
+        cap.release()
+    model.train()
+    n = max(1, n)
+    return {"n": n, "found": found / n, "shown": shown / n, "wrong": wrong / n}
+
+
+# ---------- 訓練 ----------
+
+def _stay_awake() -> None:
+    """Windows：訓練的時候不要睡著（只在這個程式跑的時候有效，不改設定）。"""
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)
+
+
+def train(data: Path, hours: float, batch: int, workers: int, steps: int, check: int) -> None:
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    _stay_awake()
+    names, unseen = split(data)
+    torch.backends.cudnn.benchmark = True
+    model = BallNet().to(device)
+    slow = BallNet().to(device)                              # 最近幾千步的平均，比較穩；存這一個
+    opt = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=1e-4)
+    scaler = torch.amp.GradScaler(device, enabled=device == "cuda")
+    step, best, used = 0, -1.0, 0.0
+    if (data / "last.pt").exists():
+        d = torch.load(data / "last.pt", map_location=device, weights_only=True)
+        model.load_state_dict(d["model"]); slow.load_state_dict(d["slow"]); opt.load_state_dict(d["opt"]); scaler.load_state_dict(d["scaler"])
+        step, best, used = d["step"], d["best"], d["used"]
+        print(f"接著第 {step} 步練")
+    else:
+        slow.load_state_dict(model.state_dict())
+    torch.manual_seed(step + 1)
+    more = {"num_workers": workers, "persistent_workers": True, "prefetch_factor": 4} if workers else {}
+    load = iter(DataLoader(Crops(data, names), batch_size=batch, pin_memory=device == "cuda", **more))
+    print(f"{device}：練 {len(names)} 段、考 {len(unseen)} 段，最多 {hours} 小時", flush=True)
+    began, last, total, since = time.time(), time.time(), 0.0, 0
+    while True:
+        spent = used + time.time() - began
+        part = max(spent / (hours * 3600), step / steps if steps else 0)      # 練到幾成了：學習的步伐越來越小
+        done = part >= 1
+        if since >= check or (done and since):
+            r = score(slow, data, unseen, device, every=50)
+            good = r["found"] - 0.05 * min(r["wrong"], 4)
+            line = [step, round(spent / 60, 1), round(total / since, 4), round(since * batch / (time.time() - last), 1), *(round(r[k], 4) for k in ("found", "shown", "wrong"))]
+            print("步 {}　{} 分　loss {}　每秒 {} 塊　找到 {}　看得到 {}　認錯 {}".format(*line), flush=True)
+            with (data / "log.csv").open("a", encoding="utf-8") as f:
+                f.write(",".join(map(str, line)) + "\n")
+            if good > best:
+                best = good
+                torch.save({"slow": slow.state_dict(), "step": step, "score": r}, data / "ball_net.pt")
+            tmp = data / "last.tmp"
+            torch.save({"model": model.state_dict(), "slow": slow.state_dict(), "opt": opt.state_dict(), "scaler": scaler.state_dict(),
+                        "step": step, "best": best, "used": used + time.time() - began}, tmp)
+            tmp.replace(data / "last.pt")
+            total, since, last = 0.0, 0, time.time()
+        if done:
+            break
+        for g in opt.param_groups:
+            g["lr"] = 2e-3 * min(1.0, (step + 1) / 500) * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * min(1.0, part))))
+        img, where = (t.to(device, non_blocking=True) for t in next(load))
+        with torch.autocast(device, enabled=device == "cuda"):
+            out = model(ready(img))
+        loss = loss_of(out, target(where, img.shape[-1]), where[:, 3])
+        opt.zero_grad(set_to_none=True)
+        scaler.scale(loss).backward()
+        scaler.unscale_(opt)
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+        scaler.step(opt)
+        scaler.update()
+        with torch.no_grad():
+            k = min(0.999, (step + 1) / (step + 50))
+            for a, b in zip(slow.state_dict().values(), model.state_dict().values()):
+                a.lerp_(b, 1 - k) if a.dtype.is_floating_point else a.copy_(b)
+        step += 1
+        since += 1
+        total += float(loss.detach())
+
+
+def test(data: Path) -> None:
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = BallNet().to(device)
+    model.load_state_dict(torch.load(data / "ball_net.pt", map_location=device, weights_only=True)["slow"])
+    r = score(model, data, split(data)[1], device, every=10)
+    print(f"沒看過的 {r['n']} 張：最亮的點就是球 {r['found']:.1%}，看得到球 {r['shown']:.1%}，每張認錯 {r['wrong']:.2f} 個")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("what", choices=("get", "train", "test"))
+    ap.add_argument("--data", type=Path, required=True)
+    ap.add_argument("--hours", type=float, default=6.0)
+    ap.add_argument("--batch", type=int, default=48)
+    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--steps", type=int, default=0, help="最多練幾步（0 = 只看時間）")
+    ap.add_argument("--check", type=int, default=2000, help="每幾步考一次試")
+    a = ap.parse_args()
+    if a.what == "get":
+        get(a.data)
+    elif a.what == "train":
+        train(a.data, a.hours, a.batch, a.workers, a.steps, a.check)
+    else:
+        test(a.data)
