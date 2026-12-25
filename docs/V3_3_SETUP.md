@@ -6,7 +6,7 @@
 ## 1. 試跑（約 15 分鐘，大部分在等）
 
 1. 到 https://modal.com 用 GitHub 或 Google 登入，建立帳號。
-2. 打開 https://modal.com/settings/usage ，自己填付款方式，再把 **spend limit**（免費額度用完後最多付多少）設成網站允許的最小金額。
+2. 打開 https://modal.com/settings/usage ，自己填付款方式，確認看得到免費額度，再設兩個上限：**spend limit**（免費額度用完後，自己最多付多少）設 1 美元，**Workspace budget**（總用量，含免費額度）設 5 美元。spend limit 設太低時，執行會出現 `has exceeded its spend limit`，什麼都不會跑。
 3. 在 VS Code 的終端機（PowerShell）、專案資料夾裡執行：
 
 ```
