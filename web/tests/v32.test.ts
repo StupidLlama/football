@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dotsAt, footAt, lowerBound, matchRate, PathReader, pathTeams, sideRoles, splitNumber } from "../lib/livemap.ts";
 import { calibrate, FULL_SIZE, LANDMARKS, toFrame, toPitch, type Click, type XY } from "../lib/pitch.ts";
+import { clearMoment, doubles, toName } from "../lib/naming.ts";
 import { findReferee, oddness, refereeAt, refereePlan, sideOf, teamKits } from "../lib/referee.ts";
 import { isGrass, shirtLight, teamShirt, type Pixels, type RGB } from "../lib/shirt.ts";
 import { teamSides, type VideoTrack } from "../lib/video.ts";
@@ -237,4 +238,34 @@ test("選隊伍：每一隊有哪些編號（不含可能不是球員的）", ()
   const sides = teamSides([track(1, { id: "a", team_side: "A" }), track(2, { id: "b", team_side: "B" }),
     track(3, { id: "c", team_side: "B", role: "other" })], () => false)!;
   assert.deepEqual(sides.map((s) => s.numbers), [[1], [2]]);
+});
+
+// ---------- 在球場圖上寫名字（lib/naming.ts） ----------
+
+test("寫名字：先問看得最久的；對手、不是球員、場邊、寫過的不問", () => {
+  const tr = [track(1, { seen_s: 30 }), track(2, { seen_s: 90 }), track(3, { seen_s: 99, team_side: "B" }), track(4, { seen_s: 99, role: "other" }),
+    track(5, { seen_s: 99, player_id: "p" }), track(6, { seen_s: 99 })];
+  assert.deepEqual(toName(tr, "A", new Set([6])).map((t) => t.track_no), [2, 1]);
+  assert.deepEqual(toName(tr, null, new Set()).map((t) => t.track_no), [3, 6, 2, 1]);      // 還不知道哪隊是我們：都問
+});
+
+test("寫名字：跳到旁邊沒有別人的那一刻；切過的編號只看自己那一段", () => {
+  const t = Array.from({ length: 41 }, (_, i) => i * 0.25);
+  const paths = read(HEAD + t.map((s) => row(s, 1, [50, 30]) + row(s, 2, [50 + Math.abs(s - 6) * 4 - 0.5, 30])).join(""));
+  const at = clearMoment(1, paths, [track(1), track(2)], ASPECT)!;
+  assert.ok(at < 3.5 || at > 8.5, String(at));                // 第 6 秒兩個人貼在一起
+  const cut = [track(1), track(2), track(9, { split_from: 1, split_at: 5 })];
+  assert.ok(clearMoment(9, paths, cut, ASPECT)! >= 5);
+  assert.ok(clearMoment(1, paths, cut, ASPECT)! < 5);
+  assert.equal(clearMoment(77, paths, cut, ASPECT), null);
+});
+
+test("同一位球員同時出現在兩個地方 = 選錯了；前後出現、或同一個人框兩次不算", () => {
+  const span = (no: number, a: number, b: number, at: XY) => Array.from({ length: (b - a) * 4 + 1 }, (_, i) => row(a + i / 4, no, at)).join("");
+  const paths = read(HEAD + span(1, 0, 10, [30, 30]) + span(2, 6, 15, [70, 30]) + span(3, 20, 25, [30, 30]) + span(4, 0, 10, [31, 30]));
+  const mine = (...nos: number[]) => nos.map((no) => track(no, { player_id: "p" }));
+  assert.deepEqual(doubles(paths, mine(1, 2), camera()), [{ player: "p", a: 1, b: 2, t: 6 }]);
+  assert.deepEqual(doubles(paths, mine(1, 3), camera()), []);
+  assert.deepEqual(doubles(paths, mine(1, 4), camera()), []);
+  assert.deepEqual(doubles(paths, [track(1, { player_id: "p" }), track(2, { player_id: "q" })], camera()), []);
 });

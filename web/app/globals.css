@@ -207,6 +207,21 @@ textarea.field { padding: 10px 12px; min-height: 96px; resize: vertical; line-he
 .loupe { position: absolute; z-index: 6; border: 2px solid var(--orange); border-radius: 10px; background: #000; pointer-events: none; }
 .play-row { display: flex; align-items: center; gap: 10px; }
 .play-row input[type=range] { flex: 1; min-width: 60px; accent-color: var(--blue-2); }
+@media (max-width: 560px) { .play-row { flex-wrap: wrap; } .play-row input[type=range] { flex-basis: 100%; order: -1; } }
+.steps-row { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--faint); }
+.steps-row li { display: inline-flex; align-items: center; gap: 7px; }
+.steps-row i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line-2); font-style: normal; font-size: 13px; font-weight: 600; }
+.steps-row .now { color: var(--text); font-weight: 600; }
+.steps-row .now i { background: var(--blue-2); border-color: var(--blue-2); color: #fff; }
+.steps-row .done i { border-color: #4ADE80; color: #4ADE80; }
+.close-up { width: 108px; height: 144px; border-radius: 6px; background: var(--bg); }
+.who-row { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 12px; align-items: start; }
+.who-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; max-height: 260px; overflow-y: auto; overscroll-behavior: contain; }
+.who { min-height: 38px; padding: 6px 8px; overflow-wrap: anywhere; border: 1px solid var(--line-2); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; line-height: 1.25; text-align: left; cursor: pointer; }
+.who:hover { border-color: var(--blue); background: #1A2540; }
+.who.on { border-color: var(--blue); background: var(--blue-2); color: #fff; }
+.who.here:not(.on) { color: var(--faint); border-style: dashed; }
+.who:disabled { cursor: not-allowed; opacity: .55; }
 .live-view { display: grid; gap: 14px; }
 .live-view > *, .points-side > * { min-width: 0; }
 @media (min-width: 1000px) { .live-view.side { grid-template-columns: 1fr 1fr; align-items: start; } }

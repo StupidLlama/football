@@ -1,2 +1,3 @@
 -r requirements.txt
 pytest
+scipy    # 測試重新編號（infra/video/follow.py）；Colab 本來就有

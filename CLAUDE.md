@@ -32,7 +32,7 @@ domain/                    Core：snapshots.py（v3.1.2 每個編號挑哪幾格
 stats/                     Inner shell：player.py、team.py、match.py、ranking.py（排行榜）、lineup.py + assignment.py（自動排人）、schedule.py（戰績、裁判任務）、referee.py（抽裁判，Picker 可替換）、tracking_eval.py（v3.1 追蹤準確度：偵測率、編號切換）、benchmark.py（v3.1.1 追蹤設定成績單：HOTA 簡化版、IDF1、每場要修幾次、速度門檻、排名；標準在 `[benchmark]`）
 adapters/                  Translate shell：form.py（表單翻譯）、repository.py（資料庫讀寫）、schedule.py（系際聯賽賽程表 → Fixture，修年份、合併儲存格）、video.py（品質結果 → report_video_job 參數、進度）
 infra/config.py            讀 config/*.toml → RatingRules、FormSpec、陣型、表現評分規則、影片門檻 [video]
-infra/video/               v3.0 OpenCV：quality.py（讀影片資訊、取樣量模糊／亮度／晃動／場地線）；v3.1 tracker.py（Ultralytics YOLO＋ByteTrack、球衣顏色、每格結果 CSV）；v3.1.2 thumbs.py（切人像小圖、JPEG base64）、reid.py（OSNet re-ID 指紋，torchreid 層名，Colab 下載權重）
+infra/video/               v3.0 OpenCV：quality.py（讀影片資訊、取樣量模糊／亮度／晃動／場地線）；v3.1 tracker.py（Ultralytics YOLO＋ByteTrack、球衣顏色、每格結果 CSV）；v3.1.2 thumbs.py（切人像小圖、JPEG base64）、follow.py（v3.2 重新編號，先關著）、reid.py（OSNet re-ID 指紋，torchreid 層名，Colab 下載權重）
 infra/db.py                SQLite 連線；MIGRATIONS 只能往後加
 infra/sources.py           Google 試算表（有 secrets 時）/ data/team.xlsx
 infra/pipeline.py          組裝：來源 → 翻譯 → 資料庫
@@ -51,7 +51,7 @@ supabase/migrations/       v2 資料表與 RLS 的 SQL，編號只能往後加�
 config/settings.toml       能力分類、表單欄位、位置適合度權重、回饋網址
 config/formations.toml     11 人制、8 人制陣型（位置、座標）
 config/performance.toml    比賽表現評分的維度與各位置權重（v4 才用）
-analysis/                  v3.0 run_job.py（Colab 跑品質檢查＋v3.1 追蹤、回報網站）、eval_tracking.py（v3.1 跟 MOT 標準答案打分數）、potato_v3.ipynb（Colab 筆記本，進 repo 前清掉輸出）＋ import_match_csv.py
+analysis/                  v3.0 run_job.py（Colab 跑品質檢查＋v3.1 追蹤、回報網站）、eval_tracking.py（v3.1 跟 MOT 標準答案打分數）、follow_eval.py（v3.2 新舊編號比一比）、potato_v3.ipynb（Colab 筆記本，進 repo 前清掉輸出）＋ import_match_csv.py
 tests/                     test_architecture.py（分層規則）、test_layers.py、test_lineup_ranking.py、test_v13.py、test_v14.py、test_v20.py、test_v21.py、test_v22.py（網站和資料庫對得起來）、test_v221.py（政策、同意、刪帳號、安全標頭）、test_v23.py（生涯、雷達切換、同位置比較、動畫）
 docs/PROJECT_PLAN.md       軟工專題規劃
 docs/SPEC.md               產品規格與版本規劃
@@ -217,6 +217,8 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.1 追蹤**：YOLO／ByteTrack 只在 `infra/video/tracker.py`（`ultralytics` 很大，函式裡才 import）；整理、分隊在 `domain/tracking.py`，門檻在 `[tracking]`。資料庫只存每個追蹤編號的摘要（`video_tracks`，最多 100 個、沒有畫面）；**每一格的位置不進資料庫**，存在使用者 Drive 的 `<影片>.tracks.csv`。`tracks_payload` 的欄位要跟 0017 `jsonb_to_recordset` 的欄位一樣（`tests/test_v31.py` 會檢查）。畫面位置白話 `screen_area` 有 Python 和 `web/lib/video.ts` 兩份，要一致。
 
 - **v3.2 影片＋即時球場圖**：影片和 `.stitched.csv` 只在使用者的瀏覽器裡打開（`blob:`、File），**不上傳、每一格的位置不進資料庫**；要改成存在網站上，先問 Evan 並改隱私權政策。場地校正在 `web/lib/pitch.ts`（兩種鏡頭模型選比較準的，至少 6 點）、讀檔和位置在 `web/lib/livemap.ts`（純計算，`web/tests/v32.test.ts`）；畫面在 `components/match-map.tsx`、`pitch-points.tsx`、`live-pitch.tsx`。點的位置存在 localStorage `fap.pitch.<檔名>.<大小>`。球場座標 x 由左到右、y 從近邊線往遠邊線，畫圖用 `width - y`。CSP 的 `media-src` 只開 `'self' blob:`。鏡頭要固定不動才準。`sideRoles`：7 成以上時間在邊線 2 公尺內或場外 = 不是球員（球門線不算，守門員會站那裡），球場圖上變灰；球隊管理員按一下用既有的 `move_video_tracks(…, 'other')` 改，不自動改資料庫。主審在 `web/lib/referee.ts`（`findReferee`：每秒挑一個場內穿得跟兩隊都不一樣的人、前後接起來；`refereePlan`：哪些編號要切開）；門檻只用 118577 調過。用草地顏色修正球衣**來分隊、追蹤**試過、沒比較好，不要再加（數字在 `docs/PROGRESS.md`）；但選「哪一隊是我們」時**顯示的顏色**有用：`web/lib/shirt.ts` 在瀏覽器裡從小圖算（球衣 ÷ 腳邊草地），小圖過期就退回 `video_tracks.color` 的平均。
+- **v3.2 在球場圖上寫名字**：計算在 `web/lib/naming.ts`（先問誰 `toName`、跳到哪一刻 `clearMoment`、同一人在兩個地方 `doubles`），畫面在 `components/who-is-this.tsx`。放大的畫面從本機影片即時畫在 canvas，**不存、不上傳**。
+- **v3.2 重新編號 `infra/video/follow.py`（`[follow] on = false`）**：Kalman＋衣服顏色＋匈牙利，不用 GPU；`analysis/follow_eval.py` 打分數。117093、128058 兩支 HOTA 和要修的次數都贏才改成 `true`，不看成績改設定；打開後片段合併改用 `suggest()`（只出題、不再接，再接會變差）。
 
 ## 下一步（2026-12-25）
 

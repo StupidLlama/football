@@ -36,6 +36,9 @@ npm.cmd run dev
 - [ ] 點一直貼著邊線跑的人 → 寫「可能是邊審」。有編號一直在場邊、但還被當成球員時，會出現「都改成『不是場上球員』」按鈕（118577 可能不會出現，因為衣服顏色已經猜到了）
 - [ ] 圖上有一個白色的「裁」一直跟著主審（118577 前 170 秒）。下面列出「一段是球員、一段是主審」的編號（應該有 20、66、71）→「先看那一刻」→「切開」，切完會自動分好
 - [ ] 「追蹤編號」那一區，「我們是這隊」旁邊的顏色要像真的球衣（按「重新選」可以看到兩隊：118577 是米白和紅，不是深綠和暗紅）
+- [ ] 按「開始寫名字」→ 跳到那個人旁邊沒有別人的一刻、右邊有放大的畫面 → 按他是誰 → 自動跳下一個。看不出來按「不知道，下一個」；也可以按「是對手」「不是球員」
+- [ ] 故意把同一個球員選給兩個同時在場上的編號 → 出現「有人同時出現在兩個地方」→「看那一刻」可以直接改
+- [ ] 按 −5／+5、鍵盤左右鍵，時間會跳 5 秒
 - [ ] 重新整理、選同一支影片 → 不用再點場地
 - [ ] 用一般球員帳號看：也打得開（需要自己有那兩個檔案）
 
@@ -48,6 +51,29 @@ npm.cmd run dev
 - 人被擋住、只看到上半身時，「腳」的位置會猜得比較遠。
 - 影片要瀏覽器能播（H.264 的 mp4 最保險）。
 
-## 5. 上線（Evan 說好才做）
+## 5. 新的編號方法：考試（要 Evan 在 Colab 跑一次）
+
+`infra/video/follow.py`：同一批框，換一種方法決定誰是誰（記得每個人往哪跑、比衣服顏色、全部的人一起配）。118577 每場要修 4793 → 3151 次，但只在這一支真的影片上試過，所以 `config/settings.toml` 的 `[follow] on = false`，**現在分析的結果跟以前完全一樣**。
+
+規則先講好：`117093`、`128058` 兩支都要 HOTA 變高、要修的次數變少，才改成 `true`。不看成績改設定。
+
+開一個新的 Colab（執行階段 → 變更執行階段類型 → **T4 GPU**），貼這一格，出現輸入框時貼 Hugging Face 的 token：
+
+```python
+!pip -q install ultralytics lap
+!rm -rf /content/football && git clone -q -b v3.2 https://github.com/StupidLlama/football.git /content/football
+%cd /content/football
+from getpass import getpass
+from huggingface_hub import hf_hub_download
+token = getpass("Hugging Face token：")
+for clip in ("117093", "128058"):
+    video, truth = (hf_hub_download("atomscott/soccertrack-v2", f"mot/{f}", repo_type="dataset", local_dir="/content/st", token=token)
+                    for f in (f"clips/{clip}.mp4", f"{clip}.txt"))
+    !python analysis/follow_eval.py {video} {truth}
+```
+
+把兩張表貼回來就好。
+
+## 6. 上線（Evan 說好才做）
 
 合併到 main → Vercel Production 成功 → 打標籤 `v3.2` → 整份重寫 `docs/HANDOFF.md`。

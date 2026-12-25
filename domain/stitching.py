@@ -607,3 +607,29 @@ def stitch(dets: list[Detection], rules: StitchRules = StitchRules()) -> StitchR
     same = sorted((h for h in hints if h.kind == SAME), key=lambda h: -h.score)
     hints = (crossing + same)[:rules.max_hints]
     return StitchResult(out, mapping, hints, len(pieces), len(groups))
+
+
+def suggest(dets: list[Detection], rules: StitchRules = StitchRules()) -> StitchResult:
+    """v3.2：編號已經由 infra/video/follow.py 接好了，這裡不再接，只列出「可能是同一個人」的題目給球隊管理員。"""
+    if any(d.look is not None for d in dets):
+        rules = replace(rules, max_color=rules.max_look, w_color=rules.w_look)
+    by_track: dict[int, list[Detection]] = {}
+    for d in dets:
+        if d.kind == PLAYER and d.track >= 0:
+            by_track.setdefault(d.track, []).append(d)
+    labels = team_labels([d for ds in by_track.values() for d in ds], rules) if rules.team_run > 0 else {}
+    pieces = []
+    for track, ds in sorted(by_track.items()):
+        p = Piece(track, track, sorted(ds, key=lambda d: d.t))
+        p.team = _piece_team(p, labels, rules)
+        pieces.append(p)
+    links = sorted((Link(a.id, b.id, c) for a in pieces for b in pieces
+                    if a is not b and (c := link_cost(a, b, rules)) is not None), key=lambda l: l.cost)
+    tails, heads, hints = set(), set(), []
+    start = {p.id: p.start for p in pieces}
+    for l in links:                                     # 最像的先問；一段只問一次「後面是誰」、一次「前面是誰」
+        if l.a not in tails and l.b not in heads:
+            tails.add(l.a)
+            heads.add(l.b)
+            hints.append(Hint(l.a, l.b, SAME, start[l.b], round(1 / (1 + max(0.0, l.cost)), 3)))
+    return StitchResult(list(dets), {p.id: [p.id] for p in pieces}, hints[:rules.max_hints], len(pieces), len(pieces))

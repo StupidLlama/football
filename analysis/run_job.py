@@ -24,10 +24,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from adapters.video import failed, hints_payload, phase_progress, report, thumbs_payload, tracks_payload  # noqa: E402
 from domain.roles import assign_roles  # noqa: E402
-from domain.stitching import stitch  # noqa: E402
+from domain.stitching import stitch, suggest  # noqa: E402
 from domain.tracking import summarize  # noqa: E402
 from domain.video import HARD, REJECT, Verdict, VideoInfo, check_info, judge  # noqa: E402
-from infra.config import load_colab, load_roles, load_stitching, load_tracking, load_video  # noqa: E402
+from infra.config import load_colab, load_follow, load_roles, load_stitching, load_tracking, load_video  # noqa: E402
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".m4v"}
 
@@ -131,7 +131,12 @@ def run(video: str, conn: dict, tracking: bool = False) -> Verdict:
                               tracker=str(tools.get("tracker", "bytetrack.yaml")),
                               reid_fps=float(tools.get("reid_fps", 0)), reid_weights=str(tools.get("reid_weights", ""))))
         srules = load_stitching(aspect=info.width / info.height if info.height else None)
-        glued = stitch(dets, srules)
+        follow = load_follow()
+        if follow.on:   # v3.2 重新編號：同一批框，看跑動方向＋長相，全部的人一起配（不用 GPU）
+            from infra.video.follow import renumber
+            glued = suggest(renumber(dets, follow, srules), srules)
+        else:
+            glued = stitch(dets, srules)
         # v3.1.2：重新分隊（只看色調）＋猜誰是裁判、門將、場邊的人（網站分開列）
         tracks = assign_roles(glued.detections, summarize(glued.detections, trules), load_roles(), srules)
         extra = {"p_tracks": tracks_payload(tracks), "p_hints": hints_payload(glued.hints, tracks)}

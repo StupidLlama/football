@@ -10,7 +10,7 @@ from domain.models import Ability, Category, RatingRules
 from domain.performance import Dimension, PerformanceRules
 from domain.roles import RoleRules
 from domain.stitching import StitchRules
-from domain.tracking import TrackingRules
+from domain.tracking import FollowRules, TrackingRules
 from domain.video import VideoRules
 from stats.benchmark import Standard
 
@@ -111,6 +111,11 @@ def load_stitching(path: Path = SETTINGS_PATH, aspect: float | None = None) -> S
     if aspect:
         raw["aspect"] = aspect
     return StitchRules(**raw)
+
+
+def load_follow(path: Path = SETTINGS_PATH) -> FollowRules:
+    """[follow]：v3.2 重新編號的門檻（給 infra/video/follow.py）。"""
+    return FollowRules(**_read(path).get("follow", {}))
 
 
 def load_roles(path: Path = SETTINGS_PATH) -> RoleRules:

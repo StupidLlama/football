@@ -4,13 +4,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { assignVideoTracks, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
 import { dotsAt, matchRate, PathReader, pathTeams, sideRoles, splitNumber, type Dot, type Path } from "@/lib/livemap";
+import { clearMoment, doubles, toName } from "@/lib/naming";
 import { calibrate, FULL_SIZE, type Click, type Size } from "@/lib/pitch";
 import { findReferee, refereeAt, refereePlan, sideOf, type RefPlan } from "@/lib/referee";
 import { useTeamView } from "@/lib/team";
-import { clock, notPlayer, type OurSide, type VideoTrack } from "@/lib/video";
+import { clock, isOpponent, notPlayer, type OurSide, type VideoTrack } from "@/lib/video";
 import { LivePitch, TEAM_COLOR } from "./live-pitch";
 import { PitchPoints } from "./pitch-points";
 import { useToast } from "./ui";
+import { CloseUp, PlayerChoices } from "./who-is-this";
 
 type Clip = { url: string; name: string; key: string };
 const SPEEDS = [0.5, 1, 2, 4];
@@ -42,6 +44,8 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const [speed, setSpeed] = useState(1);
   const [tags, setTags] = useState(true);
   const [selected, setSelected] = useState<number | null>(null);
+  const [tick, setTick] = useState(0);               // 影片畫面真的換好了（跳時間之後）：放大畫面要重畫
+  const [skipped, setSkipped] = useState<Set<number>>(new Set());
   const video = useRef<HTMLVideoElement>(null);
 
   useEffect(() => () => { if (clip) URL.revokeObjectURL(clip.url); }, [clip]);
@@ -120,6 +124,42 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const seek = (t: number) => { const el = video.current; if (!el) return; el.currentTime = t; setTime(t); };
   const toggle = () => { const el = video.current; if (!el) return; if (el.paused) void el.play().catch(() => setProblem("這個瀏覽器播不了這支影片")); else el.pause(); };
   const known = our === "A" || our === "B";
+  const manage = isCoach && !archived;
+  const nameOf = (id: string) => { const p = data.players.find((x) => x.id === id); return p ? `${p.jersey_number ? `#${p.jersey_number} ` : ""}${p.name}` : "？"; };
+
+  // ---- 幫編號寫名字：一次問一個，跳到他旁邊沒有人的那一刻 ----
+  const waiting = useMemo(() => toName(tracks, our, new Set([...(sides?.keys() ?? []), ...plan.whole.map((t) => t.track_no)])), [tracks, our, sides, plan]);
+  const named = tracks.filter((t) => t.player_id).length;
+  const twice = useMemo(() => (live && paths && fit ? doubles(paths, tracks, fit.camera) : []), [live, paths, fit, tracks]);
+  const goNext = (done: Set<number>) => {
+    if (!paths) return;
+    for (const next of waiting) {
+      if (done.has(next.track_no) || next.track_no === selected) continue;
+      const t = clearMoment(next.track_no, paths, tracks, aspect);
+      if (t === null) continue;                       // 這個檔案裡沒有他的畫面，問了也看不到
+      video.current?.pause();
+      setSelected(next.track_no);
+      seek(t);
+      return;
+    }
+    setSelected(null);
+    setSkipped(new Set());
+    say("這一輪都看過了");
+  };
+  const skip = () => { if (selected === null) return; const s = new Set(skipped).add(selected); setSkipped(s); goNext(s); };
+  /** 存好這一個，再跳下一個。 */
+  const settle = async (work: () => Promise<{ status: string; detail?: string }>, then: boolean) => {
+    if (selected === null) return;
+    setBusy(true);
+    try {
+      const r = await work();
+      if (r.status !== "ok") { say(r.detail ?? "存不起來"); return; }
+      const s = new Set(skipped).add(selected);
+      setSkipped(s);
+      onMoved();
+      if (then) goNext(s);
+    } finally { setBusy(false); }
+  };
   const moveOut = async () => {
     setBusy(true);
     try {
@@ -142,13 +182,15 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
              }}
              onError={() => setProblem("這個瀏覽器播不了這支影片，請用 H.264 的 mp4")}
              onPlay={() => setPlaying(true)} onPause={(e) => { setPlaying(false); setTime(e.currentTarget.currentTime); }}
-             onSeeked={(e) => setTime(e.currentTarget.currentTime)} onRateChange={(e) => setSpeed(e.currentTarget.playbackRate)} />
+             onSeeked={(e) => { setTime(e.currentTarget.currentTime); setTick((n) => n + 1); }} onLoadedData={() => setTick((n) => n + 1)} onRateChange={(e) => setSpeed(e.currentTarget.playbackRate)} />
       {overlay}{cover}
     </div>
   );
   const controls = (
     <div className="play-row">
       <button type="button" className="btn btn-main btn-sm" onClick={toggle}>{playing ? "暫停" : "播放"}</button>
+      <button type="button" className="btn btn-line btn-sm num" aria-label="倒退 5 秒" onClick={() => seek(Math.max(0, time - 5))}>−5</button>
+      <button type="button" className="btn btn-line btn-sm num" aria-label="快轉 5 秒" onClick={() => seek(Math.min(length || time + 5, time + 5))}>+5</button>
       <input type="range" min={0} max={length || 1} step={0.1} value={Math.min(time, length || 1)} aria-label="影片時間" aria-valuetext={clock(time)}
              onChange={(e) => seek(Number(e.target.value))} />
       <span className="num" style={{ fontSize: 14 }}>{clock(time)} / {clock(length)}</span>
@@ -161,6 +203,9 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
 
   const sel = selected === null ? null : dots.find((d) => d.no === selected) ?? null;
   const selPlayer = selected === null ? null : playerOf(selected);
+  const selTrack = selected === null ? null : tracks.find((t) => t.track_no === selected) ?? null;
+  /** 這一刻已經在場上（別的編號）的球員 */
+  const here = new Set(dots.filter((d) => !d.ball && d.no !== selected).flatMap((d) => { const p = playerOf(d.no); return p ? [p.id] : []; }));
   /** 一個編號前後是不同的人（球員和主審）：切開，主審那段移到「不是場上球員」，球員那段放回他那隊、名字留給他。 */
   const cut = async ({ track, at, refFirst }: RefPlan["cuts"][number]) => {
     if (!paths) return;
@@ -184,6 +229,12 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
     <div className="stack" style={{ gap: 12 }}>
       <div className="stack" style={{ gap: 6 }}>
         <p style={{ margin: 0, fontWeight: 700 }}>影片＋球場圖</p>
+        <ol className="steps-row" aria-label="三個步驟">
+          {["選檔案", "點場地", "看球場圖"].map((name, i) => {
+            const step = !(clip && paths) ? 0 : marking ? 1 : 2;
+            return <li key={name} className={i === step ? "now" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}><i className="num" aria-hidden>{i < step ? "✓" : i + 1}</i>{name}</li>;
+          })}
+        </ol>
         {!(clip && paths) && (
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>
             先從你的 Google Drive 下載兩個檔案（在同一個資料夾）：影片 <b>{fileName || "比賽影片"}</b> 和追蹤結果 <b style={{ overflowWrap: "anywhere" }}>{csvName}</b>，再一起選。
@@ -214,7 +265,12 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
       )}
 
       {clip && !marking && (
-        <div className={`live-view${aspect && aspect < 2.2 ? " side" : ""}`}>
+        <div className={`live-view${aspect && aspect < 2.2 ? " side" : ""}`}
+             onKeyDown={(e) => {   // 左右鍵 = 前後 5 秒（在輸入欄、時間軸、選單裡不搶）
+               if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || (e.target as HTMLElement).closest("input,select")) return;
+               e.preventDefault();
+               seek(Math.max(0, Math.min(length || 0, time + (e.key === "ArrowLeft" ? -5 : 5))));
+             }}>
           <div className="stack" style={{ gap: 8 }}>
             {frame(
               <svg viewBox={`0 0 1000 ${H}`} className="frame-svg" aria-hidden>
@@ -242,15 +298,58 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
             </div>
             <p style={{ margin: 0, minHeight: 26 }} role="status">
               {selected === null ? <span className="faint" style={{ fontSize: 13 }}>點一個人看是誰。白框＝對應好的球員，寫背號；沒有白框的寫追蹤編號。</span>
-                : <>編號 <span className="num">{selected}</span> · {selPlayer ? `${selPlayer.jersey_number ? `#${selPlayer.jersey_number} ` : ""}${selPlayer.name}` : "還沒對應"} · {sel ? teamName(sel) : "這一刻看不到"}</>}
+                : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? teamName(sel) : "這一刻看不到"}</>}
             </p>
+            {manage && selected === null && waiting.length > 0 && (
+              <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+                <p style={{ margin: 0 }}>還有 <b className="num">{waiting.length}</b> 個編號沒有名字{named > 0 && <>（寫好 <span className="num">{named}</span> 個）</>}。一次看一個，按他是誰就好。</p>
+                {!known && <p className="faint" style={{ margin: 0, fontSize: 13 }}>先在下面選「哪一隊是我們」，就不會問到對手。</p>}
+                <div><button type="button" className="btn btn-main btn-sm" onClick={() => goNext(skipped)}>開始寫名字</button></div>
+              </div>
+            )}
+            {manage && selected !== null && (
+              <div className="stack" style={{ gap: 10, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+                <div className="who-row">
+                  <CloseUp video={video} dot={sel} tick={tick} />
+                  {selTrack ? (
+                    <div className="stack" style={{ gap: 8 }}>
+                      <p style={{ margin: 0, fontWeight: 600 }}>這是誰？</p>
+                      <PlayerChoices players={data.players.map((p) => ({ id: p.id, label: nameOf(p.id), here: here.has(p.id) }))} current={selTrack.player_id} busy={busy}
+                                     onPick={(id) => { void settle(() => assignVideoTracks([selTrack.id], selTrack.player_id === id ? null : id), !selTrack.player_id); }} />
+                    </div>
+                  ) : <p className="muted" style={{ margin: 0, fontSize: 14 }}>這個編號出現的時間很短，沒有列在網站上，不用寫名字。</p>}
+                </div>
+                {here.size > 0 && selTrack && <p className="faint" style={{ margin: 0, fontSize: 13 }}>變淡的人這一刻已經在場上別的地方。</p>}
+                <div className="chips">
+                  <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={skip}>{selTrack && !selTrack.player_id ? "不知道，下一個" : "下一個"}</button>
+                  {selTrack && known && !isOpponent(selTrack, our) && !selTrack.player_id && (
+                    <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => { void settle(() => moveVideoTracks([selTrack.id], our === "A" ? "B" : "A"), true); }}>是對手</button>
+                  )}
+                  {selTrack && !notPlayer(selTrack) && !selTrack.player_id && (
+                    <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => { void settle(() => moveVideoTracks([selTrack.id], "other"), true); }}>不是球員</button>
+                  )}
+                  <button type="button" className="btn btn-text btn-sm" onClick={() => { setSelected(null); setSkipped(new Set()); }}>關掉</button>
+                </div>
+              </div>
+            )}
+            {manage && twice.length > 0 && (
+              <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+                <p style={{ margin: 0 }}>有人同時出現在兩個地方，其中一個應該選錯了：</p>
+                {twice.slice(0, 5).map((d) => (
+                  <div key={`${d.a}-${d.b}`} className="chips" style={{ alignItems: "center" }}>
+                    <span style={{ fontSize: 14 }}>{nameOf(d.player)}：編號 <b className="num">{d.a}</b> 和 <b className="num">{d.b}</b></span>
+                    <button type="button" className="btn btn-line btn-sm" onClick={() => { video.current?.pause(); seek(d.t); setSelected(d.b); }}>看那一刻</button>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="chips" style={{ alignItems: "center" }}>
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14 }}>
                 <input type="checkbox" checked={tags} onChange={(e) => setTags(e.target.checked)} style={{ width: 18, height: 18 }} />影片上也圈出來
               </label>
               <button type="button" className="btn btn-line btn-sm" onClick={() => { video.current?.pause(); setMarking(true); }}>調整場地的點</button>
             </div>
-            {isCoach && !archived && plan.cuts.length > 0 && (
+            {manage && plan.cuts.length > 0 && (
               <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
                 <p style={{ margin: 0 }}>這些編號一段是球員、一段是主審，切開才不會算錯：</p>
                 {plan.cuts.map((c) => (
@@ -264,7 +363,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
                 ))}
               </div>
             )}
-            {isCoach && !archived && wrong.length > 0 && (
+            {manage && wrong.length > 0 && (
               <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
                 <p style={{ margin: 0 }}>這 <b className="num">{wrong.length}</b> 個編號應該不是場上球員（一直在邊線或場外，或是主審）：<span className="num">{wrong.map((t) => t.track_no).join("、")}</span></p>
                 <div><button type="button" className="btn btn-main btn-sm" disabled={busy} onClick={() => { void moveOut(); }}>都改成「不是場上球員」</button></div>
