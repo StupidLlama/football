@@ -5,13 +5,14 @@
 
     python -m analysis.train_ball get   --data D:/ball               # 下載
     python -m analysis.train_ball train --data D:/ball --hours 6     # 訓練；中斷後再跑同一行會接著練
-    python -m analysis.train_ball test  --data D:/ball               # 沒看過的 12 段打分數
+    python -m analysis.train_ball test  --data D:/ball               # 期末考：沒看過的 8 段打分數
 
 存在 --data 資料夾：ball_net.pt（沒看過的影片上分數最好的那一版）、last.pt（接著練用）、log.csv。不要放進 repo。
 """
 import argparse
 import csv
 import io
+import json
 import math
 import os
 import random
@@ -27,10 +28,11 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, IterableDataset, get_worker_info
 
-from infra.video.ball_net import STRIDE, BallNet, peaks, ready, stack
+from infra.video.ball_net import STRIDE, BallNet, background, peaks, ready, stack
 
 SOURCE = "https://www.kaggle.com/api/v1/datasets/download/atomscott/soccertrack"
 CROP = 256                       # 每次看多大一塊
+SMALLEST = 3.5                   # 縮小以後球至少幾個像素，再小就只剩雜訊
 SCALE = (0.4, 1.15)              # 原片 6500 寬、球的中位數 11 像素；我們的影片 4096 寬、5–12 像素 → 縮小看居多
 HARD_ALPHA, HARD_BETA = 2.0, 4.0
 
@@ -116,15 +118,16 @@ def balls(path: Path) -> list[tuple[float, float, float] | None]:
     return out
 
 
-def split(data: Path) -> tuple[list[str], list[str]]:
-    """每一場最後的 6 段留著考試，前面的拿來練。"""
+def split(data: Path) -> tuple[list[str], list[str], list[str]]:
+    """每一場照時間切：前面的拿來練，接著 2 段是小考（挑哪一版最好），最後 4 段是期末考（最後才看一次，分數才公平）。"""
     names = sorted(p.stem for p in (data / "videos").glob("*.mp4"))
-    train, test = [], []
+    train, check, test = [], [], []
     for match in sorted({n[:10] for n in names}):
         own = [n for n in names if n[:10] == match]
         train += own[:-6]
-        test += own[-6:]
-    return train, test
+        check += own[-6:-4]
+        test += own[-4:]
+    return train, check, test
 
 
 def people(path: Path) -> list[list[tuple[float, float]]]:
@@ -138,6 +141,32 @@ def people(path: Path) -> list[list[tuple[float, float]]]:
                 own.append((left + w / 2, top + h * 0.9))
         out.append(own)
     return out
+
+
+def empty_pitch(data: Path, name: str) -> np.ndarray:
+    """這一段的背景（沒有人的球場），第一次算好存起來。"""
+    file = data / "empty" / f"{name}.png"
+    if not file.exists():
+        cap, some = cv2.VideoCapture(str(data / "videos" / f"{name}.mp4")), []
+        for i in range(750):
+            if not cap.grab():
+                break
+            if i % 50 == 25:
+                some.append(cap.retrieve()[1])
+        cap.release()
+        file.parent.mkdir(parents=True, exist_ok=True)
+        tmp = file.with_suffix(f".{os.getpid()}.png")
+        cv2.imwrite(str(tmp), background(some))
+        tmp.replace(file)
+    return cv2.imread(str(file))
+
+
+def hard_spots(data: Path) -> dict[str, list[list[float]]]:
+    """考試時認錯的地方（襪子、鞋子、白線…）：{影片: [[第幾格, x, y], …]}，下一輪多看幾次。"""
+    try:
+        return json.loads((data / "hard.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 class Crops(IterableDataset):
@@ -165,6 +194,7 @@ class Crops(IterableDataset):
         name = rng.choice(self.names)
         notes = self.data / "annotations" / f"{name}.csv"
         where, feet = balls(notes), people(notes)
+        empty, hard = empty_pitch(self.data, name), hard_spots(self.data).get(name, [])
         cap = cv2.VideoCapture(str(self.data / "videos" / f"{name}.mp4"))
         cap.set(cv2.CAP_PROP_POS_FRAMES, rng.randrange(0, 650))
         first = int(cap.get(cv2.CAP_PROP_POS_FRAMES))
@@ -177,17 +207,19 @@ class Crops(IterableDataset):
             mid = i - gap
             if len(kept) < 2 * gap + 1 or i % 2:
                 continue
+            wrong = [(x, y) for i0, x, y in hard if abs(i0 - mid) <= 12]
             for want in (True, True, True, False, False, False):
-                item = self._cut([kept[0], kept[gap], kept[-1]], where[mid], feet[mid], want, rng, nrng)
+                item = self._cut([kept[0], kept[gap], kept[-1], empty], where[mid], wrong if wrong and rng.random() < 0.4 else feet[mid], want, rng, nrng)
                 if item:
                     yield item
         cap.release()
 
-    def _cut(self, three, ball, feet, want: bool, rng: random.Random, nrng):
-        H, W = three[1].shape[:2]
+    def _cut(self, frames, ball, feet, want: bool, rng: random.Random, nrng):
+        H, W = frames[1].shape[:2]
         if ball is None:                                    # 這一格沒標球：不知道有沒有，不能當「沒有球」教它
             return None
         s = math.exp(rng.uniform(math.log(SCALE[0]), math.log(SCALE[1])))
+        s = max(s, SMALLEST / ball[2])
         side = int(round(CROP / s))
         if side >= H:
             side, s = H, CROP / H
@@ -200,7 +232,9 @@ class Crops(IterableDataset):
         else:
             x0, y0 = rng.uniform(0, W - side), rng.uniform(0.35 * H, H - side) if 0.35 * H < H - side else rng.uniform(0, H - side)
         x0, y0 = int(min(max(0, x0), W - side)), int(min(max(0, y0), H - side))
-        crop = [cv2.resize(f[y0:y0 + side, x0:x0 + side], (CROP, CROP), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_LINEAR) for f in three]
+        crop = [cv2.resize(f[y0:y0 + side, x0:x0 + side], (CROP, CROP), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_LINEAR) for f in frames]
+        if rng.random() < 0.1:
+            crop[3] = crop[1]                               # 有時候沒有背景可用：不能只靠它
         x, y, d = (ball[0] - x0) * s, (ball[1] - y0) * s, ball[2] * s
         inside = 0 <= x < CROP and 0 <= y < CROP
         if rng.random() < 0.5:
@@ -252,7 +286,7 @@ def loss_of(logit: torch.Tensor, want: torch.Tensor, has: torch.Tensor) -> torch
 # ---------- 考試：沒看過的影片，整張畫面 ----------
 
 @torch.no_grad()
-def score(model: BallNet, data: Path, names: list[str], device: str, every: int, width: int = 4096) -> dict[str, float]:
+def score(model: BallNet, data: Path, names: list[str], device: str, every: int, width: int = 4096, mistakes: dict | None = None) -> dict[str, float]:
     """整張畫面縮到我們影片的寬度，每隔 every 格考一題。
 
     found：信心最高的點就是球；shown：信心 ≥ 0.3 的點裡有球；wrong：每張圖有幾個信心 ≥ 0.3、但不是球的點。
@@ -260,6 +294,7 @@ def score(model: BallNet, data: Path, names: list[str], device: str, every: int,
     model.eval()
     n = found = shown = wrong = 0
     for name in names:
+        empty = empty_pitch(data, name)
         where, cap = balls(data / "annotations" / f"{name}.csv"), cv2.VideoCapture(str(data / "videos" / f"{name}.mp4"))
         kept: list[np.ndarray] = []
         for i in range(len(where)):
@@ -276,7 +311,7 @@ def score(model: BallNet, data: Path, names: list[str], device: str, every: int,
             if len(kept) < 5 or (i - 2) % every or ball is None:
                 continue
             H, W = (v // 16 * 16 for v in kept[0].shape[:2])
-            x = torch.from_numpy(stack([kept[0], kept[2], kept[4]])[None, :, :H, :W]).to(device)
+            x = torch.from_numpy(stack([kept[0], kept[2], kept[4], cv2.resize(empty, kept[0].shape[1::-1], interpolation=cv2.INTER_AREA)])[None, :, :H, :W]).to(device)
             with torch.autocast(device, enabled=device == "cuda"):
                 heat = model(ready(x)).float().sigmoid()
             got = peaks(heat, 0.1)[0]
@@ -284,6 +319,8 @@ def score(model: BallNet, data: Path, names: list[str], device: str, every: int,
             n += 1
             found += bool(near and near[0])
             shown += any(ok and c >= 0.3 for ok, (_, _, c) in zip(near, got))
+            if mistakes is not None:
+                mistakes.setdefault(name, []).extend([i - 2, px / s, py / s] for ok, (px, py, c) in zip(near, got) if not ok and c >= 0.15)
             wrong += sum(not ok and c >= 0.3 for ok, (_, _, c) in zip(near, got))
         cap.release()
     model.train()
@@ -303,11 +340,11 @@ def _stay_awake() -> None:
 def train(data: Path, hours: float, batch: int, workers: int, steps: int, check: int) -> None:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     _stay_awake()
-    names, unseen = split(data)
+    names, unseen, _ = split(data)
     torch.backends.cudnn.benchmark = True
     model = BallNet().to(device)
     slow = BallNet().to(device)                              # 最近幾千步的平均，比較穩；存這一個
-    opt = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=1e-4)
+    opt = torch.optim.AdamW(model.parameters(), lr=1.5e-3, weight_decay=1e-4)
     scaler = torch.amp.GradScaler(device, enabled=device == "cuda")
     step, best, used = 0, -1.0, 0.0
     if (data / "last.pt").exists():
@@ -320,15 +357,21 @@ def train(data: Path, hours: float, batch: int, workers: int, steps: int, check:
     torch.manual_seed(step + 1)
     more = {"num_workers": workers, "persistent_workers": True, "prefetch_factor": 4} if workers else {}
     load = iter(DataLoader(Crops(data, names), batch_size=batch, pin_memory=device == "cuda", **more))
-    print(f"{device}：練 {len(names)} 段、考 {len(unseen)} 段，最多 {hours} 小時", flush=True)
+    with ThreadPoolExecutor(4) as ex:
+        list(ex.map(lambda n: empty_pitch(data, n), names + unseen))
+    print(f"{device}：練 {len(names)} 段、小考 {len(unseen)} 段，最多 {hours} 小時", flush=True)
     began, last, total, since = time.time(), time.time(), 0.0, 0
     while True:
         spent = used + time.time() - began
         part = max(spent / (hours * 3600), step / steps if steps else 0)      # 練到幾成了：學習的步伐越來越小
         done = part >= 1
         if since >= check or (done and since):
-            r = score(slow, data, unseen, device, every=50)
+            r = score(slow, data, unseen, device, every=20)
             good = r["found"] - 0.05 * min(r["wrong"], 4)
+            missed = hard_spots(data)                       # 拿幾段練習題也考一次，認錯的地方下一輪多練
+            fresh: dict[str, list[list[float]]] = {}
+            score(slow, data, random.Random(step).sample(names, min(8, len(names))), device, every=25, mistakes=fresh)
+            (data / "hard.json").write_text(json.dumps(missed | fresh), encoding="utf-8")
             line = [step, round(spent / 60, 1), round(total / since, 4), round(since * batch / (time.time() - last), 1), *(round(r[k], 4) for k in ("found", "shown", "wrong"))]
             print("步 {}　{} 分　loss {}　每秒 {} 塊　找到 {}　看得到 {}　認錯 {}".format(*line), flush=True)
             with (data / "log.csv").open("a", encoding="utf-8") as f:
@@ -344,7 +387,7 @@ def train(data: Path, hours: float, batch: int, workers: int, steps: int, check:
         if done:
             break
         for g in opt.param_groups:
-            g["lr"] = 2e-3 * min(1.0, (step + 1) / 500) * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * min(1.0, part))))
+            g["lr"] = 1.5e-3 * min(1.0, (step + 1) / 500) * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * min(1.0, part))))
         img, where = (t.to(device, non_blocking=True) for t in next(load))
         with torch.autocast(device, enabled=device == "cuda"):
             out = model(ready(img))
@@ -368,7 +411,7 @@ def test(data: Path) -> None:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = BallNet().to(device)
     model.load_state_dict(torch.load(data / "ball_net.pt", map_location=device, weights_only=True)["slow"])
-    r = score(model, data, split(data)[1], device, every=10)
+    r = score(model, data, split(data)[2], device, every=10)
     print(f"沒看過的 {r['n']} 張：最亮的點就是球 {r['found']:.1%}，看得到球 {r['shown']:.1%}，每張認錯 {r['wrong']:.2f} 個")
 
 

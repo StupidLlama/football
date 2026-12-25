@@ -17,7 +17,7 @@ def test_answer_picture_reads_back_the_same_place():
 def test_output_is_half_size_and_starts_with_no_ball():
     net = BallNet().eval()
     with torch.no_grad():
-        out = net(ready(torch.zeros(1, 9, 64, 96, dtype=torch.uint8)))
+        out = net(ready(torch.zeros(1, 12, 64, 96, dtype=torch.uint8)))
     assert out.shape == (1, 1, 32, 48) and float(out.sigmoid().max()) < 0.2
 
 

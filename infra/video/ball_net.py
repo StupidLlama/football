@@ -8,6 +8,7 @@ import torch
 from torch import nn
 
 STRIDE = 2
+LAYERS = 12                      # 前、現在、後三格＋沒有人的背景，各 3 個顏色
 
 
 def _conv(a: int, b: int, stride: int = 1) -> nn.Sequential:
@@ -19,7 +20,7 @@ class BallNet(nn.Module):
 
     def __init__(self, width: tuple[int, ...] = (32, 48, 80, 128)):
         super().__init__()
-        self.stem = nn.Sequential(_conv(9, width[0], 2), _conv(width[0], width[0]))
+        self.stem = nn.Sequential(_conv(LAYERS, width[0], 2), _conv(width[0], width[0]))
         self.down = nn.ModuleList(nn.Sequential(_conv(a, b, 2), _conv(b, b), _conv(b, b)) for a, b in zip(width, width[1:]))
         self.side = nn.ModuleList(nn.Conv2d(b, a, 1) for a, b in zip(width, width[1:]))
         self.up = nn.ModuleList(_conv(a, a) for a in width[:-1])
@@ -36,16 +37,22 @@ class BallNet(nn.Module):
         return self.head(y)
 
 
+def background(frames: list[np.ndarray]) -> np.ndarray:
+    """鏡頭不動時，好幾格的中位數 = 沒有人的球場：白線、場邊的備用球都會留在背景裡，相減就消失。"""
+    k = len(frames) // 2
+    return np.partition(np.stack(frames), k, axis=0)[k]       # 比 np.median 快很多，答案一樣（單數張）
+
+
 def stack(frames: list[np.ndarray]) -> np.ndarray:
-    """3 格 BGR（前、現在、後）→ 9 個色版，uint8。"""
+    """4 張 BGR（前、現在、後、背景）→ 12 個色版，uint8。"""
     return np.concatenate([f.transpose(2, 0, 1) for f in frames], 0)
 
 
 def ready(batch: torch.Tensor) -> torch.Tensor:
-    """uint8 → 模型吃的數字：前後兩格改成「跟現在差多少」，會動的東西才會跳出來。"""
+    """uint8 → 模型吃的數字：前後兩格和背景改成「跟現在差多少」，會動的東西才會跳出來。"""
     x = batch.float() / 255.0
     now = x[:, 3:6]
-    return torch.cat([(x[:, :3] - now) * 2.0, (now - 0.4) * 2.0, (x[:, 6:] - now) * 2.0], 1)
+    return torch.cat([(x[:, :3] - now) * 2.0, (now - 0.4) * 2.0, (x[:, 6:9] - now) * 2.0, (now - x[:, 9:]) * 2.0], 1)
 
 
 def peaks(heat: torch.Tensor, least: float, most: int = 8) -> list[list[tuple[float, float, float]]]:
