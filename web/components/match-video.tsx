@@ -61,6 +61,9 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
   }, [active, teamId, reload]);
 
   if (!ended || (!video && !manage)) return null;
+  // 已經有結果了：重新分析收起來，不會不小心按到、用掉一次雲端
+  const again = video?.status === "done" && video.grade !== "reject";
+  const upload = <DriveUpload key={matchId} matchId={matchId} cloud={cloud} active={active} onStarted={reload} video={video} auto={auto} quota={quota} />;
 
   const create = async () => {
     setBusy(true);
@@ -156,9 +159,9 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
         <p className="faint" style={{ margin: 0, fontSize: 13 }}>連線碼只會顯示一次。不見了就按「產生新連線碼」，舊的會失效。</p>
       )}
 
-      {manage && driveReady() && (
-        <DriveUpload key={matchId} matchId={matchId} cloud={cloud} active={active} onStarted={reload} video={video} auto={auto} quota={quota} />
-      )}
+      {manage && driveReady() && (again
+        ? <details><summary className="faint" style={{ cursor: "pointer", fontSize: 14 }}>重新分析，或換一支影片</summary><div style={{ marginTop: 8 }}>{upload}</div></details>
+        : upload)}
       {manage && cloud && !active && profile?.is_admin && <CloudCheckBox matchId={matchId} />}
 
       {manage && !active && (

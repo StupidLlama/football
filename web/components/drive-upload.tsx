@@ -187,7 +187,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
       {kept && !file && step === "pick" && (
         <div className="stack" style={{ gap: 6 }}>
           <p style={{ margin: 0, overflowWrap: "anywhere" }}>✓ <b>{kept.name}</b>（{sizeText(Number(kept.size))}）已經在你的 Google Drive，不用再上傳。</p>
-          <div><button type="button" className="btn btn-main" disabled={short !== null} onClick={() => void start()}>開始分析這一支</button></div>
+          <div><button type="button" className="btn btn-main" disabled={short !== null} onClick={() => void start()}>{video?.status === "done" ? "重新分析這一支" : "開始分析這一支"}</button></div>
         </div>
       )}
       {(step === "pick" || step === "stopped") && (
