@@ -29,6 +29,7 @@ const CLEARLY = 12;       // 拋物線要比地滾球好這麼多才算飛起來
 const SURE = 1.5;         // 高度可能差超過這麼多公尺 → 不猜，當作在地上
 const HIGHEST = 30, FASTEST = 38;
 const OUTSIDE = 12;       // 整段都在場外這麼遠（公尺）→ 不是比賽的球（鳥、遠處的車）
+const ALONE = 2;          // 頭尾都沒有人碰、又在場外這麼遠（公尺）→ 不是比賽的球（場邊的備用球、樹、看台）
 
 // ---------- 鏡頭在哪裡 ----------
 
@@ -193,7 +194,7 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
     const start = who(part[0]), end = who(part[part.length - 1]);
     const flat = (t: number): V3 => {
       const i = Math.max(1, part.findIndex((s) => s.t >= t)), a = part[i - 1], b = part[i] ?? a, w = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0;
-      const at = toPitch(cam, a.u + (b.u - a.u) * w, a.v + (b.v - a.v) * w) ?? [L / 2, W / 2];
+      const at = toPitch(cam, a.u + (b.u - a.u) * w, a.v + (b.v - a.v) * w) ?? start?.at ?? end?.at ?? [-99, -99];      // 比地平線還高、又沒有人碰 → 下面會丟掉
       return [at[0], at[1], RADIUS];
     };
     let pos = flat, top = 0;
@@ -203,7 +204,8 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
       if (fly && fly.top > 0.6 && fly.top < HIGHEST && fly.speed < FASTEST && fly.sure < SURE && (!roll || roll.chi > fly.chi + CLEARLY)) { pos = fly.pos; top = fly.top; }
     }
     const mid = pos((part[0].t + part[part.length - 1].t) / 2);
-    if (mid[0] < -OUTSIDE || mid[0] > L + OUTSIDE || mid[1] < -OUTSIDE || mid[1] > W + OUTSIDE) return;
+    const off = Math.max(-mid[0], mid[0] - L, -mid[1], mid[1] - W);
+    if (off > (start || end || top > 0 ? OUTSIDE : ALONE)) return;
     flights.push({ from: part[0].t, to: part[part.length - 1].t, spots: part, start, end, pos, top });
   });
 

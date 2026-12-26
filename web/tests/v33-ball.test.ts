@@ -78,6 +78,15 @@ test("一直都在的備用球不算球；看不到又接不上就不畫", () =>
   assert.equal(ballAt(far, 3, () => null), null);
 });
 
+test("場外又沒有人碰的不算球；滾出界、有人碰到的還是算", () => {
+  const T = [track(1, "A")], people = [person(1, () => [30, 4], 6)];
+  const spare = ball(7, 1, 2, (s) => [80 + s, -5 - 2 * s, 0.11]);                    // 近邊線外 5 公尺滾動的備用球
+  const sky: Path = { ...ball(8, 1, 2, (s) => [50 + s, 30, 0.11]), v: Array.from({ length: 13 }, (_, i) => 0.02 + 0.002 * i) };      // 地平線以上（樹、看台）
+  for (const p of [spare, sky]) assert.equal(readBall([...people, p], cam, T, no).flights.length, 0);
+  const out = readBall([...people, ball(9, 1, 2, (s) => [30, 4 - 12 * s, 0.11])], cam, T, no);
+  assert.deepEqual([out.flights.length, out.touches.map((t) => t.no)], [1, [1]]);
+});
+
 test("守門員：離球門最近、穿得不一樣；跑到更裡面的前鋒不算；守的是自己那隊的球門", () => {
   const wob = (t: number) => Math.sin(t), A: XY = [125, 133], B: XY = [155, 139];
   const team = (n0: number, x: number, ab: XY) => [0, 1, 2, 3].map((i) => person(n0 + i, (t) => [x + 4 * i + wob(t), 12 + 14 * i], 40, ab));
