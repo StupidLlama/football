@@ -64,11 +64,11 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
         {trail.map((t, i) => <path key={i} d={linePath(t, y)} stroke="#FFFFFF" strokeOpacity={0.55} strokeWidth={0.4} />)}
       </g>
       {[...dots].sort((a, b) => rank(a) - rank(b)).map((d) => (
-        <g key={d.no} className="live-dot" transform={`translate(${d.at[0].toFixed(2)} ${y(d.at[1]).toFixed(2)})`}
+        <g key={d.no} className="live-dot" data-no={d.no} transform={`translate(${d.at[0].toFixed(2)} ${y(d.at[1]).toFixed(2)})`}
            onClick={() => onSelect(d.no === selected ? null : d.no)}>
           <circle r={d.no === selected ? 2.9 : 2.2} fill={d.keeper || d.unseen ? DARK : TEAM_COLOR[d.team]} fillOpacity={d.unseen ? 0.5 : d.team === "other" && !d.assistant ? 0.55 : 1}
                   stroke={d.no === selected || (isNamed(d.no) && !d.unseen) ? "#FFFFFF" : d.keeper || d.unseen ? TEAM_COLOR[d.team] : DARK} strokeDasharray={d.unseen ? "1.1 0.9" : undefined} strokeWidth={d.no === selected ? 0.6 : d.keeper || d.unseen ? 0.55 : isNamed(d.no) ? 0.45 : 0.3} />
-          <text className="num" textAnchor="middle" dominantBaseline="central" fontSize={2.5} fontWeight={d.keeper || d.assistant || d.team === "referee" ? 700 : undefined} fill={d.keeper || d.unseen ? TEAM_COLOR[d.team] : DARK}>{labelOf(d)}</text>
+          <text className="num" textAnchor="middle" dominantBaseline="central" fontSize={labelOf(d).length > 2 ? 2.1 : 2.5} fontWeight={d.keeper || d.assistant || d.team === "referee" ? 700 : undefined} fill={d.keeper || d.unseen ? TEAM_COLOR[d.team] : DARK}>{labelOf(d)}</text>
         </g>
       ))}
       {ball && (
