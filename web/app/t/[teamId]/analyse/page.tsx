@@ -13,7 +13,8 @@ import { useTeamView } from "@/lib/team";
 import { latestVideo } from "@/lib/video";
 import { MatchForm } from "@/components/match-form";
 import { MatchVideo } from "@/components/match-video";
-import { Loading, useNow, useToast } from "@/components/ui";
+import { Loading } from "@/components/skeleton";
+import { useNow, useToast } from "@/components/ui";
 
 export default function AnalysePage() {
   const { teamId } = useParams<{ teamId: string }>();

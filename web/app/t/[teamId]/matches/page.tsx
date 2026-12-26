@@ -4,10 +4,10 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { matchFromFixture, setAttendance, type AttendanceAnswer } from "@/lib/api";
+import { matchFromFixture, type AttendanceAnswer } from "@/lib/api";
 import { answerOf, countsFor, importableFixtures, isLocked, resultOf, scoreLabel, splitGames } from "@/lib/matches";
 import { useTeamView } from "@/lib/team";
-import { AttendanceButtons } from "@/components/attendance-buttons";
+import { AttendanceButtons, useAnswer } from "@/components/attendance-buttons";
 import { MatchForm } from "@/components/match-form";
 import { AttendBar, ResultChip, useNow, useToast } from "@/components/ui";
 import { latestVideo, videoLabel } from "@/lib/video";
@@ -22,6 +22,7 @@ export default function MatchesPage() {
   const router = useRouter();
   const v = useTeamView();
   const say = useToast();
+  const save = useAnswer("match");
   const now = useNow();
   const [tab, setTab] = useState<Tab>("upcoming");
   const [creating, setCreating] = useState(false);
@@ -33,11 +34,7 @@ export default function MatchesPage() {
   const roster = v.players.length;
   const list = tab === "upcoming" ? upcoming : done;
 
-  const onAnswer = async (matchId: string, next: AttendanceAnswer | null) => {
-    const r = await setAttendance(matchId, next);
-    if (r.status === "ok") { say(next === "in" ? "已登記出席" : next === "out" ? "已登記請假" : "已清掉登記"); await v.reload(); }
-    else say(r.detail ?? "登記失敗");
-  };
+  const onAnswer = async (matchId: string, next: AttendanceAnswer | null) => { if (myId) await save(matchId, myId, next); };
 
   const onImport = async (fixtureId: string) => {
     const r = await matchFromFixture(teamId, fixtureId);

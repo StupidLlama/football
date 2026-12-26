@@ -8,7 +8,8 @@ import {
   type CoachCode, type Membership,
 } from "@/lib/api";
 import { DISCORD_HOOK_URL_RE } from "@/lib/chat";
-import { BADGE_LABEL, rosterProblem, sortRoster, type Badge } from "@/lib/roster";
+import { editRoster, removeFromRoster } from "@/lib/optimistic";
+import { BADGE_LABEL, rosterProblem, sortRoster, type Badge, type RosterInput } from "@/lib/roster";
 import { useAuth } from "@/lib/auth";
 import { message, type RpcResult } from "@/lib/status";
 import { useTeamView } from "@/lib/team";
@@ -116,6 +117,7 @@ function Roster() {
   const v = useTeamView();
   const say = useToast();
   const [editing, setEditing] = useState<string | null>(null);   // 正在編輯的球員 id；"new" = 新增
+  const [failed, setFailed] = useState<{ id: string; input: RosterInput; error: string } | null>(null);   // 沒存成功的那一次
   const rows = sortRoster(v.players);
   const accountName = (id: string | null) => (id ? v.nameOf(id) : null);
 
@@ -133,16 +135,19 @@ function Roster() {
           onSave={async (input) => {
             const r = await addPlayer(v.data.team.id, input.name.trim(), input.jersey, input.badge);
             if (r.status !== "ok") return message(r);
-            await v.reload(); setEditing(null); say(`已新增「${input.name.trim()}」`); return null;
+            setEditing(null); void v.reload(); say(`已新增「${input.name.trim()}」`); return null;
           }} />
       )}
       <div className="stack" style={{ gap: 8 }}>
         {rows.map((p) => editing === p.id ? (
-          <PlayerForm key={p.id} rows={rows} self={p} onCancel={() => setEditing(null)}
+          <PlayerForm key={p.id} rows={rows} self={p} failed={failed?.id === p.id ? failed : undefined} onCancel={() => { setEditing(null); setFailed(null); }}
             onSave={async (input) => {
-              const r = await editPlayer(p.id, input.name.trim(), input.jersey, input.badge);
-              if (r.status !== "ok") return message(r);
-              await v.reload(); setEditing(null); say("已儲存"); return null;
+              // 先關掉表單、改好畫面；沒存成功就把表單連同剛剛打的內容再打開
+              setEditing(null); setFailed(null);
+              const r = await v.optimistic(`player:${p.id}`, editRoster(p.id, input), () => editPlayer(p.id, input.name.trim(), input.jersey, input.badge));
+              if (r.status === "ok") say("已儲存");
+              else { setFailed({ id: p.id, input, error: message(r) }); setEditing(p.id); say("沒有存成功，請再看一次"); }
+              return null;
             }} />
         ) : (
           <article key={p.id} className="panel" style={{ padding: "10px 16px", display: "flex", flexWrap: "wrap", gap: "6px 12px", alignItems: "center" }}>
@@ -156,7 +161,7 @@ function Roster() {
                 {p.accountId ? `帳號：${accountName(p.accountId)}` : "還沒有帳號"}
               </span>
             </span>
-            <button type="button" className="btn btn-line btn-sm" disabled={editing !== null} onClick={() => setEditing(p.id)}>編輯</button>
+            <button type="button" className="btn btn-line btn-sm" disabled={editing !== null} onClick={() => { setFailed(null); setEditing(p.id); }}>編輯</button>
           </article>
         ))}
       </div>
@@ -164,25 +169,26 @@ function Roster() {
   );
 }
 
-function PlayerForm({ rows, self, onSave, onCancel }: {
+function PlayerForm({ rows, self, failed, onSave, onCancel }: {
   rows: { id: string; name: string; jersey_number: string | null; badge: Badge }[];
   self?: { id: string; name: string; jersey_number: string | null; badge: Badge };
-  onSave: (input: { name: string; jersey: string; badge: Badge }) => Promise<string | null>;
+  failed?: { input: RosterInput; error: string };
+  onSave: (input: RosterInput) => Promise<string | null>;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState(self?.name ?? "");
-  const [jersey, setJersey] = useState(self?.jersey_number ?? "");
-  const [badge, setBadge] = useState<Badge>(self?.badge ?? null);
-  const [error, setError] = useState("");
+  const [name, setName] = useState(failed?.input.name ?? self?.name ?? "");
+  const [jersey, setJersey] = useState(failed?.input.jersey ?? self?.jersey_number ?? "");
+  const [badge, setBadge] = useState<Badge>(failed ? failed.input.badge : self?.badge ?? null);
+  const [error, setError] = useState(failed?.error ?? "");
   const [busy, setBusy] = useState(false);
-  const dirty = useDirty([name, jersey, badge]);
+  const dirty = useDirty([name, jersey, badge]) || !!failed;
   const { leave, dialog } = useLeave(dirty, onCancel);
   const guard = useLeaveGuard(dirty && !busy);
+  const input = { name, jersey, badge };
+  const problem = rosterProblem(rows, input, self);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const input = { name, jersey, badge };
-    const problem = rosterProblem(rows, input, self);
     if (problem) { setError(problem); return; }
     setBusy(true); setError("");
     const err = await onSave(input);
@@ -215,6 +221,7 @@ function PlayerForm({ rows, self, onSave, onCancel }: {
           ))}
         </div>
       </fieldset>
+      {dirty && name.trim() && problem && !error && <p role="status" style={{ margin: 0, fontSize: 14, color: "var(--orange)" }}>{problem}</p>}
       <p className="faint" style={{ margin: 0, fontSize: 13 }}>隊長、副隊長各只能有一位；要換人，先把原本那位改成「無」。隊長也可以同時是球隊管理員。</p>
       <div className="chips">
         <button type="submit" className="btn btn-main btn-sm" disabled={busy}>{busy ? "儲存中…" : self ? "儲存" : "新增"}</button>
@@ -236,8 +243,8 @@ function Progress() {
 
   async function removeName(id: string, name: string) {
     setError("");
-    const r = await actions.deleteUnlinkedPlayer(id);
-    if (r.status === "ok") { await v.reload(); say(`已從名單刪除「${name}」`); } else setError(message(r));
+    const r = await v.optimistic(`player:${id}`, removeFromRoster(id), () => actions.deleteUnlinkedPlayer(id));
+    if (r.status === "ok") { say(`已從名單刪除「${name}」`); } else setError(message(r));
   }
 
   async function remind() {

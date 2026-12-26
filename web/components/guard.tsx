@@ -5,9 +5,10 @@ import { useEffect, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
 import { needsConsent } from "@/lib/policies";
 import { configured } from "@/lib/supabase";
-import { ErrorBox, Loading } from "./ui";
+import { Loading } from "./skeleton";
+import { ErrorBox } from "./ui";
 
-export function RequireLogin({ children, skipConsent = false }: { children: ReactNode; skipConsent?: boolean }) {
+export function RequireLogin({ children, skipConsent = false, loading }: { children: ReactNode; skipConsent?: boolean; loading?: ReactNode }) {
   const { ready, session, teams, profile, error, reload } = useAuth();
   const router = useRouter();
   const path = usePathname() ?? "/";
@@ -22,6 +23,6 @@ export function RequireLogin({ children, skipConsent = false }: { children: Reac
 
   if (!configured) return <div className="narrow"><ErrorBox text="網站還沒設定 Supabase（web/.env.local）。" /></div>;
   if (error) return <div className="narrow"><ErrorBox text={error} onRetry={reload} /></div>;
-  if (!ready || !session || !teams || !profile || mustConsent) return <div className="narrow"><Loading /></div>;
+  if (!ready || !session || !teams || !profile || mustConsent) return <>{loading ?? <div className="narrow"><Loading /></div>}</>;
   return <>{children}</>;
 }

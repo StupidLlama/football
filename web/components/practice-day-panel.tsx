@@ -5,41 +5,23 @@ import Link from "next/link";
 import { useState } from "react";
 import { practiceEvent } from "@/lib/ics";
 import { AddToCalendar } from "./add-to-calendar";
-import { deletePractice, setPracticeAttendance, type AttendanceAnswer, type Match, type Practice } from "@/lib/api";
+import { deletePractice, type AttendanceAnswer, type Match, type Practice } from "@/lib/api";
 import { dayLabel } from "@/lib/calendar";
 import { kickoffLabel } from "@/lib/matches";
 import {
   answerOfPractice, groupPracticePlayers, hhmm, isPracticeLocked, practiceCounts, restOfSeriesCount, timeRange, titleOf, practiceDay,
 } from "@/lib/practices";
 import { useTeamView } from "@/lib/team";
-import { AttendanceButtons } from "./attendance-buttons";
+import { AnswerRow, AttendanceButtons, useAnswer } from "./attendance-buttons";
 import { ConfirmButton } from "./confirm-button";
 import { useToast } from "./ui";
 
 const BUCKET_LABEL = { in: "出席", out: "請假", pending: "還沒回覆" } as const;
 
-function AdminRow({ practiceId, playerId, name, status, onChanged }: {
-  practiceId: string; playerId: string; name: string; status: AttendanceAnswer | null; onChanged: () => Promise<void>;
-}) {
-  const [busy, setBusy] = useState(false);
-  const set = async (next: AttendanceAnswer | null) => {
-    setBusy(true);
-    try { await setPracticeAttendance(practiceId, next, "", playerId); await onChanged(); } finally { setBusy(false); }
-  };
-  return (
-    <div className="row" style={{ flexWrap: "wrap" }}>
-      <span style={{ flex: 1, minWidth: 0 }}>{name}</span>
-      <div className="chips">
-        <button type="button" className="chip" aria-pressed={status === "in"} disabled={busy} onClick={() => set(status === "in" ? null : "in")}>出席</button>
-        <button type="button" className="chip" aria-pressed={status === "out"} disabled={busy} onClick={() => set(status === "out" ? null : "out")}>請假</button>
-      </div>
-    </div>
-  );
-}
-
 function PracticeCard({ p, canManage, now, onEdit }: { p: Practice; canManage: boolean; now: Date; onEdit: (p: Practice) => void }) {
   const v = useTeamView();
   const say = useToast();
+  const save = useAnswer("practice");
   const myId = v.myPlayer?.id ?? null;
   const rows = v.data.practiceAttendance;
   const locked = isPracticeLocked(p, now);
@@ -47,12 +29,7 @@ function PracticeCard({ p, canManage, now, onEdit }: { p: Practice; canManage: b
   const groups = groupPracticePlayers(v.players, rows, p.id);
   const rest = restOfSeriesCount(v.data.practices, p);
 
-  const onAnswer = async (next: AttendanceAnswer | null) => {
-    if (!myId) return;
-    const r = await setPracticeAttendance(p.id, next);
-    if (r.status === "ok") { say(next === "in" ? "已登記出席" : next === "out" ? "已登記請假" : "已清掉登記"); await v.reload(); }
-    else say(r.detail ?? "登記失敗");
-  };
+  const onAnswer = async (next: AttendanceAnswer | null) => { if (myId) await save(p.id, myId, next); };
 
   const remove = async (restOfSeries: boolean) => {
     const r = await deletePractice(p.id, restOfSeries);
@@ -94,8 +71,8 @@ function PracticeCard({ p, canManage, now, onEdit }: { p: Practice; canManage: b
               {groups[b].length === 0 && <p className="faint" style={{ margin: "4px 0" }}>沒有人。</p>}
               <div className="stack" style={{ gap: 0 }}>
                 {groups[b].map((pl) => canManage ? (
-                  <AdminRow key={pl.id} practiceId={p.id} playerId={pl.id} name={pl.name}
-                    status={answerOfPractice(rows, p.id, pl.id)} onChanged={v.reload} />
+                  <AnswerRow key={pl.id} what="practice" id={p.id} playerId={pl.id} name={pl.name}
+                    status={answerOfPractice(rows, p.id, pl.id)} />
                 ) : (
                   <div key={pl.id} className="row">
                     <span style={{ flex: 1, minWidth: 0 }}>

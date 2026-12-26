@@ -3,12 +3,14 @@
 // 即時更新：Supabase Realtime 訂閱 + 每 30 秒輪詢備援（Realtime 斷線時補漏）。
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { getLineups, getMessages, markChatRead, subscribeMessages, type LineupRow, type Message } from "@/lib/api";
+import { CHAT_POSTS, getLineups, getMessages, markChatRead, subscribeMessages, type LineupRow, type Message } from "@/lib/api";
 import { splitPinned, threadsOf } from "@/lib/chat";
+import { chatRead } from "@/lib/optimistic";
 import { useTeamView } from "@/lib/team";
 import { ChatComposer } from "@/components/chat-composer";
 import { ChatMessage } from "@/components/chat-message";
-import { ErrorBox, Loading, useNow } from "@/components/ui";
+import { ChatSkeleton } from "@/components/skeleton";
+import { ErrorBox, useNow } from "@/components/ui";
 
 export default function ChatPage() {
   const { teamId } = useParams<{ teamId: string }>();
@@ -19,10 +21,25 @@ export default function ChatPage() {
   const [lineups, setLineups] = useState<LineupRow[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
 
+  const [hasMore, setHasMore] = useState(false);
+  const [older, setOlder] = useState(false);       // 正在讀更早的
+  const posts = useRef(CHAT_POSTS);                // 現在要看幾則貼文
+  const newest = useRef(0);                        // 同時有好幾次在讀時，只用最後開始的那一次
+
   const load = useCallback(async () => {
-    try { setMessages(await getMessages(teamId)); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    const mine = ++newest.current;
+    try {
+      const r = await getMessages(teamId, posts.current);
+      if (mine === newest.current) { setMessages(r.messages); setHasMore(r.hasMore); setError(""); }
+    } catch (e) {
+      if (mine === newest.current) setError(e instanceof Error ? e.message : String(e));
+    }
   }, [teamId]);
+
+  const loadOlder = async () => {
+    posts.current += CHAT_POSTS;
+    setOlder(true); await load(); setOlder(false);
+  };
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -44,8 +61,18 @@ export default function ChatPage() {
     const latest = messages[messages.length - 1].created_at;
     if (latest === markedUntil.current) return;
     markedUntil.current = latest;
-    markChatRead(teamId).then(() => v.reload()).catch(() => {});
+    markChatRead(teamId).then((r) => { if (r.status === "ok") v.patch(chatRead(latest)); }).catch(() => {});
   }, [messages, teamId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 剛加入的人發言，名單裡還沒有他的名字：重讀一次球隊（同一個人只試一次）
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    const known = new Set(v.data.members.map((m) => m.user_id));
+    const strangers = (messages ?? []).flatMap((m) => (m.author_id && !known.has(m.author_id) && !asked.current.has(m.author_id) ? [m.author_id] : []));
+    if (!strangers.length) return;
+    strangers.forEach((id) => asked.current.add(id));
+    void v.reload();
+  }, [messages]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (id: string) => setOpen((prev) => {
     const next = new Set(prev);
@@ -53,8 +80,7 @@ export default function ChatPage() {
     return next;
   });
 
-  if (error) return <ErrorBox text={error} onRetry={load} />;
-  if (messages === null) return <Loading />;
+  if (messages === null) return error ? <ErrorBox text={error} onRetry={load} /> : <ChatSkeleton />;
 
   const { pinned, others } = splitPinned(threadsOf(messages));
   const myId = v.me.user_id;
@@ -62,6 +88,8 @@ export default function ChatPage() {
   return (
     <section className="stack fade-up" style={{ gap: 16 }}>
       <h1 className="hide-sm" style={{ margin: 0, fontSize: 30 }}>聊天室</h1>
+      {/* 斷線一下不要把整頁（和打到一半的字）換掉 */}
+      {error && <ErrorBox text={error} onRetry={load} />}
 
       <ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={lineups} onPosted={load} />
 
@@ -89,6 +117,11 @@ export default function ChatPage() {
             reply={<ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={[]} parentId={t.post.id} onPosted={load} />} />
         ))}
       </div>
+      {hasMore && (
+        <button type="button" className="btn btn-line" disabled={older} onClick={loadOlder} style={{ alignSelf: "center" }}>
+          {older ? "讀取中…" : "看更早的訊息"}
+        </button>
+      )}
     </section>
   );
 }

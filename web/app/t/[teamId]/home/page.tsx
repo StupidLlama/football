@@ -2,15 +2,15 @@
 // 球隊首頁（v2.11 戰情室）：待辦、下一場（大區塊＋倒數＋出席比例）、近期戰績、即將比賽、比賽結果、裁判任務、球員名單。
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { setAttendance, type AttendanceAnswer } from "@/lib/api";
+import type { AttendanceAnswer } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { answerOf, countdown, countsFor, isLocked, kickoffLabel, meetLabel, splitGames } from "@/lib/matches";
 import { useTeamView } from "@/lib/team";
 import { record, whenLabel, type MatchView } from "@/lib/teamview";
 import { todosFor } from "@/lib/todos";
-import { AttendanceButtons } from "@/components/attendance-buttons";
+import { AttendanceButtons, useAnswer } from "@/components/attendance-buttons";
 import { TodoCards } from "@/components/todos";
-import { AttendBar, CaptainBadge, PosTag, ResultChip, RoleBadge, useNow, useToast } from "@/components/ui";
+import { AttendBar, CaptainBadge, PosTag, ResultChip, RoleBadge, useNow } from "@/components/ui";
 
 function Countdown({ iso, now }: { iso: string; now: Date }) {
   const { days, hours } = countdown(iso, now);
@@ -25,18 +25,13 @@ function Countdown({ iso, now }: { iso: string; now: Date }) {
 /** 我們自己建立的下一場比賽（v2.5）：有這個就優先顯示，旁邊直接放出席／請假按鈕。 */
 function NextGame({ teamId, now }: { teamId: string; now: Date }) {
   const v = useTeamView();
-  const say = useToast();
+  const save = useAnswer("match");
   const m = splitGames(v.data.matches, now).upcoming[0];
   if (!m) return null;
   const myId = v.myPlayer?.id ?? null;
   const answer = myId ? answerOf(v.data.attendance, m.id, myId) : null;
 
-  const onAnswer = async (next: AttendanceAnswer | null) => {
-    if (!myId) return;
-    const r = await setAttendance(m.id, next);
-    if (r.status === "ok") { say(next === "in" ? "已登記出席" : next === "out" ? "已登記請假" : "已清掉登記"); await v.reload(); }
-    else say(r.detail ?? "登記失敗");
-  };
+  const onAnswer = async (next: AttendanceAnswer | null) => { if (myId) await save(m.id, myId, next); };
 
   return (
     <section aria-labelledby="next-h" className="panel hero">

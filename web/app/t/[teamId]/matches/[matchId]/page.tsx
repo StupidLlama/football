@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { deleteMatch, setAttendance, type AttendanceAnswer } from "@/lib/api";
+import { deleteMatch, type AttendanceAnswer } from "@/lib/api";
 import { answerOf, groupPlayers, isLocked, kickoffLabel, meetLabel, scoreLabel } from "@/lib/matches";
 import { useTeamView } from "@/lib/team";
 import { BackButton } from "@/components/back-button";
-import { AttendanceButtons } from "@/components/attendance-buttons";
+import { AnswerRow, AttendanceButtons, useAnswer } from "@/components/attendance-buttons";
 import { ConfirmButton } from "@/components/confirm-button";
 import { MatchForm } from "@/components/match-form";
 import { AddToCalendar } from "@/components/add-to-calendar";
@@ -17,31 +17,12 @@ import { MatchVideoLink } from "@/components/match-video";
 
 const BUCKET_LABEL = { in: "出席", out: "請假", pending: "還沒回覆" } as const;
 
-function AdminRow({ matchId, playerId, name, status, locked, onChanged }: {
-  matchId: string; playerId: string; name: string; status: AttendanceAnswer | null; locked: boolean;
-  onChanged: () => Promise<void>;
-}) {
-  const [busy, setBusy] = useState(false);
-  const set = async (next: AttendanceAnswer | null) => {
-    setBusy(true);
-    try { await setAttendance(matchId, next, "", playerId); await onChanged(); } finally { setBusy(false); }
-  };
-  return (
-    <div className="row" style={{ flexWrap: "wrap" }}>
-      <span style={{ flex: 1, minWidth: 0 }}>{name}</span>
-      <div className="chips">
-        <button type="button" className="chip" aria-pressed={status === "in"} disabled={busy} onClick={() => set(status === "in" ? null : "in")}>出席</button>
-        <button type="button" className="chip" aria-pressed={status === "out"} disabled={busy} onClick={() => set(status === "out" ? null : "out")}>請假</button>
-      </div>
-    </div>
-  );
-}
-
 export default function MatchDetailPage() {
   const { teamId, matchId } = useParams<{ teamId: string; matchId: string }>();
   const router = useRouter();
   const v = useTeamView();
   const say = useToast();
+  const save = useAnswer("match");
   const now = useNow();
   const [editing, setEditing] = useState(false);
 
@@ -61,12 +42,7 @@ export default function MatchDetailPage() {
   const groups = groupPlayers(v.players, v.data.attendance, m.id);
   const done = m.our_score !== null;
 
-  const onAnswer = async (next: AttendanceAnswer | null) => {
-    if (!myId) return;
-    const r = await setAttendance(m.id, next);
-    if (r.status === "ok") { say(next === "in" ? "已登記出席" : next === "out" ? "已登記請假" : "已清掉登記"); await v.reload(); }
-    else say(r.detail ?? "登記失敗");
-  };
+  const onAnswer = async (next: AttendanceAnswer | null) => { if (myId) await save(m.id, myId, next); };
 
   const onDelete = async () => {
     const r = await deleteMatch(m.id);
@@ -136,8 +112,8 @@ export default function MatchDetailPage() {
             {groups[b].length === 0 && <p className="faint" style={{ margin: "4px 0" }}>沒有人。</p>}
             <div className="stack" style={{ gap: 0 }}>
               {groups[b].map((p) => v.isCoach && !v.archived ? (
-                <AdminRow key={p.id} matchId={m.id} playerId={p.id} name={p.name}
-                  status={answerOf(v.data.attendance, m.id, p.id)} locked={false} onChanged={v.reload} />
+                <AnswerRow key={p.id} what="match" id={m.id} playerId={p.id} name={p.name}
+                  status={answerOf(v.data.attendance, m.id, p.id)} />
               ) : (
                 <div key={p.id} className="row">
                   <span style={{ flex: 1, minWidth: 0 }}>

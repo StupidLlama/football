@@ -40,8 +40,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     if (!userId) { setProfile(null); setTeams(null); return; }
     try {
-      const [p, t] = await Promise.all([getProfile(userId), getMyTeams(userId)]);
-      setProfile(p); setTeams(t); setError("");
+      // 個人資料一到就先放（球隊頁可以先開始讀），不用等球隊清單
+      const [, t] = await Promise.all([getProfile(userId).then(setProfile), getMyTeams(userId)]);
+      setTeams(t); setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setTeams([]);

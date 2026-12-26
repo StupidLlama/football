@@ -7,7 +7,8 @@ import { kickoffLabel } from "@/lib/matches";
 import { LINEUP_RULES } from "@/lib/config";
 import { message } from "@/lib/status";
 import { downloadPitchPng, Pitch, pitchSvgMarkup, type SlotLabel } from "@/components/lineup-pitch";
-import { ErrorBox, Loading, Logo, useToast } from "@/components/ui";
+import { Loading } from "@/components/skeleton";
+import { ErrorBox, Logo, useToast } from "@/components/ui";
 
 function shareUrl(token: string): string {
   if (typeof window === "undefined") return `/l/${token}`;

@@ -71,10 +71,6 @@ export function useNow(intervalMs = 60_000): Date {
   return now;
 }
 
-export function Loading({ text = "讀取中…" }: { text?: string }) {
-  return <p className="faint" role="status" style={{ padding: "24px 0" }}>{text}</p>;
-}
-
 export function ErrorBox({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (
     <div className="status err" role="alert">

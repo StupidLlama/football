@@ -7,7 +7,8 @@ import { useAuth } from "@/lib/auth";
 import { homeFor } from "@/lib/nav";
 import { configured } from "@/lib/supabase";
 import { BroadcastHero } from "@/components/broadcast-hero";
-import { Footer, Loading, Logo } from "@/components/ui";
+import { Loading } from "@/components/skeleton";
+import { Footer, Logo } from "@/components/ui";
 
 export default function Home() {
   const { ready, session, teams } = useAuth();

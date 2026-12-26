@@ -12,7 +12,8 @@ import { message } from "@/lib/status";
 import { BackButton, useLeaveGuard } from "@/components/back-button";
 import { RequireLogin } from "@/components/guard";
 import { feedbackChanged } from "@/components/feedback";
-import { dateLabel, ErrorBox, Footer, Loading, useToast } from "@/components/ui";
+import { Loading } from "@/components/skeleton";
+import { dateLabel, ErrorBox, Footer, useToast } from "@/components/ui";
 
 const CATEGORY = Object.fromEntries(CONTACT_CATEGORIES);
 const STATUS_COLOR: Record<string, string> = { new: "#F59E0B", doing: "#60A5FA", done: "#4ADE80" };
