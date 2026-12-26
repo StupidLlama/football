@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { findSides, heatColor, heatOf, type Heat, type Spot } from "@/lib/heatmap";
 import type { Size } from "@/lib/pitch";
 import { clock, type OurSide } from "@/lib/video";
-import { PitchBase, TEAM_COLOR } from "./live-pitch";
+import type { Paints } from "@/lib/team-color";
+import { PitchBase } from "./live-pitch";
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 
@@ -22,9 +23,9 @@ function picture(heat: Heat, color: [number, number, number]): string {
 
 export type Person = { id: string; label: string; numbers: number[] };
 
-export function HeatMap({ head, size, spots, our, people, selected, time, length }: {
+export function HeatMap({ head, paints, size, spots, our, people, selected, time, length }: {
   /** 即時位置／熱區圖的切換：放在說明那一欄最上面，球場圖才能緊貼著影片 */
-  head: ReactNode; size: Size; spots: Spot[]; our: OurSide | null; people: Person[]; selected: number | null; time: number; length: number;
+  head: ReactNode; paints: Paints; size: Size; spots: Spot[]; our: OurSide | null; people: Person[]; selected: number | null; time: number; length: number;
 }) {
   const known = our === "A" || our === "B", mine = known ? our : "A", other = mine === "A" ? "B" : "A";
   const [who, setWho] = useState(selected === null ? "mine" : "number");
@@ -44,7 +45,7 @@ export function HeatMap({ head, size, spots, our, people, selected, time, length
     () => heatOf(spots, size, sides, { side, from, to, keep: (s) => (numbers ? numbers.includes(s.no) : s.side === side && !s.keeper) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [spots, size, sides, side, from, to, who, selected, people]);
-  const color = TEAM_COLOR[known ? (side === our ? "ours" : "theirs") : side];
+  const color = paints[side].line;
   const [src, setSrc] = useState("");
   useEffect(() => { setSrc(heat ? picture(heat, rgb(color)) : ""); }, [heat, color]);
   const [spot, setSpot] = useState<{ x: number; y: number; share: number } | null>(null);

@@ -18,9 +18,10 @@ import { clearMoment, doubles, toName } from "@/lib/naming";
 import { calibrate, FULL_SIZE, toPitch, type Click, type Size, type XY } from "@/lib/pitch";
 import { findReferee, refereeAt, refereePlan, sideOf, type RefPlan } from "@/lib/referee";
 import { useTeamView } from "@/lib/team";
+import { teamPaints, type Shirts } from "@/lib/team-color";
 import { clock, isOpponent, notPlayer, type OurSide, type VideoTrack } from "@/lib/video";
 import { HeatMap, type Person } from "./heat-map";
-import { LivePitch, TEAM_COLOR, type PassLine } from "./live-pitch";
+import { LivePitch, type PassLine } from "./live-pitch";
 import { PlayBar } from "./play-bar";
 import { PitchPoints } from "./pitch-points";
 import { useToast } from "./ui";
@@ -48,9 +49,10 @@ function Pick({ fold, children }: { fold: boolean; children: ReactNode }) {
   );
 }
 
-export function MatchMap({ matchId, videoId, fileName, tracks, our, onMoved }: { matchId: string; videoId: string; fileName: string; tracks: VideoTrack[]; our: OurSide | null; onMoved: () => void }) {
+export function MatchMap({ matchId, videoId, fileName, tracks, our, shirts, onMoved }: { matchId: string; videoId: string; fileName: string; tracks: VideoTrack[]; our: OurSide | null; shirts: Shirts; onMoved: () => void }) {
   const { data, isCoach, archived } = useTeamView();
   const say = useToast();
+  const paints = useMemo(() => teamPaints(shirts, our), [shirts, our]);      // 圓圈用球衣的顏色
   const [busy, setBusy] = useState(false);
   const [clip, setClip] = useState<Clip | null>(null);
   const [paths, setPaths] = useState<Path[] | null>(null);
@@ -467,7 +469,7 @@ export function MatchMap({ matchId, videoId, fileName, tracks, our, onMoved }: {
               <svg viewBox={`0 0 1000 ${H}`} className="frame-svg" aria-hidden>
                 {tags && dots.map((d) => (
                   <g key={d.no} transform={`translate(${d.u * 1000} ${d.v * H})`}>
-                    <ellipse rx={d.h * H * 0.32} ry={d.h * H * 0.12} fill="none" stroke={d.no === selected ? "#FFFFFF" : TEAM_COLOR[d.team]}
+                    <ellipse rx={d.h * H * 0.32} ry={d.h * H * 0.12} fill="none" stroke={d.no === selected ? "#FFFFFF" : paints[d.team].line}
                              strokeWidth={d.no === selected ? 2.5 : 1.5} strokeDasharray={d.unseen ? "3 3" : undefined} vectorEffect="non-scaling-stroke" />
                     {(d.no === selected || d.keeper || d.assistant || d.team === "referee") && <text className="num" y={-d.h * H - 4} textAnchor="middle" fontSize="16" fill="#FFFFFF" stroke="#0B1220" strokeWidth="3" paintOrder="stroke">{labelOf(d)}</text>}
                   </g>
@@ -478,10 +480,10 @@ export function MatchMap({ matchId, videoId, fileName, tracks, our, onMoved }: {
             )}
             {controls}
           </div>
-          {heat && fit && spots && <div className="live-map"><HeatMap head={what} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
+          {heat && fit && spots && <div className="live-map"><HeatMap head={what} paints={paints} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
           {!heat && <div className="live-map">
             {fit && <LivePitch size={size} dots={dots} labelOf={labelOf} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected}
-                               ball={ball} trail={trail} passes={passes} />}
+                               ball={ball} trail={trail} passes={passes} paints={paints} />}
             <div className="stack live-side" style={{ gap: 8 }}>
             {what}
             <p style={{ margin: 0, minHeight: 26 }} role="status">
@@ -526,14 +528,14 @@ export function MatchMap({ matchId, videoId, fileName, tracks, our, onMoved }: {
             ) : <p className="faint" style={{ margin: 0, fontSize: 13 }}>看不出兩隊往哪邊攻，先寫號碼。點一個人可以自己選位置。</p>)}
             {refs.length === 0 && !Object.values(marks).includes("R") && manage && <p style={{ margin: 0, fontSize: 14 }}>沒有自動找到主審。點那個人，再按「主審 R」。</p>}
             <div className="legend-row">
-              <span><i style={{ background: TEAM_COLOR.ours }} />{known ? "我們" : "A 隊"}</span>
-              <span><i style={{ background: TEAM_COLOR.theirs }} />{known ? "對手" : "B 隊"}</span>
-              {refs.length > 0 && <span><i style={{ background: TEAM_COLOR.referee }} />R = 主審</span>}
-              <span><i style={{ background: TEAM_COLOR.other }} />AR = 邊審，淡灰 = 不確定</span>
-              {keepers.length > 0 && <span><i style={{ border: `2px solid ${TEAM_COLOR.ours}` }} />GK = 守門員</span>}
+              <span><i style={{ background: paints.ours.fill, boxShadow: `0 0 0 1px ${paints.ours.edge}` }} />{known ? "我們" : "A 隊"}</span>
+              <span><i style={{ background: paints.theirs.fill, boxShadow: `0 0 0 1px ${paints.theirs.edge}` }} />{known ? "對手" : "B 隊"}</span>
+              {refs.length > 0 && <span><i style={{ background: paints.referee.fill }} />R = 主審</span>}
+              <span><i style={{ background: paints.other.fill }} />AR = 邊審，淡灰 = 不確定</span>
+              {keepers.length > 0 && <span><i style={{ border: `2px solid ${paints.ours.line}` }} />GK = 守門員</span>}
               <span><i style={{ background: "#FFFFFF" }} />球</span>
               {play && play.flights.some((f) => f.top > 1) && <span><i style={{ background: "#FFFFFF", margin: "0 4px", boxShadow: "0 0 0 2px var(--bg), 0 0 0 4px #FFFFFF" }} />球在空中，越高越大（高度是推算的）</span>}
-              <span><i style={{ border: `2px dashed ${TEAM_COLOR.ours}` }} />虛線 = 被前面的人擋住，位置是推的</span>
+              <span><i style={{ border: `2px dashed ${paints.ours.line}` }} />虛線 = 被前面的人擋住，位置是推的</span>
             </div>
             {play && play.flights.length > 0 ? (
               <div className="chips" style={{ alignItems: "center", fontSize: 14 }}>

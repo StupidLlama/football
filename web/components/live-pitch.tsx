@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 import type { BallAt } from "@/lib/ball";
 import type { Dot, Team } from "@/lib/livemap";
 import { pitchLines, type Size, type XY } from "@/lib/pitch";
+import type { Paints } from "@/lib/team-color";
 import { PITCH_BG } from "./lineup-pitch";
 
-export const TEAM_COLOR: Record<Team, string> = { ours: "#60A5FA", theirs: "#F59E0B", A: "#60A5FA", B: "#F59E0B", referee: "#E9EDF3", other: "#8A97AD" };
 const PAD = 5, DARK = "#0B1220";
 /** 高過這個（公尺）才算在空中：腳邊彈一下不算。 */
 export const IN_AIR = 1;
@@ -40,9 +40,9 @@ function shorten([ax, ay]: XY, [bx, by]: XY, cut = 2.8): [XY, XY] | null {
   return [[ax + x, ay + y], [bx - x, by - y]];
 }
 
-export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, passes }: {
+export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, passes, paints }: {
   size: Size; dots: Dot[]; labelOf: (d: Dot) => string; isNamed: (no: number) => boolean; selected: number | null; onSelect: (no: number | null) => void;
-  ball: BallAt | null; trail: XY[][]; passes: PassLine[];
+  ball: BallAt | null; trail: XY[][]; passes: PassLine[]; paints: Paints;
 }) {
   const y = (v: number) => size.width - v;
   const rank = (d: Dot) => (d.no === selected ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
@@ -55,7 +55,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
           if (!line) return null;
           const [a, b] = line, turn = Math.atan2(y(b[1]) - y(a[1]), b[0] - a[0]), tip = (k: number) => `${(b[0] - 2 * Math.cos(turn + k)).toFixed(2)} ${(y(b[1]) - 2 * Math.sin(turn + k)).toFixed(2)}`;
           return (
-            <g key={p.key} stroke={TEAM_COLOR[p.team]} strokeOpacity={0.3 + (0.65 * (i + 1)) / passes.length} strokeWidth={0.55}>
+            <g key={p.key} stroke={paints[p.team].line} strokeOpacity={0.3 + (0.65 * (i + 1)) / passes.length} strokeWidth={0.55}>
               <path d={linePath([a, b], y)} strokeDasharray={p.air ? "1.6 1.5" : undefined} />
               <path d={`M${tip(0.45)}L${b[0].toFixed(2)} ${y(b[1]).toFixed(2)}L${tip(-0.45)}`} strokeLinejoin="round" />
             </g>
@@ -63,14 +63,19 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
         })}
         {trail.map((t, i) => <path key={i} d={linePath(t, y)} stroke="#FFFFFF" strokeOpacity={0.55} strokeWidth={0.4} />)}
       </g>
-      {[...dots].sort((a, b) => rank(a) - rank(b)).map((d) => (
-        <g key={d.no} className="live-dot" data-no={d.no} transform={`translate(${d.at[0].toFixed(2)} ${y(d.at[1]).toFixed(2)})`}
-           onClick={() => onSelect(d.no === selected ? null : d.no)}>
-          <circle r={d.no === selected ? 2.9 : 2.2} fill={d.keeper || d.unseen ? DARK : TEAM_COLOR[d.team]} fillOpacity={d.unseen ? 0.5 : d.team === "other" && !d.assistant ? 0.55 : 1}
-                  stroke={d.no === selected || (isNamed(d.no) && !d.unseen) ? "#FFFFFF" : d.keeper || d.unseen ? TEAM_COLOR[d.team] : DARK} strokeDasharray={d.unseen ? "1.1 0.9" : undefined} strokeWidth={d.no === selected ? 0.6 : d.keeper || d.unseen ? 0.55 : isNamed(d.no) ? 0.45 : 0.3} />
-          <text className="num" textAnchor="middle" dominantBaseline="central" fontSize={labelOf(d).length > 2 ? 2.1 : 2.5} fontWeight={d.keeper || d.assistant || d.team === "referee" ? 700 : undefined} fill={d.keeper || d.unseen ? TEAM_COLOR[d.team] : DARK}>{labelOf(d)}</text>
-        </g>
-      ))}
+      {[...dots].sort((a, b) => rank(a) - rank(b)).map((d) => {
+        const c = paints[d.team], on = d.no === selected, hollow = Boolean(d.keeper || d.unseen), r = on ? 2.9 : 2.2;
+        return (
+          <g key={d.no} className="live-dot" data-no={d.no} transform={`translate(${d.at[0].toFixed(2)} ${y(d.at[1]).toFixed(2)})`}
+             onClick={() => onSelect(on ? null : d.no)}>
+            {/* 白框（選到的、寫好名字的）跟圓圈中間留一條深色，白色球衣才看得出來 */}
+            {(on || (isNamed(d.no) && !d.unseen)) && <circle r={r + 0.5} fill={DARK} stroke="#FFFFFF" strokeWidth={on ? 0.6 : 0.4} />}
+            <circle r={r} fill={hollow ? DARK : c.fill} fillOpacity={d.unseen ? 0.5 : d.team === "other" && !d.assistant ? 0.55 : 1}
+                    stroke={hollow ? c.line : c.edge} strokeDasharray={d.unseen ? "1.1 0.9" : undefined} strokeWidth={hollow ? 0.55 : 0.3} />
+            <text className="num" textAnchor="middle" dominantBaseline="central" fontSize={labelOf(d).length > 2 ? 2.1 : 2.5} fontWeight={d.keeper || d.assistant || d.team === "referee" ? 700 : undefined} fill={hollow ? c.line : c.ink}>{labelOf(d)}</text>
+          </g>
+        );
+      })}
       {ball && (
         <g transform={`translate(${ball.at[0].toFixed(2)} ${y(ball.at[1]).toFixed(2)})`} pointerEvents="none">
           {high && <circle r={big + 0.9} fill="none" stroke="#FFFFFF" strokeWidth={0.5} />}

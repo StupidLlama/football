@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { answerVideoHint, assignVideoTracks, getVideoHints, getVideoThumbs, getVideoTracks, moveVideoTracks, setVideoSide, splitVideoTrack } from "@/lib/api";
 import { teamShirt, type Pixels } from "@/lib/shirt";
 import { useTeamView } from "@/lib/team";
+import type { Shirts } from "@/lib/team-color";
 import {
   clock, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, parseClock, screenArea, splitGuess, splitProblem, teamSides,
   thumbSrc, thumbsByTrack, trackLine,
@@ -33,10 +34,9 @@ async function pixelsOf(src: string): Promise<Pixels | null> {
 
 /** v3.2：兩隊球衣的顏色，用小圖裡的草地扣掉光線。還沒算好、小圖過期時是空的，畫面先用原本的平均。 */
 function useTeamShirts(sides: ReturnType<typeof teamSides>, pics: Map<number, VideoThumb[]>) {
-  const [shirts, setShirts] = useState<{ A?: string | null; B?: string | null }>({});
+  const [shirts, setShirts] = useState<Shirts>({});
   useEffect(() => {
-    let alive = true;
-    setShirts({});
+    let alive = true;      // 算好之前先留著上一次的：改一個編號，球場圖的圓圈才不會閃一下
     void Promise.all((sides ?? []).map(async (s) => {
       const srcs = s.numbers.flatMap((no) => pics.get(no) ?? []).map((t) => thumbSrc(t.jpeg)).filter((x): x is string => Boolean(x));
       const px = (await Promise.all(srcs.map(pixelsOf))).filter((p): p is Pixels => p !== null);
@@ -49,8 +49,8 @@ function useTeamShirts(sides: ReturnType<typeof teamSides>, pics: Map<number, Vi
 
 export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
   videoId: string; ourSide: OurSide | null;
-  /** v3.2：編號、對應或「哪一隊是我們」一改就告訴上層（即時球場圖要用） */
-  onState?: (tracks: VideoTrack[], our: OurSide | null) => void;
+  /** v3.2（v3.3 加球衣顏色）：編號、對應或「哪一隊是我們」一改就告訴上層（即時球場圖要用） */
+  onState?: (tracks: VideoTrack[], our: OurSide | null, shirts: Shirts) => void;
   /** v3.2：數字一變就重讀編號（球場圖把場邊的人移走之後） */
   refresh?: number;
 }) {
@@ -65,7 +65,6 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
   const [busy, setBusy] = useState(false);
   const [our, setOur] = useState(ourSide);
   useEffect(() => { setOur(ourSide); }, [ourSide]);
-  useEffect(() => { if (tracks) onState?.(tracks, our); }, [tracks, our, onState]);
   const manage = v.isCoach && !v.archived;
   const players = v.data.players;
 
@@ -82,6 +81,7 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
   const pics = useMemo(() => thumbsByTrack(thumbs), [thumbs]);
   const sides = useMemo(() => (tracks ? teamSides(tracks, (no) => Boolean(pics.get(no)?.length)) : null), [tracks, pics]);
   const shirts = useTeamShirts(sides, pics);
+  useEffect(() => { if (tracks) onState?.(tracks, our, shirts); }, [tracks, our, shirts, onState]);
   if (!tracks || tracks.length === 0) return null;
 
   const nameOf = (id: string | null) => {

@@ -15,6 +15,7 @@ import { CloudCheckBox } from "./cloud-check";
 import { ConsentTick } from "./consent-tick";
 import { ConfirmButton } from "./confirm-button";
 import { DriveUpload } from "./drive-upload";
+import type { Shirts } from "@/lib/team-color";
 import { MatchMap } from "./match-map";
 import { VideoTracks } from "./video-tracks";
 import { useToast } from "./ui";
@@ -42,11 +43,11 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
   const [token, setToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [agree, setAgree] = useState(false);     // Colab 也要先勾「球員都同意」
-  const [found, setFound] = useState<{ tracks: VideoTrack[]; our: OurSide | null } | null>(null);
+  const [found, setFound] = useState<{ tracks: VideoTrack[]; our: OurSide | null; shirts: Shirts } | null>(null);
   const [moved, setMoved] = useState(0);   // 球場圖改了編號 → 下面的清單重讀
   const [cloud, setCloud] = useState(false);   // v3.3 雲端分析設定好了嗎
   useEffect(() => { if (driveReady()) void cloudReady().then(setCloud); }, []);
-  const onState = useCallback((tracks: VideoTrack[], our: OurSide | null) => setFound({ tracks, our }), []);
+  const onState = useCallback((tracks: VideoTrack[], our: OurSide | null, shirts: Shirts) => setFound({ tracks, our, shirts }), []);
   const { reload } = v;
   const teamId = v.data.team.id;
   const manage = v.isCoach && !v.archived;
@@ -126,7 +127,7 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
           )}
           {video.status === "failed" && <p className="muted" style={{ margin: 0 }}>{video.error || "分析時出錯了，可以重新開始一次。"}</p>}
           {video.status === "done" && video.grade !== "reject" && found && found.tracks.length > 0 && (
-            <MatchMap key={video.id} matchId={matchId} videoId={video.id} fileName={video.file_name} tracks={found.tracks} our={found.our} onMoved={() => setMoved((n) => n + 1)} />
+            <MatchMap key={video.id} matchId={matchId} videoId={video.id} fileName={video.file_name} tracks={found.tracks} our={found.our} shirts={found.shirts} onMoved={() => setMoved((n) => n + 1)} />
           )}
           {video.status === "done" && video.grade !== "reject" && <VideoTracks key={`t${video.id}`} videoId={video.id} ourSide={video.our_side ?? null} onState={onState} refresh={moved} />}
           {(video.grade === "low" || video.grade === "reject") && (
