@@ -4,7 +4,7 @@
     py analysis/follow_eval.py <影片 或 .boxes.csv> <標準答案 gt.txt> [寬x高，預設 4096x1080] [fps，預設 25]
 給影片：先用 YOLO 找人（要 GPU），結果存成影片旁邊的 .boxes.csv；給 .boxes.csv：一分鐘內，不用 GPU。
 
-最早的 = ByteTrack＋片段合併；v3.2 = 先過 ByteTrack，再重新編號；v3.3 = 不過 ByteTrack，每 people_every 格才看一次。
+最早的 = ByteTrack＋片段合併；v3.2 = 先過 ByteTrack，再重新編號；v3.3 每格 = 不過 ByteTrack；v3.3 = 再加上每 people_every 格才看一次（現在的設定）。
 規則（先講好，不看成績改設定）：準確度 HOTA 要變高、每場要修的次數不能多一成以上。
 """
 import sys
@@ -45,7 +45,7 @@ def bytetrack(dets: list, width: int, height: int) -> list:
 
 
 def compare(dets: list, truth: dict, width: int, height: int, fps: float) -> list[Benchmark]:
-    """[ByteTrack＋片段合併, v3.2, v3.3]。dets：每一格 YOLO 找到的人，還沒編號。"""
+    """[ByteTrack＋片段合併, v3.2, v3.3 每格都看, v3.3 現在的設定]。dets：每一格 YOLO 找到的人，還沒編號。"""
     from dataclasses import replace
 
     from infra.video.follow import renumber
@@ -62,7 +62,7 @@ def compare(dets: list, truth: dict, width: int, height: int, fps: float) -> lis
     byte = bytetrack(dets, width, height)
     some = [d for d in dets if round(d.t * fps) % (step * every) == 0]
     return [score("最早的", stitch(byte, srules).detections, step), score("v3.2", renumber(byte, replace(follow, covered=1.0), srules), step),
-            score("v3.3", renumber(some, follow, srules), step * every)]
+            score("v3.3 每格", renumber(dets, follow, srules), step), score("v3.3", renumber(some, follow, srules), step * every)]
 
 
 def main() -> None:
@@ -81,13 +81,14 @@ def main() -> None:
         print(f"{path.name}：YOLO 找人（要幾分鐘）")
         write_csv(saved, list(track(str(path), trules.sample_fps, tools["model"], int(tools["imgsz"]), float(tools["conf"]),
                                     tracker="")))
-    first, old, new = compare(read_csv(saved), read_mot(sys.argv[2]), width, height, fps)
+    first, old, full, new = compare(read_csv(saved), read_mot(sys.argv[2]), width, height, fps)
     print(f"\n{path.name}，比了 {old.minutes:.1f} 分鐘")
     print(f"{'':<8}{'HOTA':>7}{'IDF1':>7}{'偵測率':>7}{'每場要修':>8}")
-    for b in (first, old, new):
+    for b in (first, old, full, new):
         print(f"{b.name:<8}{b.hota:>7.1%}{b.idf1:>7.1%}{b.recall:>7.1%}{b.fixes_per_match:>8.0f}")
-    won = new.hota > old.hota and new.fixes_per_match <= old.fixes_per_match * 1.1
-    print("結果：" + ("✅ v3.3 贏 v3.2" if won else "❌ v3.3 沒有贏"))
+    for b in (full, new):
+        won = b.hota > old.hota and b.fixes_per_match <= old.fixes_per_match * 1.1
+        print(f"{b.name}：" + ("✅ 贏 v3.2" if won else "❌ 沒有贏 v3.2"))
 
 
 if __name__ == "__main__":
