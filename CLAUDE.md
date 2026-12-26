@@ -226,7 +226,7 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.3 熱區圖**：計算 `web/lib/heatmap.ts`（每 0.5 秒一點、暈開 3.5 公尺、`findSides` 找進攻方向和換邊）、畫面 `web/components/heat-map.tsx`；只在瀏覽器裡算。要存到網站給球員看，先問 Evan 並改隱私權政策。
 - **v3.3 被擋住的人**：網站 `web/lib/covered.ts`（`steady` 挑出被擋住的幾段、`spotAt` 走直線，`Dot.unseen`）；編號 `infra/video/follow.py` 的 `_covered`、`[follow] covered`（1.0 = 關掉）。編號這一半在 118577 比較好、另外兩場比較差，先關掉（`covered = 1.0`）；網站那一半（畫虛線圈）照用。
 - **v3.3 省雲端時間**：`[tracking] people_every = 2` = 每 2 格才找一次人、球每格都找；`[follow] on` 時不跑 ByteTrack（它只會把框丟掉）。讀影片在另一條執行緒（`tracker.py` 的 `read_ahead`）、小圖一格一格讀，不要一次把整場的畫面放進記憶體。`.stitched.csv` 是精簡版（沒有 `emb`）。**合併到 main 前要在 117093、128058 贏 v3.2**（`analysis/follow_eval.py`，標準寫在檔案開頭），輸了就把 `people_every` 改成 1。
-- **v3.3 自己訓練的找球模型**：`infra/video/ball_net.py`、`ball.py` 的 `NetBallFinder`；`[ball] net` 填權重檔才會用，空的或找不到檔案就用原本的方法。打分數用 `analysis/ball_eval.py`（`--final` 的 8 段是期末考，調設定時不要看）。權重和教材不進 repo。
+- **v3.3 自己訓練的找球模型**：`infra/video/ball_net.py`、`ball.py` 的 `NetBallFinder`；`[ball] net` 填權重檔才會用，空的或找不到檔案就用原本的方法。第一版換球場（118577）就有一半認錯，**先不要打開**；換設定或重練後要在 118577 看圖檢查，不能只看同一個球場的分數。打分數用 `analysis/ball_eval.py`（`--final` 的 8 段是期末考，調設定時不要看）。權重和教材不進 repo。
 - **v3.3 雲端分析（`v3.3` 分支，還沒上線）**：流程在 `infra/cloud/job.py`（不 import modal，可以本機測）、`drive.py`（Drive 下載／存回）、`service.py`（Modal）；網站伺服器 `web/app/api/analyse/route.ts`、格式檢查 `web/lib/cloud.ts`。`MODAL_*` 只能在這個 route 用、不能加 `NEXT_PUBLIC_`；Google 權杖只經過、不存、不寫進紀錄；錯誤訊息和紀錄不放檔名。`run_job.run` 的 `budget` = 最多跑幾秒。第 4、6 步做完前，`MODAL_*` 和 `NEXT_PUBLIC_GOOGLE_CLIENT_ID` 不放 Vercel。
 
 ## 下一步（2026-12-26）
