@@ -13,6 +13,10 @@ export type Update = {
 
 export const UPDATES: Update[] = [
   {
+    version: "v3.2.1", date: "2026-12-26", title: "安全更新", big: false,
+    items: ["更新網站用的套件，讓網站更安全。畫面和用法都沒有變。"],
+  },
+  {
     version: "v3.2", date: "2026-12-26", title: "影片旁邊有即時球場圖", big: true,
     items: [
       "比賽頁可以邊看影片邊看球場圖：影片播到哪，圖上就是那一刻每個人站的位置。點一個人，影片裡也會圈出來。影片只在你的電腦打開，不會上傳。",
