@@ -190,8 +190,27 @@
 - `split_video_track(track, at)`：security definer、固定 `search_path`；別隊回 `not_found`（不透露有沒有這筆）、一般球員 `forbidden`、只有 `can_manage`；時間一定要在那個編號出現和消失之間；一支影片最多 150 個編號。從 public、anon 收回，只給 authenticated。舊賽季由 `season_guard` 擋（改到 `video_tracks`、`video_track_thumbs`）。
 - re-ID 指紋（OSNet，每秒一格、每人 512 bytes）**只存在使用者自己 Drive 的 `.tracks.csv`**，不送到網站、不進資料庫；跟每一格的位置一樣。模型權重由 Colab 從 torchreid 的模型庫下載（Google Drive），只在 Colab 裡跑；載入失敗就不用 re-ID，照常追蹤。
 
+## v3.3：上傳到自己的 Google Drive、Modal 雲端分析、雲端額度（0022）（2026-12-26）
+
+**資料怎麼走**：瀏覽器 → 球隊管理員自己的 Drive（`drive.file`，不經過網站）→ 網站伺服器 `/api/analyse` 只轉交「比賽編號、Drive 檔案編號、Google 暫時允許」→ Modal 的機器從 Drive 下載整支影片到暫存空間、分析、刪掉 → 摘要和小圖用 `report_video_job` 回報（跟 Colab 一樣），`.stitched.csv` 放回 Drive。看結果時瀏覽器直接從 Drive 一段一段讀（`drive-video-sw.js`）。影片和每一格的位置都不進網站的資料庫。
+
+**檢查過、沒有問題的（記錄理由）**
+- `/api/analyse`：用使用者自己的登入（不是 service key）呼叫資料庫，身分和額度由 `start_cloud_job`／`can_manage` 決定；三個值都先檢查格式；Google 允許和檔名不寫進紀錄；呼叫 Modal 用 `redirect: "error"`、網址只收 `*.modal.run`；`MODAL_*` 只在這個 route，沒有 `NEXT_PUBLIC_`。雲端沒收下就把剛建的那一筆取消。
+- `collect`（把留在雲端的結果放回 Drive）：影片要屬於那場比賽、而且他是那一隊的球隊管理員；結果只會放進**他自己**的 Drive（用他自己的允許）。
+- Google 允許：`state` 是隨機的、回來要一樣才收；`/drive-callback` 馬上把網址裡的允許清掉；只用同一個網站才收得到的 BroadcastChannel（網站有 COOP，Google 的官方程式不能用）。只放記憶體，不放 localStorage。範圍 `drive.file`：拿到也只碰得到這個網站放進去的檔案。
+- `drive-video-sw.js`：只管 `/drive-video/`、範圍 `/t/`；檔案編號先檢查格式；允許每次跟開著的頁面要，自己不記；直接打開網址拿不到允許就是 401；回應固定 `video/mp4`、`no-store`。CSP 的 `media-src` 還是 `'self' blob:`，`connect-src` 只有設定了 Google 用戶端編號時才多 `https://www.googleapis.com`，不載入 Google 的程式（`script-src` 不用開）。
+- 雲端機器（`infra/cloud/`）：四個值再檢查一次格式；Drive 的檔名用 `safe_name` 去掉路徑字元再存檔；只收 mp4／mov／m4v／mkv、最大 20 GB；放結果時確認 Google 給的上傳網址還是 Google 的；影片放 `TemporaryDirectory`，跑完、出錯都刪；`retries=0`、同時最多 2 台、超過預期 1.5 倍時間就停。Modal 的端點要 proxy token（`requires_proxy_auth`），token 只在 Vercel 的伺服器環境變數。
+- 讀 `.stitched.csv`（`lib/livemap.ts`）：只把欄位轉成數字，格式不對就丟掉那一行，不會被當成 HTML；檔案來自他自己的 Drive。
+- 0022：`cloud_settings`、`cloud_runs` 開 RLS、沒有任何規則、從 anon 和 authenticated 收回（只給函式用）；`start_cloud_job`、`get_cloud_quota` 是 security definer、固定 `search_path`、別隊回 `not_found`、只有 `can_manage`；同時按兩次用 advisory lock 排隊；`cloud_usage`、`cloud_run_track` 不給任何人直接呼叫。雲端跑的分析不能 `renew_video_token`（不然可以自己回報「失敗」不扣額度）。`cloud_runs` 沒有人名、帳號、檔名，所以不放進 `export_my_data`。給 anon 的函式還是只有 `get_shared_lineup`、`report_video_job`。
+- 外部服務的保存（Modal 官方文件 `security`、`data-residency`，2026-12-26 讀）：呼叫的內容（含 Google 暫時允許，1 小時後失效；分析權杖做完就刪）最多 7 天；`spawn` 的內容和 Volume 放美國；機器沒指定地區時在全球任一處。這些都寫進隱私權政策，`POLICY_VERSION` 升版。
+
+**上線前要做（設定，不是程式）**
+- Google 驗證平台：OAuth 同意畫面要改成「正式版」（In production），並填隱私權政策網址（`/privacy`）；不然只有列出的測試使用者能按允許。
+- `MODAL_START_URL`、`MODAL_KEY`、`MODAL_SECRET`、`NEXT_PUBLIC_GOOGLE_CLIENT_ID` 要等新政策上線才放 Vercel。
+
 ## 以後每一版要做的
 
 - 新資料表：開 RLS、在 migration 收回 anon、明確 grant 給 authenticated；屬於球隊的掛 `season_guard`；決定要不要放進 `export_my_data`（`tests/test_v210.py` 會擋）。
 - 新的寫入：寫成 security definer 函式（檢查身分、長度、次數），**不要開放資料表直接寫**；如果一定要直接寫，資料表本身要有 check 上限。
 - 跑 `rls_test.sql`：最後的總檢查會抓到沒開 RLS、權限給太多、函式沒固定 `search_path`。
+- 資料送到新的外部服務、或在瀏覽器存新的東西：先改隱私權政策（服務的地區、保存多久）並升 `POLICY_VERSION`；Google 的範圍換了也一樣（`tests/test_v33_policy.py` 會對照）。
