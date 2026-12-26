@@ -8,3 +8,7 @@ export function driveAccount(): string {
 export function setDriveAccount(email: string): void {
   try { if (email) localStorage.setItem(KEY, email); else localStorage.removeItem(KEY); } catch { /* 無痕模式 */ }
 }
+/** 登出：忘掉 Google 帳號，和每場比賽記住的那支影片（檔名、檔案編號；之後可以從 Drive 找回來）。 */
+export function forgetDriveHere(): void {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith("fap.drive.")) localStorage.removeItem(k); } catch { /* 無痕模式 */ }
+}

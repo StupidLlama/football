@@ -199,9 +199,9 @@ def run(video: str, conn: dict, tracking: bool = False, budget: Callable[[VideoI
         print(f"\n片段合併：{glued.pieces} 段 → {glued.people} 個編號；列出 {len(tracks)} 個，"
               f"{len(extra['p_hints'])} 題留給球隊管理員")
         try:   # 每一格的結果存在影片旁邊（使用者自己的 Drive），v3.2 算跑動距離會用到；不送到網站
-            saved = write_csv(Path(video).with_suffix(".tracks.csv"), dets)                # 原始（調整合併規則用）
+            write_csv(Path(video).with_suffix(".tracks.csv"), dets)                        # 原始（調整合併規則用）
             write_csv(Path(video).with_suffix(".stitched.csv"), glued.detections, slim=True)          # 合併後（網站用這個）
-            print(f"\n每一格的追蹤結果存在：{saved}（合併後的在 .stitched.csv）")
+            print("\n每一格的追蹤結果存在影片旁邊：.tracks.csv（合併後的是 .stitched.csv）")   # 不印檔名：雲端的紀錄會留下來
         except OSError as e:
             print(f"\n（追蹤結果存不了檔：{type(e).__name__}，不影響網站結果）")
         print(f"找到 {len(tracks)} 個追蹤編號（看得到 {trules.min_track_seconds:g} 秒以上的）")
