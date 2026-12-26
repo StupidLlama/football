@@ -15,6 +15,8 @@ test("同意畫面只要 drive.file，回到自己的網站", () => {
   assert.equal(u.searchParams.get("scope"), DRIVE_SCOPE);
   assert.equal(u.searchParams.get("redirect_uri"), "https://a.test/drive-callback");
   assert.equal(u.searchParams.get("state"), "abc");
+  assert.equal(u.searchParams.get("login_hint"), null);
+  assert.equal(new URL(authUrl("id.apps", "https://a.test", "abc", "a+b@x.test")).searchParams.get("login_hint"), "a+b@x.test");
 });
 
 test("回來的結果：沒勾 Drive 權限、按取消都不算同意", () => {

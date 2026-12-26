@@ -2,6 +2,7 @@
 // 登入狀態：誰登入了、個人資料、加入了哪些球隊。整個網站共用（放在 app/layout.tsx 的 Providers 裡）。
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
+import { setDriveAccount } from "./drive-account";
 import { configured, supabase } from "./supabase";
 import { getMyTeams, getProfile, type MyTeam, type Profile } from "./api";
 
@@ -50,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => { reload(); }, [reload]);
 
   const signOut = useCallback(async () => {
+    setDriveAccount("");       // 共用的電腦：下一個人不會看到我的 Google 帳號
     await supabase().auth.signOut();
     setSession(null); setProfile(null); setTeams(null);
   }, []);

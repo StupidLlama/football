@@ -1768,6 +1768,84 @@ select pg_temp.expect((select count(*) from public.video_tracks t where t.video_
 select pg_temp.st(public.set_video_side(current_setting('test.vid')::uuid, null), 'ok', '收回重選');
 reset role;
 
+-- ============================================================
+-- v3.3 雲端額度（0022）：沿用 v2.10 測試隊（210 球員、211 球隊管理員）；數字先改成好測的，最後會 rollback
+-- ============================================================
+update public.match_videos set status = 'cancelled' where team_id = '10000000-0000-0000-0000-000000000210' and status in ('queued', 'processing');
+update public.cloud_settings set enabled = true, team_per_day = 2, team_tries = 4, team_month_s = 9000, site_month_s = 10000 * 3600 where id;
+insert into public.matches (id, team_id, opponent, kickoff) values
+  ('80000000-0000-0000-0000-000000000330', '10000000-0000-0000-0000-000000000210', '雲端一', now() - interval '1 day'),
+  ('80000000-0000-0000-0000-000000000331', '10000000-0000-0000-0000-000000000210', '雲端二', now() - interval '1 day');
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-000000000210');
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000330'), 'forbidden', '球員不能開始雲端分析');
+select pg_temp.st(public.get_cloud_quota('10000000-0000-0000-0000-000000000210'), 'forbidden', '球員看不到額度');
+select pg_temp.must_fail('select * from public.cloud_runs', '用量表不能直接讀');
+select pg_temp.must_fail('update public.cloud_settings set team_per_day = 100', '額度不能自己改');
+select pg_temp.must_fail($q$select * from public.cloud_usage(gen_random_uuid())$q$, '用量函式不能直接呼叫');
+select pg_temp.login('00000000-0000-0000-0000-00000000000a');
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000330'), 'not_found', '別隊不能開始雲端分析');
+select pg_temp.st(public.get_cloud_quota('10000000-0000-0000-0000-000000000210'), 'not_found', '別隊看不到額度');
+select pg_temp.login('00000000-0000-0000-0000-000000000211');
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000301'), 'invalid', '還沒踢的比賽不能雲端分析');
+-- 第 1 支：沒開始就取消 → 不算在 2 支裡
+select set_config('test.job', public.start_cloud_job('80000000-0000-0000-0000-000000000330')::text, true);
+select pg_temp.st(current_setting('test.job')::jsonb, 'ok', '開始雲端分析');
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000331'), 'busy', '一隊一次一支');
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000330'), 'busy', '同一場不能再開始');
+select pg_temp.st(public.renew_video_token((current_setting('test.job')::jsonb ->> 'id')::uuid), 'closed', '雲端的分析不能拿連線碼');
+select pg_temp.expect((public.get_cloud_quota('10000000-0000-0000-0000-000000000210') ->> 'runs_left')::int, 1, '排隊中先占 1 支');
+select pg_temp.st(public.cancel_video_job((current_setting('test.job')::jsonb ->> 'id')::uuid), 'ok', '取消排隊');
+select pg_temp.expect((public.get_cloud_quota('10000000-0000-0000-0000-000000000210') ->> 'runs_left')::int, 2, '沒開始就取消不扣');
+-- 第 2 支：跑完一支 100 分鐘的
+select set_config('test.job', public.start_cloud_job('80000000-0000-0000-0000-000000000330')::text, true);
+select pg_temp.st(public.report_video_job(current_setting('test.job')::jsonb ->> 'token', 'processing', 0), 'ok', '雲端開始');
+select pg_temp.st(public.report_video_job(current_setting('test.job')::jsonb ->> 'token', 'processing', 1, p_seconds => 6000), 'ok', '知道長度');
+select pg_temp.st(public.report_video_job(current_setting('test.job')::jsonb ->> 'token', 'done', p_grade => 'ok', p_seconds => 6000), 'ok', '跑完');
+select pg_temp.expect((public.get_cloud_quota('10000000-0000-0000-0000-000000000210') ->> 'seconds_left')::numeric::int, 3000, '扣掉影片長度');
+-- 比賽刪掉，額度不會變回來
+reset role;
+delete from public.matches where id = '80000000-0000-0000-0000-000000000330';
+set local role authenticated;
+select pg_temp.expect((public.get_cloud_quota('10000000-0000-0000-0000-000000000210') ->> 'seconds_left')::numeric::int, 3000, '刪掉比賽額度不變');
+-- 第 3 支：比剩下的額度長 → 馬上停，不算次數
+select set_config('test.job', public.start_cloud_job('80000000-0000-0000-0000-000000000331')::text, true);
+select pg_temp.st(public.report_video_job(current_setting('test.job')::jsonb ->> 'token', 'processing', 1, p_seconds => 3001), 'ok', '太長的影片');
+select pg_temp.st(public.report_video_job(current_setting('test.job')::jsonb ->> 'token', 'processing', 3, p_seconds => 3001), 'not_found', '超過額度：雲端下一次回報就停');
+select pg_temp.expect((select count(*) from public.match_videos where id = (current_setting('test.job')::jsonb ->> 'id')::uuid
+                        and status = 'failed' and error like '%剩下的雲端額度（50 分鐘）%'), 1, '說得出為什麼停');
+select pg_temp.expect((public.get_cloud_quota('10000000-0000-0000-0000-000000000210') ->> 'runs_left')::int, 1, '沒跑成不扣次數');
+-- 第 4 支：跑到一半取消 → 錢花了，要算
+select set_config('test.job', public.start_cloud_job('80000000-0000-0000-0000-000000000331')::text, true);
+select pg_temp.st(public.report_video_job(current_setting('test.job')::jsonb ->> 'token', 'processing', 1, p_seconds => 1000), 'ok', '第 4 支開始');
+select pg_temp.st(public.cancel_video_job((current_setting('test.job')::jsonb ->> 'id')::uuid), 'ok', '跑到一半取消');
+select pg_temp.expect((public.get_cloud_quota('10000000-0000-0000-0000-000000000210') ->> 'seconds_left')::numeric::int, 2000, '跑到一半取消要扣');
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000331'), 'too_many', '一天 2 支');
+-- Colab 不受雲端額度影響
+select set_config('test.job', public.create_video_job('80000000-0000-0000-0000-000000000331', '')::text, true);
+select pg_temp.st(current_setting('test.job')::jsonb, 'ok', '額度用完還是能用 Colab');
+select pg_temp.st(public.cancel_video_job((current_setting('test.job')::jsonb ->> 'id')::uuid), 'ok', '收掉 Colab 那筆');
+-- 昨天的不算今天、上個月的不算這個月；一個月用完；整個網站用完；總開關
+reset role;
+update public.cloud_runs set created_at = now() - interval '40 days'
+ where lineage_id = (select lineage_id from public.teams where id = '10000000-0000-0000-0000-000000000210');
+set local role authenticated;
+select pg_temp.expect((public.get_cloud_quota('10000000-0000-0000-0000-000000000210') ->> 'seconds_left')::numeric::int, 9000, '下個月重新算');
+reset role;
+update public.cloud_settings set team_month_s = 0 where id;
+set local role authenticated;
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000331'), 'too_many', '球隊這個月用完');
+reset role;
+update public.cloud_settings set team_month_s = 9000, site_month_s = 7199 where id;
+set local role authenticated;
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000331'), 'too_many', '整個網站用完');
+select pg_temp.expect((public.get_cloud_quota('10000000-0000-0000-0000-000000000210') ->> 'open')::boolean::int, 0, '網站用完：顯示不能用');
+reset role;
+update public.cloud_settings set site_month_s = 10000 * 3600, enabled = false where id;
+set local role authenticated;
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000331'), 'closed', '總開關關掉');
+reset role;
+
 -- 5. 整個資料庫的總檢查（以後新增的表、函式也會被抓到）
 select pg_temp.expect((select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace
                         and c.relkind = 'r' and not c.relrowsecurity), 0, '沒開 RLS 的表');

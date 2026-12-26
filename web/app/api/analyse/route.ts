@@ -1,5 +1,5 @@
 // v3.3 開始雲端分析（在網站自己的伺服器上執行，不在瀏覽器）：
-//   1. 用使用者自己的登入憑證呼叫 create_video_job → 資料庫檢查是不是球隊管理員、這場有沒有在跑
+//   1. 用使用者自己的登入憑證呼叫 start_cloud_job → 資料庫檢查是不是球隊管理員、有沒有在跑、額度夠不夠
 //   2. 請雲端（Modal）開始：給它 Drive 檔案編號、Google 權杖、只能回報這一筆的分析權杖
 //   3. 雲端沒有收下 → 把剛剛建立的那一筆取消，不會卡住
 // 測試連線（check: true）：只檢查身分和收送，不建立分析、不開顯示卡。
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
   }
   if (!want) return json({ status: "invalid" }, 400);
 
-  const made = await db.rpc("create_video_job", { match: want.match, file_name: "" });
+  const made = await db.rpc("start_cloud_job", { match: want.match });
   if (made.error) return json({ status: "error", detail: "請重新登入後再試" }, 401);
   const job = made.data as { status: string; detail?: string; id?: string; token?: string };
   if (job.status !== "ok" || !job.id || !job.token) return json(job, 409);

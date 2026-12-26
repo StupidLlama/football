@@ -3,6 +3,7 @@ import {
   CHANNEL, CHUNK, DRIVE_FOLDER, answerText, authUrl, backoff, contentRange, enoughTime, folderQuery, nextOffset, spaceProblem, videoQuery,
   type DriveAnswer, type DriveGrant, type Stored,
 } from "./drive.ts";
+import { driveAccount, setDriveAccount } from "./drive-account.ts";
 
 export const GOOGLE_CLIENT_ID = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "").trim();
 /** 還沒設定 Google 用戶端編號時，網站不顯示上傳。 */
@@ -16,6 +17,13 @@ const WAIT_MS = 5 * 60_000;
 export class DriveError extends Error {}
 
 let last: DriveGrant | null = null;   // 上一次的允許：還沒過期就不再跳視窗（只在記憶體，重新整理就沒了）
+/** 換一個 Google 帳號：下次會先讓使用者選。 */
+export function switchDrive(): void { last = null; setDriveAccount(""); }
+/** 記住這次用的是哪個帳號；問不到就算了，下次再選一次而已。 */
+async function rememberAccount(token: string): Promise<void> {
+  try { setDriveAccount((await api<{ user?: { emailAddress?: string } }>(token, `${API}/about?fields=user(emailAddress)`)).user?.emailAddress ?? ""); }
+  catch { /* 不影響上傳 */ }
+}
 /** 忘掉上一次的允許（Google 說不能用了）。 */
 export const forgetDrive = () => { last = null; };
 
@@ -26,7 +34,7 @@ export const forgetDrive = () => { last = null; };
 export function askDrive(signal: AbortSignal): Promise<DriveGrant> {
   if (enoughTime(last)) return Promise.resolve(last);
   const state = crypto.randomUUID();
-  const popup = window.open(authUrl(GOOGLE_CLIENT_ID, window.location.origin, state), "_blank", "popup,width=520,height=680");
+  const popup = window.open(authUrl(GOOGLE_CLIENT_ID, window.location.origin, state, driveAccount()), "_blank", "popup,width=520,height=680");
   if (!popup) return Promise.reject(new DriveError("瀏覽器擋住了 Google 的視窗，請允許這個網站跳出視窗再試一次。"));
   return new Promise((resolve, reject) => {
     const channel = new BroadcastChannel(CHANNEL);
@@ -37,6 +45,7 @@ export function askDrive(signal: AbortSignal): Promise<DriveGrant> {
     channel.onmessage = (e: MessageEvent<DriveAnswer>) => {
       if (e.data?.state !== state) return;
       const { token, error, seconds } = e.data;
+      if (token) void rememberAccount(token);
       end(() => (token ? resolve(last = { token, until: Date.now() + seconds * 1000 }) : reject(new DriveError(answerText(error ?? "")))));
     };
   });

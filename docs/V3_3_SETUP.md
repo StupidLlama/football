@@ -118,9 +118,30 @@ MODAL_SECRET=ws- 開頭那段
 
 出錯時到 https://modal.com/apps 點 `football-potato` 看紀錄（只有錯誤種類）。
 
+## 4. 每隊的雲端額度（0022）
+
+**先跑 SQL，再拉新的程式。** 新網站會讀 `match_videos.runner`，沒跑 0022 整個球隊頁面都會打不開；反過來先跑 SQL 沒關係，現在的正式網站不受影響。
+
+1. Supabase → SQL Editor → 貼上 [`supabase/migrations/0022_cloud_limits.sql`](../supabase/migrations/0022_cloud_limits.sql) 全部 → Run。
+2. 再貼上 [`supabase/tests/rls_test.sql`](../supabase/tests/rls_test.sql) 全部 → Run，要看到 `RLS OK`（最後會全部還原，不會改到資料）。
+3. 筆電：`git pull origin v3.3`，重新 `npm.cmd run dev`。
+
+規則（Evan 12-25 同意的）：只有球隊管理員、一隊一次一支、一天 2 支、一個月 6 小時的影片；整個網站一個月 34 小時（大約 20 美元，免費的是 30 美元）。每個月 1 號（台灣時間）重新算。Colab 不受限制。
+
+- 沒開始就取消、分析失敗、影片不合格：不算在一天 2 支裡（但一天最多按 6 次開始）。跑到一半取消：要算。
+- 比賽刪掉、開新賽季，額度不會變回來。
+- 影片比剩下的額度長：網站會先說、不讓上傳；瀏覽器讀不出長度的話，雲端知道長度時就停下來。
+
+要改數字或緊急關掉（在 SQL Editor，馬上有效）：
+```sql
+update public.cloud_settings set team_per_day = 3 where id;    -- 一天 3 支
+update public.cloud_settings set enabled = false where id;     -- 全部關掉
+```
+
+驗收：影片分析頁看得到「今天還能用 2 次，這個月還剩 6 小時的影片」；一般球員看不到。
+
 ## 之後的步驟
 
-4. 每隊的額度（下一個 migration 0022），額度滿了改用自己的 Colab：額度跟著「方案」（現在只有免費）；新球隊要網站管理員先允許一次；用量算在球隊（各賽季共用）和 Google 帳號上；全站每月有上限
 5. 分析完自動打開球場圖
 6. 隱私權政策、`POLICY_VERSION`、資安檢查
 

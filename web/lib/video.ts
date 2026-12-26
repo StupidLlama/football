@@ -8,6 +8,8 @@ export type MatchVideo = {
   fps: number | null; seconds: number | null; error: string; created_at: string; updated_at: string;
   /** v3.1.2：A、B 哪一隊是我們（球隊管理員選的）；unsure = 分不出來，null = 還沒選 */
   our_side: OurSide | null;
+  /** v3.3：誰跑的。cloud = 雲端（算額度），colab = 球隊管理員自己的 Colab */
+  runner: "colab" | "cloud";
 };
 export type OurSide = "A" | "B" | "unsure";
 

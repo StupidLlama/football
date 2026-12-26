@@ -8,6 +8,7 @@ import type { Scores } from "./rating";
 import type { CareerResult } from "./career";
 import type { ProgressResult, TeamProgressResult } from "./progress";
 import type { PracticeRow } from "./practice-import";
+import type { CloudQuota } from "./cloud";
 import type { MatchVideo, OurSide, VideoHint, VideoThumb, VideoTrack } from "./video";
 
 export type Role = "player" | "coach";
@@ -100,7 +101,7 @@ const COLS = {
   practice: "id, team_id, starts_at, ends_at, meet_at, location, title, content, note, series_id, created_by, created_at, updated_at",
   practiceAttendance: "practice_id, player_id, team_id, status, note, updated_by, updated_at",
   message: "id, team_id, author_id, parent_id, kind, body, lineup_id, pinned_at, edited_at, deleted_at, created_at",
-  video: "id, team_id, match_id, file_name, status, progress, grade, reasons, width, height, fps, seconds, error, our_side, created_at, updated_at",
+  video: "id, team_id, match_id, file_name, status, progress, grade, reasons, width, height, fps, seconds, error, our_side, runner, created_at, updated_at",
   track: "id, video_id, team_id, track_no, team_side, color, first_s, last_s, seen_s, x, y, player_id, assigned_at, role, split_from, split_at",
   hint: "id, video_id, team_id, a_no, b_no, kind, t, score, answer, answered_by, answered_at",
   thumb: "video_id, track_no, idx, t, jpeg",
@@ -623,6 +624,14 @@ async function callAnalyse<T extends RpcResult>(body: object): Promise<T | RpcRe
 
 /** v3.3 請雲端開始分析 Drive 裡的影片。 */
 export const startCloudJob = (match: string, file: string, google: string): Promise<RpcResult> => callAnalyse({ match, file, google });
+
+/** v3.3 這一隊還剩多少雲端額度（球隊管理員才問得到）；讀不到就回 null，不擋人，開始的時候資料庫還會再檢查。 */
+export async function getCloudQuota(team: string): Promise<CloudQuota | null> {
+  try {
+    const r = await rpc("get_cloud_quota", { team });
+    return r.status === "ok" ? (r as unknown as CloudQuota) : null;
+  } catch { return null; }
+}
 
 /** v3.3 上傳之前先問：雲端連得到、鑰匙對嗎？不建立分析、不開顯示卡。 */
 export const pingCloud = (match: string): Promise<RpcResult> => callAnalyse({ check: true, match });

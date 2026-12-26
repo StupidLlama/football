@@ -47,3 +47,22 @@ export function waitText(seconds: number | null): string {
   const minutes = Math.max(5, Math.ceil((seconds * 0.45 + 180) / 300) * 5);
   return `大約 ${minutes} 分鐘`;
 }
+
+/** 這一隊的雲端額度（資料庫 get_cloud_quota）。open = 整個網站這個月還能不能用。 */
+export type CloudQuota = { open: boolean; runs_left: number; per_day: number; seconds_left: number; month_seconds: number };
+
+/** 不滿 10 分鐘說分鐘，其他說小時（一位小數）：「5.5 小時」「8 分鐘」。 */
+const span = (s: number) => (s < 600 ? `${Math.floor(s / 60)} 分鐘` : `${Math.floor(s / 360) / 10} 小時`);
+
+/** 選影片旁邊的一句話。 */
+export const quotaText = (q: CloudQuota) => `雲端分析：今天還能用 ${q.runs_left} 次，這個月還剩 ${span(q.seconds_left)}的影片。`;
+
+/** 額度不夠就說為什麼，可以就回 null。seconds = 影片長度，不知道就是 null（開始跑的時候資料庫會再檢查）。 */
+export function quotaProblem(q: CloudQuota | null, seconds: number | null): string | null {
+  if (!q) return null;
+  if (!q.open) return "網站這個月的免費雲端時間用完了，下個月 1 號會重新算。";
+  if (q.seconds_left < 60) return "球隊這個月的雲端額度用完了，下個月 1 號會重新算。";
+  if (q.runs_left <= 0) return "今天的雲端分析次數用完了，明天再來。";
+  if (seconds !== null && seconds > q.seconds_left) return `這支影片 ${Math.ceil(seconds / 60)} 分鐘，這個月的雲端額度只剩 ${Math.floor(q.seconds_left / 60)} 分鐘。`;
+  return null;
+}

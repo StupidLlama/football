@@ -10,10 +10,12 @@ export const CHUNK = 16 * 1024 * 1024;
 export const MAX_BYTES = 20 * 1024 ** 3;
 const EXTENSIONS = ["mp4", "mov", "m4v", "mkv"];
 
-/** Google 的同意畫面。state 是隨機字串，回來時要一樣才收（防止別人塞假的權杖）。 */
-export function authUrl(clientId: string, origin: string, state: string): string {
+/** Google 的同意畫面。state 是隨機字串，回來時要一樣才收（防止別人塞假的權杖）。
+ *  account = 上次用的 Google 帳號：先告訴 Google，有好幾個帳號的人才不用每次先選帳號、再按允許。 */
+export function authUrl(clientId: string, origin: string, state: string, account = ""): string {
   const q = new URLSearchParams({
     client_id: clientId, redirect_uri: origin + CALLBACK_PATH, response_type: "token", scope: DRIVE_SCOPE, state,
+    ...(account ? { login_hint: account } : {}),
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }

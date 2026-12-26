@@ -4,12 +4,12 @@
 // v3.0.1：不用填檔名（Colab 回報真檔名）；連線碼只剩 pv_ 權杖；重新整理後可以「產生新連線碼」；三步驟說明。
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { cancelVideoJob, cloudReady, createVideoJob, renewVideoToken, subscribeVideos } from "@/lib/api";
+import { cancelVideoJob, cloudReady, createVideoJob, getCloudQuota, renewVideoToken, subscribeVideos } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTeamView } from "@/lib/team";
 import { NOTEBOOK_URL, isActive, isStalled, latestVideo, reasonText, videoInfo, videoLabel, type OurSide, type VideoTrack } from "@/lib/video";
 import { analyseState } from "@/lib/analyse";
-import { waitText } from "@/lib/cloud";
+import { waitText, type CloudQuota } from "@/lib/cloud";
 import { driveReady } from "@/lib/drive-client";
 import { CloudCheckBox } from "./cloud-check";
 import { ConfirmButton } from "./confirm-button";
@@ -47,6 +47,10 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
   const onState = useCallback((tracks: VideoTrack[], our: OurSide | null) => setFound({ tracks, our }), []);
   const { reload } = v;
   const teamId = v.data.team.id;
+  const manage = v.isCoach && !v.archived;
+  const inCloud = video?.runner === "cloud";     // 這一次是雲端在跑，還是自己的 Colab
+  const [quota, setQuota] = useState<CloudQuota | null>(null);
+  useEffect(() => { if (cloud && manage && !active) void getCloudQuota(teamId).then(setQuota); }, [cloud, manage, active, teamId]);
 
   // 有分析在跑才訂閱；Realtime 斷線時每分鐘再讀一次當備援（一次要讀整隊的資料，不用太常）
   useEffect(() => {
@@ -56,7 +60,6 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
     return () => { off(); clearInterval(timer); };
   }, [active, teamId, reload]);
 
-  const manage = v.isCoach && !v.archived;
   if (!ended || (!video && !manage)) return null;
 
   const create = async () => {
@@ -93,7 +96,7 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
         <div className="stack" style={{ gap: 6 }}>
           <p style={{ margin: 0 }}>
             <span style={{ fontWeight: 600 }}>{videoLabel(video)}</span>
-            <span className="faint" style={{ marginLeft: 8, fontSize: 13 }}>{video.file_name || "（Colab 開始後顯示檔名）"}</span>
+            <span className="faint" style={{ marginLeft: 8, fontSize: 13 }}>{video.file_name || (inCloud ? "" : "（Colab 開始後顯示檔名）")}</span>
           </p>
           {video.status === "processing" && (
             <div className="progress" role="progressbar" aria-valuenow={video.progress} aria-valuemin={0} aria-valuemax={100}>
@@ -102,13 +105,13 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
           )}
           {isStalled(video) && (
             <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-              {cloud
+              {inCloud
                 ? "超過 10 分鐘沒有新的進度，雲端可能還在整理結果。等太久的話，按「取消分析」再開始一次，影片不用重新上傳。"
                 : "超過 10 分鐘沒有收到進度，Colab 可能斷線或分頁被關掉了。在筆記本重新執行會從頭開始；也可以按「取消分析」再建立一次。"}
             </p>
           )}
-          {video.status === "queued" && !cloud && !(manage && token) && <p className="faint" style={{ margin: 0, fontSize: 13 }}>等球隊管理員在 Colab 開始跑。</p>}
-          {cloud && active && !token && <p style={{ margin: 0, fontSize: 14 }}>{video.status === "queued" ? "雲端分析已經排隊" : "雲端分析已經開始"}{waitText(video.seconds) && `，全部${waitText(video.seconds)}`}。可以關掉這一頁，好了再回來看。</p>}
+          {video.status === "queued" && !inCloud && !(manage && token) && <p className="faint" style={{ margin: 0, fontSize: 13 }}>等球隊管理員在 Colab 開始跑。</p>}
+          {inCloud && active && <p style={{ margin: 0, fontSize: 14 }}>{video.status === "queued" ? "雲端分析已經排隊" : "雲端分析已經開始"}{waitText(video.seconds) && `，全部${waitText(video.seconds)}`}。可以關掉這一頁，好了再回來看。</p>}
           {videoInfo(video) && <p className="muted num" style={{ margin: 0, fontSize: 14 }}>{videoInfo(video)}</p>}
           {video.status === "done" && video.reasons.length > 0 && (
             <ul style={{ margin: 0, paddingLeft: 20 }}>
@@ -145,16 +148,16 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
 
       {manage && active && (
         <div className="chips">
-          {!token && !cloud && <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={renew}>產生新連線碼</button>}
+          {!token && !inCloud && <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={renew}>產生新連線碼</button>}
           <ConfirmButton label="取消分析" confirm="確定取消？" onConfirm={cancel} className="btn btn-line btn-sm" />
         </div>
       )}
-      {manage && active && !token && !cloud && video?.status === "queued" && (
+      {manage && active && !token && !inCloud && video?.status === "queued" && (
         <p className="faint" style={{ margin: 0, fontSize: 13 }}>連線碼只會顯示一次。不見了就按「產生新連線碼」，舊的會失效。</p>
       )}
 
       {manage && driveReady() && (
-        <DriveUpload key={matchId} matchId={matchId} cloud={cloud} active={active} onStarted={reload} video={video} auto={auto} />
+        <DriveUpload key={matchId} matchId={matchId} cloud={cloud} active={active} onStarted={reload} video={video} auto={auto} quota={quota} />
       )}
       {manage && cloud && !active && profile?.is_admin && <CloudCheckBox matchId={matchId} />}
 

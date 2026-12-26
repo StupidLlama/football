@@ -18,7 +18,7 @@ async function call(opts: { body?: unknown; auth?: string; made?: object; may?: 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     calls.push({ url, headers: new Headers(init?.headers), body: String(init?.body ?? "") });
-    if (url.includes("create_video_job")) return Response.json(opts.made ?? { status: "ok", id: JOB, token: PV });
+    if (url.includes("start_cloud_job")) return Response.json(opts.made ?? { status: "ok", id: JOB, token: PV });
     if (url.includes("/rest/v1/matches")) return Response.json({ team_id: JOB });
     if (url.includes("can_manage")) return Response.json(opts.may ?? true);
     if (url.includes("cancel_video_job")) return Response.json({ status: "ok" });
@@ -50,7 +50,7 @@ test("成功：用使用者的身分建立，雲端拿到四個值和兩把鑰�
 
 test("不是球隊管理員、沒登入、格式不對、還沒設定：都不會叫雲端", async () => {
   const forbidden = await call({ made: { status: "forbidden" } });
-  assert.deepEqual([forbidden.code, names(forbidden.calls)], [409, ["create_video_job"]]);
+  assert.deepEqual([forbidden.code, names(forbidden.calls)], [409, ["start_cloud_job"]]);
   assert.deepEqual([(await call({ auth: "" })).code, (await call({ auth: "" })).calls.length], [401, 0]);
   assert.deepEqual([(await call({ body: { ...want, file: "../x" } })).code, (await call({ body: { ...want, file: "../x" } })).calls.length], [400, 0]);
   assert.equal((await call({ env: false })).code, 503);
