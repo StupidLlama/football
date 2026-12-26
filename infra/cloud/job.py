@@ -54,6 +54,27 @@ def check(job: dict, send=None, store=drive) -> dict:
     return out
 
 
+def collect(job: dict, kept: Path, store=drive) -> dict:
+    """分析跑完時 Google 的允許已經過期，結果留在 kept：使用者回來了、給了新的允許，現在放進他的 Drive，這裡的就刪掉。"""
+    rules = {"video_id": VIDEO_ID, "file_id": FILE_ID, "google": GOOGLE_TOKEN}
+    if not all(isinstance(job.get(k), str) and rule.fullmatch(job[k]) for k, rule in rules.items()):
+        return {"status": "invalid"}
+    file = kept / f"{job['video_id']}.csv"
+    if not file.is_file():
+        return {"status": "ok", "saved": False}
+    try:
+        info = store.file_info(job["google"], job["file_id"])
+        with tempfile.TemporaryDirectory() as folder:
+            csv = (Path(folder) / drive.safe_name(info["name"])).with_suffix(".stitched.csv")
+            csv.write_bytes(file.read_bytes())
+            store.upload(job["google"], csv, info, run=job["video_id"])
+    except Exception as e:  # noqa: BLE001
+        print(f"kept result not saved: {type(e).__name__}")
+        return {"status": "error"}
+    file.unlink()
+    return {"status": "ok", "saved": True}
+
+
 def analyse(job: dict, keep: Callable[[str, Path], None], run=None, send=None, store=drive) -> dict:
     """跑一次分析。keep(video_id, 檔案)：結果放不回 Drive 時先留著。run、send、store 測試時可以換掉。"""
     from analysis import run_job
@@ -75,7 +96,7 @@ def analyse(job: dict, keep: Callable[[str, Path], None], run=None, send=None, s
             csv = video.with_suffix(".stitched.csv")
             if csv.is_file():
                 try:
-                    store.upload(job["google"], csv, info)
+                    store.upload(job["google"], csv, info, run=job["video_id"])
                     saved = "drive"
                 except Exception as e:  # noqa: BLE001  允許過期（1 小時）最常見：網站的結果已經好了，檔案先留著
                     print(f"result not saved to Drive: {type(e).__name__}")

@@ -19,6 +19,7 @@ async function call(opts: { body?: unknown; auth?: string; made?: object; may?: 
     const url = String(input instanceof Request ? input.url : input);
     calls.push({ url, headers: new Headers(init?.headers), body: String(init?.body ?? "") });
     if (url.includes("start_cloud_job")) return Response.json(opts.made ?? { status: "ok", id: JOB, token: PV });
+    if (url.includes("/rest/v1/match_videos")) return Response.json(url.includes(`match_id=eq.${JOB}`) ? { team_id: JOB } : null);
     if (url.includes("/rest/v1/matches")) return Response.json({ team_id: JOB });
     if (url.includes("can_manage")) return Response.json(opts.may ?? true);
     if (url.includes("cancel_video_job")) return Response.json({ status: "ok" });
@@ -81,4 +82,15 @@ test("測試連線：不建立分析；不是球隊管理員就不叫雲端", as
   const bad = await call({ body, cloud: () => new Response("no", { status: 401 }) });
   assert.equal(bad.code, 502);
   assert.match(bad.text, /鑰匙/);
+});
+
+test("拿留在雲端的結果：先確認是這一隊的球隊管理員，才叫雲端；不會開始新的分析", async () => {
+  const body = { ...want, collect: true, video: JOB };
+  const r = await call({ body, cloud: () => Response.json({ status: "ok", saved: true }) });
+  assert.deepEqual([r.code, JSON.parse(r.text)], [200, { status: "ok", saved: true }]);
+  assert.deepEqual(JSON.parse(r.calls.at(-1)!.body), { collect: true, video_id: JOB, file_id: want.file, google: GOOGLE });
+  const no = await call({ body, may: false });
+  assert.deepEqual([no.code, no.calls.some((c) => c.url.startsWith(CLOUD))], [403, false]);
+  const broken = await call({ body: { ...body, video: "x" } });
+  assert.deepEqual([broken.code, broken.calls.length], [400, 0]);      // 壞掉的「拿結果」不能變成「開始分析」
 });

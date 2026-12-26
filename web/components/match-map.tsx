@@ -1,12 +1,16 @@
 "use client";
-// v3.2 影片＋即時球場圖：選自己電腦上的影片和 Colab 存的 .stitched.csv，影片播到哪，球場圖就顯示那一刻每個人在哪。
-// 兩個檔案都只在這個瀏覽器裡打開（blob: 網址、File 物件），不上傳、不進資料庫；場地校正的點存在 localStorage。
+// v3.2 影片＋即時球場圖：影片播到哪，球場圖就顯示那一刻每個人在哪。
+// 兩個檔案（影片、.stitched.csv）只在這個瀏覽器裡打開，不上傳、不進資料庫；場地校正的點存在 localStorage。
+// v3.3 直接從使用者自己的 Google Drive 讀（雲端分析完就放在那裡）；Colab 跑的或別的情況一樣可以自己選檔案。
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type ReactNode } from "react";
-import { assignVideoTracks, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
+import { assignVideoTracks, collectResult, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
 import { ballAt, lastTouches, readBall } from "@/lib/ball";
 import { spotAt, steady } from "@/lib/covered";
 import { findKeepers, keeperAt } from "@/lib/keeper";
 import { FORMATIONS } from "@/lib/config";
+import { pairOf } from "@/lib/drive";
+import { DriveError, askDrive, driveReady, freshToken, matchFiles, readResult } from "@/lib/drive-client";
+import { driveVideoUrl } from "@/lib/drive-video";
 import { findSides, STEP, type Spot } from "@/lib/heatmap";
 import { dotsAt, matchRate, footAt, PathReader, pathTeams, sideRoles, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
 import { CODES, findRoles, isOfficial, OFFICIAL, readMarks, sidesFromKeepers, type Chosen, type Marks } from "@/lib/match-roles";
@@ -22,7 +26,7 @@ import { PitchPoints } from "./pitch-points";
 import { useToast } from "./ui";
 import { CloseUp, PlayerChoices } from "./who-is-this";
 
-type Clip = { url: string; name: string; key: string };
+type Clip = { url: string; name: string; key: string; drive?: boolean };
 
 /** 記住這支影片點過的點（同一個檔名＋大小就是同一支）。 */
 function loadPoints(key: string): { clicks: Click[]; size: Size } | null {
@@ -33,7 +37,18 @@ function loadPoints(key: string): { clicks: Click[]; size: Size } | null {
   } catch { return null; }
 }
 
-export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId: string; fileName: string; tracks: VideoTrack[]; our: OurSide | null; onMoved: () => void }) {
+/** 可以從 Drive 直接打開時，自己選檔案收在下面。 */
+function Pick({ fold, children }: { fold: boolean; children: ReactNode }) {
+  if (!fold) return <>{children}</>;
+  return (
+    <details>
+      <summary className="faint" style={{ cursor: "pointer", fontSize: 14 }}>自己選電腦裡的檔案</summary>
+      <div className="stack" style={{ gap: 6, marginTop: 8 }}>{children}</div>
+    </details>
+  );
+}
+
+export function MatchMap({ matchId, videoId, fileName, tracks, our, onMoved }: { matchId: string; videoId: string; fileName: string; tracks: VideoTrack[]; our: OurSide | null; onMoved: () => void }) {
   const { data, isCoach, archived } = useTeamView();
   const say = useToast();
   const [busy, setBusy] = useState(false);
@@ -62,7 +77,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
 
-  useEffect(() => () => { if (clip) URL.revokeObjectURL(clip.url); }, [clip]);
+  useEffect(() => () => { if (clip && !clip.drive) URL.revokeObjectURL(clip.url); }, [clip]);
 
   useEffect(() => {
     let raw: string | null = null;
@@ -81,26 +96,65 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const setClicks = (c: Click[]) => { setClicksRaw(c); save(c, size); };
   const setSize = (s: Size) => { setSizeRaw(s); save(clicks, s); };
 
+  const openFilm = (url: string, name: string, bytes: number, drive = false) => {
+    const key = `${name}.${bytes}`, old = loadPoints(key);
+    setClip({ url, name, key, drive });
+    setAspect(0); setTime(0); setPlaying(false); setSelected(null);
+    setClicksRaw(old?.clicks ?? []); setSizeRaw(old?.size ?? FULL_SIZE); setMarking(!old || old.clicks.length < 6);
+  };
+  const readPaths = async (stream: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<Path[]> => {
+    const reader = new PathReader(), text = stream.pipeThrough(new TextDecoderStream()).getReader();
+    for (;;) { const { done, value } = await text.read(); if (done) break; reader.push(value); }
+    const got = reader.done();
+    if (got.length === 0) throw new Error("not-tracks");
+    return got;
+  };
+
+  // ---------- 從自己的 Google Drive 打開 ----------
+  const [opening, setOpening] = useState("");          // 現在做到哪（空的 = 沒有在開）
+  const [expired, setExpired] = useState(false);       // 看到一半 Google 的允許過期（1 小時）
+  const fromDrive = driveReady() && isCoach && !archived;
+  const began = useRef(false);
+  const openDrive = async () => {
+    began.current = true;
+    setProblem(""); setOpening("等 Google 的允許…");
+    try {
+      const { token } = await askDrive(new AbortController().signal);      // 要在按下按鈕後馬上開視窗；還沒過期就不會跳
+      setOpening("在你的 Drive 找影片…");
+      let pair = pairOf(await matchFiles(token, matchId), videoId);
+      if (!pair) throw new DriveError("你的 Google Drive 裡沒有這場的影片。可能是別的帳號或別的球隊管理員上傳的。");
+      if (!pair.result) {      // 跑完時允許已經過期：結果還在雲端等
+        setOpening("把分析結果放進你的 Drive…");
+        const r = await collectResult(matchId, videoId, pair.video.id, token);
+        if (r.status === "ok" && r.saved) pair = pairOf(await matchFiles(token, matchId), videoId) ?? pair;
+      }
+      if (!pair.result) throw new DriveError("找到影片了，但是找不到這次的追蹤結果。請在下面自己選檔案，或重新分析一次。");
+      setOpening("讀追蹤結果…");
+      const [url, got] = await Promise.all([driveVideoUrl(pair.video), readResult(token, pair.result.id).then(readPaths)]);
+      setPaths(got);
+      openFilm(url, pair.video.name, Number(pair.video.size), true);
+    } catch (e) { setProblem(e instanceof DriveError ? e.message : "打不開，請再試一次。"); }
+    setOpening("");
+  };
+  const goOn = async () => {
+    try { await askDrive(new AbortController().signal); } catch (e) { setProblem(e instanceof DriveError ? e.message : "沒有成功，請再試一次。"); return; }
+    setExpired(false); setProblem("");
+    video.current?.load();      // 讀到影片資訊之後會回到剛剛的時間（onLoadedMetadata）
+  };
+  // 剛剛上傳、允許還有效：分析好了就自己打開，不用按
+  useEffect(() => {
+    if (!began.current && fromDrive && freshToken()) void openDrive();
+  });
+
   const choose = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])];
     e.target.value = "";
     setProblem("");
     const csv = files.find((f) => /\.csv$/i.test(f.name)), film = files.find((f) => !/\.csv$/i.test(f.name));
-    if (film) {
-      const key = `${film.name}.${film.size}`, old = loadPoints(key);
-      setClip({ url: URL.createObjectURL(film), name: film.name, key });
-      setAspect(0); setTime(0); setPlaying(false); setSelected(null);
-      setClicksRaw(old?.clicks ?? []); setSizeRaw(old?.size ?? FULL_SIZE); setMarking(!old || old.clicks.length < 6);
-    }
+    if (film) openFilm(URL.createObjectURL(film), film.name, film.size);
     if (csv) {
       setPaths(null); setReading(csv.name);
-      try {
-        const reader = new PathReader(), stream = csv.stream().pipeThrough(new TextDecoderStream()).getReader();
-        for (;;) { const { done, value } = await stream.read(); if (done) break; reader.push(value); }
-        const got = reader.done();
-        if (got.length === 0) throw new Error("not-tracks");
-        setPaths(got);
-      } catch { setProblem(`「${csv.name}」不是追蹤結果。要選 Colab 存在影片旁邊、檔名結尾是 .stitched.csv 的檔`); }
+      try { setPaths(await readPaths(csv.stream())); } catch { setProblem(`「${csv.name}」不是追蹤結果。要選 Colab 存在影片旁邊、檔名結尾是 .stitched.csv 的檔`); }
       setReading(null);
     }
   };
@@ -298,7 +352,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
                if (el.currentTime !== time) el.currentTime = time;   // 校正和看圖切換時 <video> 會重建，回到剛剛的時間和速度
                el.playbackRate = speed;
              }}
-             onError={() => setProblem("這個瀏覽器播不了這支影片，請用 H.264 的 mp4")}
+             onError={() => (clip?.drive && !freshToken() ? setExpired(true) : setProblem("這個瀏覽器播不了這支影片，請用 H.264 的 mp4"))}
              onPlay={() => setPlaying(true)} onPause={(e) => { setPlaying(false); setTime(e.currentTarget.currentTime); }}
              onSeeked={(e) => { setTime(e.currentTarget.currentTime); setTick((n) => n + 1); }} onLoadedData={() => setTick((n) => n + 1)} onRateChange={(e) => setSpeed(e.currentTarget.playbackRate)} />
       {overlay}{cover}
@@ -356,13 +410,23 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
             return <li key={name} className={i === step ? "now" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}><i className="num" aria-hidden>{i < step ? "✓" : i + 1}</i>{name}</li>;
           })}
         </ol>
+        {fromDrive && !(clip && paths) && (opening
+          ? <p role="status" style={{ margin: 0 }}>{opening}</p>
+          : <div><button type="button" className="btn btn-main" onClick={() => void openDrive()}>打開影片和球場圖</button></div>)}
+        {expired && (
+          <div className="chips" style={{ alignItems: "center" }}>
+            <span role="alert" style={{ color: "var(--orange)" }}>Google 的允許過了 1 小時，影片停住了。</span>
+            <button type="button" className="btn btn-sm" onClick={() => void goOn()}>接著看</button>
+          </div>
+        )}
+        <Pick fold={fromDrive}>
         {!(clip && paths) && (
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>
             先從你的 Google Drive 下載兩個檔案（在同一個資料夾）：影片 <b>{fileName || "比賽影片"}</b> 和追蹤結果 <b style={{ overflowWrap: "anywhere" }}>{csvName}</b>，再一起選。
           </p>
         )}
         <div className="chips" style={{ alignItems: "center" }}>
-          <label className={`btn btn-sm ${clip && paths ? "btn-line" : "btn-main"} file-btn`}>
+          <label className={`btn btn-sm ${fromDrive || (clip && paths) ? "btn-line" : "btn-main"} file-btn`}>
             {clip && paths ? "換檔案" : clip ? "選追蹤結果（.stitched.csv）" : paths ? "選影片" : "選影片和追蹤結果"}
             <input type="file" multiple accept="video/*,.csv,text/csv" className="sr-only" onChange={(e) => { void choose(e); }} />
           </label>
@@ -371,6 +435,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
         {(clip || paths || reading) && !(clip && paths) && (
           <p className="faint" style={{ margin: 0, fontSize: 13 }}>影片：{clip ? `✓ ${clip.name}` : "還沒選"}　追蹤結果：{paths ? "✓" : reading ? `讀取 ${reading}…` : "還沒選"}</p>
         )}
+        </Pick>
         {problem && <p role="alert" style={{ margin: 0, color: "var(--red)" }}>{problem}</p>}
         {paths && tracks.length > 0 && rate < 0.5 && (
           <p style={{ margin: 0, color: "var(--orange)" }}>這個追蹤結果好像不是這次分析的（編號對不起來），隊伍和名字可能是錯的。請選最新的 .stitched.csv。</p>

@@ -100,10 +100,10 @@ def download(token: str, info: dict, folder: Path) -> Path:
     return path
 
 
-def upload(token: str, path: Path, video: dict, kind: str = "stitched") -> str:
-    """把結果檔放到影片旁邊，標上是哪一場比賽、哪一支影片。回傳新檔案的 id。"""
+def upload(token: str, path: Path, video: dict, kind: str = "stitched", run: str = "") -> str:
+    """把結果檔放到影片旁邊，標上是哪一場比賽、哪一支影片、哪一次分析（run）。回傳新檔案的 id。"""
     props = {k: v for k, v in (video.get("appProperties") or {}).items() if k == "potatoMatch"}
-    meta = {"name": path.name, "appProperties": props | {"potatoVideo": video["id"], "potatoKind": kind}}
+    meta = {"name": path.name, "appProperties": props | {"potatoVideo": video["id"], "potatoKind": kind} | ({"potatoRun": run} if run else {})}
     if video.get("parents"):
         meta["parents"] = video["parents"][:1]
     size, mime = path.stat().st_size, "text/csv" if path.suffix == ".csv" else "text/plain"

@@ -1,9 +1,9 @@
 // v3.3 上傳到自己的 Google Drive：同意畫面、檔案檢查、分段、空間。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cloudConfig, cloudProblem, readCheck, readStart, waitText } from "../lib/cloud.ts";
+import { cloudConfig, cloudProblem, readCheck, readCollect, readStart, waitText } from "../lib/cloud.ts";
 import {
-  CHUNK, DRIVE_SCOPE, authUrl, backoff, contentRange, enoughTime, fileProblem, nextOffset, parseCallback, progressText, readStored, spaceProblem, videoQuery,
+  CHUNK, DRIVE_SCOPE, authUrl, backoff, contentRange, enoughTime, fileProblem, nextOffset, onlyVideos, pairOf, parseCallback, progressText, readStored, spaceProblem, videoQuery,
 } from "../lib/drive.ts";
 
 const bytes = (s: string) => new Uint8Array([...s].map((c) => c.charCodeAt(0)));
@@ -94,4 +94,23 @@ test("記住上傳過的影片：只留檔案編號、檔名、大小", () => {
   const v = { id: "1AbC_def-2345", name: "a.mp4", size: "270151489" };
   assert.deepEqual(readStored(JSON.stringify({ ...v, token: "SECRET" })), v);
   for (const bad of [null, "", "x", "{}", JSON.stringify({ ...v, id: "../x" }), JSON.stringify({ ...v, size: 5 })]) assert.equal(readStored(bad), null);
+});
+
+test("Drive 裡的檔案：影片不會跟追蹤結果搞混，拿這一次分析的那份", () => {
+  const f = (id: string, appProperties: object = {}) => ({ id, name: id, size: "1", appProperties });
+  const csv = (id: string, video: string, run?: string) => f(id, { potatoKind: "stitched", potatoVideo: video, ...(run ? { potatoRun: run } : {}) });
+  const files = [csv("c3", "v2", "r3"), f("v2"), csv("c1", "v1", "r1"), f("v1")];
+  assert.deepEqual(onlyVideos(files).map((x) => x.id), ["v2", "v1"]);
+  const ids = (p: ReturnType<typeof pairOf>) => p && [p.video.id, p.result?.id ?? null];
+  assert.deepEqual(ids(pairOf(files, "r1")), ["v1", "c1"]);
+  assert.deepEqual(ids(pairOf(files, "r3")), ["v2", "c3"]);
+  assert.deepEqual(ids(pairOf(files, "r9")), ["v2", null]);                          // 還在雲端，不能拿別次的
+  assert.deepEqual(ids(pairOf([csv("old", "v1"), f("v1")], "r9")), ["v1", "old"]);   // 以前放的，沒有標是哪一次
+  assert.equal(pairOf([csv("c", "gone", "r1")], "r1"), null);
+});
+
+test("拿留在雲端的結果：五個值格式都對才收", () => {
+  const id = "77bad98a-19fc-46e5-954b-96629acb8584", ok = { collect: true, match: id, video: id, file: "1AbC_def-2345", google: "ya29." + "g".repeat(30) };
+  assert.deepEqual(readCollect(ok), { match: id, video: id, file: ok.file, google: ok.google });
+  for (const bad of [{ ...ok, collect: 1 }, { ...ok, video: "../x" }, { ...ok, file: "x" }, null]) assert.equal(readCollect(bad), null);
 });

@@ -149,10 +149,11 @@ class Store:
         (folder / "m.mp4").write_bytes(b"abc")
         return folder / "m.mp4"
 
-    def upload(self, token, path, video):
+    def upload(self, token, path, video, run=""):
         if self.upload_fails:
             raise drive.DriveProblem("過期")
         self.uploaded = True
+        self.saved = (path.name, path.read_text(), run)
 
 
 def play(store, answer="ok", error=None):
@@ -183,6 +184,26 @@ def test_job_saves_to_drive_and_never_leaves_the_video_behind():
 def test_result_is_kept_when_the_google_permission_has_expired():
     out, _, kept = play(Store(upload_fails=True))
     assert out["saved"] == "kept" and kept == [(JOB["video_id"], "t\n")]
+
+
+def test_kept_result_is_collected_later(tmp_path):
+    """分析跑完時允許過期 → 結果留在雲端；使用者回來按「打開」時放進 Drive，雲端那份就刪掉。"""
+    kept, ask = tmp_path / f"{JOB['video_id']}.csv", {"collect": True} | {k: JOB[k] for k in ("video_id", "file_id", "google")}
+    assert job.collect(ask, tmp_path, store=Store()) == {"status": "ok", "saved": False}
+    kept.write_text("t\n1\n")
+    assert job.collect(ask, tmp_path, store=Store(upload_fails=True))["status"] == "error" and kept.exists()      # 沒放成功就留著
+    assert job.collect(ask | {"video_id": "../../../../../../../etc/passwd/aaaa"}, tmp_path) == {"status": "invalid"}
+    store = Store()
+    assert job.collect(ask, tmp_path, store=store) == {"status": "ok", "saved": True} and not kept.exists()
+    assert store.saved == ("m.stitched.csv", "t\n1\n", JOB["video_id"])
+
+
+def test_drive_video_player_keeps_the_token_out_of_sight():
+    """影片播放器（service worker）：只管 /drive-video/、只連 Google、權杖不存。"""
+    sw = (ROOT / "web/public/drive-video-sw.js").read_text(encoding="utf-8")
+    assert 'startsWith("/drive-video/")' in sw and sw.count("https://") == 1 and "https://www.googleapis.com/drive/v3/files/" in sw
+    for store in ("caches", "indexedDB", "localStorage", "console."):
+        assert store not in sw
 
 
 def test_cancelled_while_waiting_downloads_nothing():

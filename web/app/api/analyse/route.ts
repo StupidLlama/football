@@ -5,7 +5,7 @@
 // 測試連線（check: true）：只檢查身分和收送，不建立分析、不開顯示卡。
 // Google 權杖只是經過：不存、不寫進紀錄。MODAL_* 三個值只放在伺服器的環境變數，不能加 NEXT_PUBLIC_。
 import { createClient } from "@supabase/supabase-js";
-import { cloudConfig, cloudProblem, readCheck, readStart } from "../../../lib/cloud.ts";
+import { cloudConfig, cloudProblem, readCheck, readCollect, readStart } from "../../../lib/cloud.ts";
 
 export const maxDuration = 60;
 
@@ -41,8 +41,9 @@ export async function POST(req: Request) {
 
   let input: unknown;
   try { input = await req.json(); } catch { input = null; }
-  const check = readCheck(input), want = check ? null : readStart(input);
-  if (!check && !want) return json({ status: "invalid", detail: "格式不對，請重新整理再試一次" }, 400);
+  const asked = (input ?? {}) as { check?: unknown; collect?: unknown };
+  const check = readCheck(input), collect = readCollect(input), want = asked.check || asked.collect ? null : readStart(input);
+  if (!check && !collect && !want) return json({ status: "invalid", detail: "格式不對，請重新整理再試一次" }, 400);
 
   const db = createClient(url, key, {
     global: { headers: { Authorization: `Bearer ${token}` } },
@@ -57,6 +58,15 @@ export async function POST(req: Request) {
     const { code, data } = await ask(cloud, check.drive ? { check: true, file_id: check.drive.file, google: check.drive.google } : { check: true });
     if (data.status !== "ok") return json({ status: "error", detail: cloudProblem(code) }, 502);
     return json({ status: "ok", drive: String(data.drive ?? ""), reply: String(data.reply ?? ""), site: data.site === true });
+  }
+  if (collect) {                 // 這一次分析真的是這一隊的、而且他是球隊管理員，才幫他拿
+    const v = await db.from("match_videos").select("team_id").eq("id", collect.video).eq("match_id", collect.match).maybeSingle();
+    if (v.error) return json({ status: "error", detail: "請重新登入後再試" }, 401);
+    const may = v.data ? await db.rpc("can_manage", { t: v.data.team_id }) : null;
+    if (may?.data !== true) return json({ status: "forbidden" }, 403);
+    const { code, data } = await ask(cloud, { collect: true, video_id: collect.video, file_id: collect.file, google: collect.google });
+    if (data.status !== "ok") return json({ status: "error", detail: cloudProblem(code) }, 502);
+    return json({ status: "ok", saved: data.saved === true });
   }
   if (!want) return json({ status: "invalid" }, 400);
 

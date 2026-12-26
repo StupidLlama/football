@@ -625,6 +625,10 @@ async function callAnalyse<T extends RpcResult>(body: object): Promise<T | RpcRe
 /** v3.3 請雲端開始分析 Drive 裡的影片。 */
 export const startCloudJob = (match: string, file: string, google: string): Promise<RpcResult> => callAnalyse({ match, file, google });
 
+/** v3.3 分析跑完時 Google 的允許已經過期，結果先留在雲端：請雲端現在放進 Drive。saved = 真的有一份在等。 */
+export const collectResult = (match: string, video: string, file: string, google: string): Promise<RpcResult & { saved?: boolean }> =>
+  callAnalyse<RpcResult & { saved?: boolean }>({ collect: true, match, video, file, google });
+
 /** v3.3 這一隊還剩多少雲端額度（球隊管理員才問得到）；讀不到就回 null，不擋人，開始的時候資料庫還會再檢查。 */
 export async function getCloudQuota(team: string): Promise<CloudQuota | null> {
   try {

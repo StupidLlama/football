@@ -1,7 +1,7 @@
 // v3.3 跟 Google 說話的部分（只在瀏覽器跑）。權杖只放在記憶體：不存 localStorage、不送到我們的伺服器。
 import {
-  CHANNEL, CHUNK, DRIVE_FOLDER, answerText, authUrl, backoff, contentRange, enoughTime, folderQuery, nextOffset, spaceProblem, videoQuery,
-  type DriveAnswer, type DriveGrant, type Stored,
+  CHANNEL, CHUNK, DRIVE_FOLDER, answerText, authUrl, backoff, contentRange, enoughTime, folderQuery, nextOffset, onlyVideos, spaceProblem, videoQuery,
+  type DriveAnswer, type DriveGrant, type MatchFile, type Stored,
 } from "./drive.ts";
 import { driveAccount, setDriveAccount } from "./drive-account.ts";
 
@@ -17,6 +17,8 @@ const WAIT_MS = 5 * 60_000;
 export class DriveError extends Error {}
 
 let last: DriveGrant | null = null;   // 上一次的允許：還沒過期就不再跳視窗（只在記憶體，重新整理就沒了）
+/** 現在還能用的權杖（至少剩 1 分鐘）；沒有就是空字串，不會跳視窗。 */
+export const freshToken = (): string => (last && last.until - Date.now() > 60_000 ? last.token : "");
 /** 換一個 Google 帳號：下次會先讓使用者選。 */
 export function switchDrive(): void { last = null; setDriveAccount(""); }
 /** 記住這次用的是哪個帳號；問不到就算了，下次再選一次而已。 */
@@ -74,9 +76,17 @@ async function folder(token: string): Promise<string> {
   return made.id;
 }
 
-/** 這場比賽在 Drive 裡的影片，最新的在前面。 */
-const uploaded = async (token: string, matchId: string): Promise<DriveFile[]> =>
-  (await api<List<DriveFile>>(token, `${API}/files?${new URLSearchParams({ q: videoQuery(matchId), fields: "files(id,name,size)", orderBy: "createdTime desc", pageSize: "50" })}`)).files;
+/** 這場比賽在 Drive 裡的影片和追蹤結果，最新的在前面。 */
+export const matchFiles = async (token: string, matchId: string): Promise<MatchFile[]> =>
+  (await api<List<MatchFile>>(token, `${API}/files?${new URLSearchParams({ q: videoQuery(matchId), fields: "files(id,name,size,appProperties)", orderBy: "createdTime desc", pageSize: "50" })}`)).files;
+const uploaded = async (token: string, matchId: string): Promise<DriveFile[]> => onlyVideos(await matchFiles(token, matchId));
+
+/** 讀一個追蹤結果（幾十到一百多 MB，邊下載邊讀）。 */
+export async function readResult(token: string, id: string): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
+  const r = await fetch(`${API}/files/${encodeURIComponent(id)}?alt=media`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+  if (!r?.ok || !r.body) throw new DriveError("讀不到 Drive 裡的追蹤結果，請再試一次。");
+  return r.body;
+}
 
 /** 最近上傳的那一支（在別台電腦傳的也找得到）。 */
 export const uploadedFor = async (token: string, matchId: string): Promise<DriveFile | null> => (await uploaded(token, matchId))[0] ?? null;

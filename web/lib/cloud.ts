@@ -23,6 +23,13 @@ export function readCheck(input: unknown): CheckRequest | null {
   return all && { match: all.match, drive: { file: all.file, google: all.google } };
 }
 
+/** 分析跑完時允許已經過期，結果留在雲端 → 請雲端現在放回 Drive。video = 這一次分析的編號。 */
+export type CollectRequest = StartRequest & { video: string };
+export function readCollect(input: unknown): CollectRequest | null {
+  const { collect, video } = (input ?? {}) as Record<string, unknown>, all = readStart(input);
+  return collect === true && all && typeof video === "string" && UUID.test(video) ? { ...all, video } : null;
+}
+
 /** 雲端為什麼沒有收下（HTTP 狀態碼；0 = 根本連不上）→ 給使用者看的話。 */
 export function cloudProblem(code: number): string {
   if (code === 401 || code === 403) return "雲端不收我們的鑰匙（MODAL_KEY、MODAL_SECRET 不對）。這跟你的影片無關，請告訴網站管理員。";

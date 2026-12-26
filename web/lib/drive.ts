@@ -41,6 +41,18 @@ export function readStored(text: string | null): Stored | null {
     return /^[A-Za-z0-9_-]{10,200}$/.test(d?.id) && typeof d.name === "string" && typeof d.size === "string" && /^\d+$/.test(d.size) ? { id: d.id, name: d.name, size: d.size } : null;
   } catch { return null; }
 }
+/** Drive 裡屬於一場比賽的檔案：影片（沒有標種類），和雲端放回來的追蹤結果（potatoKind = stitched）。最新的在前面。 */
+export type MatchFile = Stored & { appProperties?: { potatoKind?: string; potatoVideo?: string; potatoRun?: string } };
+export const onlyVideos = (files: MatchFile[]) => files.filter((f) => !f.appProperties?.potatoKind);
+/** 這一次分析（run）的影片和追蹤結果。結果還沒放進 Drive 就是 null。沒有標是哪一次的舊檔案，拿最新的那份。 */
+export function pairOf(files: MatchFile[], run: string): { video: MatchFile; result: MatchFile | null } | null {
+  const videos = onlyVideos(files), results = files.filter((f) => f.appProperties?.potatoKind === "stitched");
+  const result = results.find((f) => f.appProperties?.potatoRun === run) ?? results.find((f) => !f.appProperties?.potatoRun) ?? null;
+  const video = videos.find((v) => v.id === result?.appProperties?.potatoVideo);
+  if (video) return { video, result };
+  return videos[0] ? { video: videos[0], result: null } : null;
+}
+
 /** 開始雲端分析前，權杖至少要剩 15 分鐘：雲端要排隊、下載影片。上傳很久的話會不夠，要請使用者再允許一次。 */
 export const enoughTime = (grant: DriveGrant | null, now: number = Date.now()): grant is DriveGrant =>
   !!grant && grant.until - now > 15 * 60_000;
