@@ -61,7 +61,7 @@ def compare(dets: list, truth: dict, width: int, height: int, fps: float) -> lis
         return benchmark(name, truth, interpolate(ours_to_frames(ds, width, height, fps), apart * 2), fps, None, std)
     byte = bytetrack(dets, width, height)
     some = [d for d in dets if round(d.t * fps) % (step * every) == 0]
-    return [score("最早的", stitch(byte, srules).detections, step), score("v3.2", renumber(byte, replace(follow, covered=1.0), srules), step),
+    return [score("最早的", stitch(byte, srules).detections, step), score("v3.2", renumber(byte, replace(follow, covered=1.0, min_conf=0.0), srules), step),
             score("v3.3 每格", renumber(dets, follow, srules), step), score("v3.3", renumber(some, follow, srules), step * every)]
 
 

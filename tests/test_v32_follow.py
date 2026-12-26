@@ -1,5 +1,6 @@
 """v3.2 重新編號（infra/video/follow.py）：換一種方法決定「這一格的誰是上一格的誰」。"""
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -73,3 +74,13 @@ def test_suggest_only_asks_and_never_joins():
     dets = [_box(i / 10, 1, 1000 + 5 * i, 600, RED) for i in range(30)] + [_box(4 + i / 10, 2, 1210 + 5 * i, 600, RED) for i in range(30)]
     out = suggest(dets, load_stitching(aspect=W / H))
     assert [(d.t, d.track) for d in out.detections] == [(d.t, d.track) for d in dets]
+
+
+def test_boxes_we_are_not_sure_about_are_left_out():
+    # v3.3：人不見以後，同一個地方剩下沒把握的框（信心 0.15）→ 不能接著用他的編號；球的信心再低也留著
+    dets = [_box(i / 10, 1, 1000 + 8 * i, 600, RED) for i in range(20)]
+    weak = [replace(_box(i / 10, 1, 1000 + 8 * i, 600, RED), conf=0.15) for i in range(20, 40)]
+    ball = replace(_box(1.0, 99, 1500, 700, WHITE, h=12, cls=BALL), conf=0.05)
+    out = _run([*dets, *weak, ball])
+    assert len(_who(out, RED)) == 20 and ball in out
+    assert _run([*weak, ball]) == [ball]

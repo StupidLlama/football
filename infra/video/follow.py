@@ -291,6 +291,9 @@ def renumber(dets: list[Detection], rules: FollowRules, stitch: StitchRules, cam
     rest = [d for d in dets if d.kind != PLAYER]
     if not players:
         return list(dets)
+    players = [d for d in players if d.conf >= rules.min_conf]
+    if not players:
+        return rest
     frames = _frames(players, rules, stitch.aspect, camera)
     named: list[Detection] = []
     place: dict[int, tuple] = {}

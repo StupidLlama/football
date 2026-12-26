@@ -23,6 +23,7 @@ class TrackingRules:
 class FollowRules:
     """v3.2 重新編號（infra/video/follow.py）的門檻；數字在 config/settings.toml 的 [follow]。"""
     on: bool = False                # Colab 要不要用（False = 照舊用 ByteTrack 的編號）
+    min_conf: float = 0.0           # 信心分數低於這個的框不看（多半不是人、或框歪了，會把編號帶走）
     sure_conf: float = 0.4          # 信心分數這個以上的框先配，剩下的再補
     new_conf: float = 0.6           # 這個以上才算「新出現的人」
     keep_s: float = 2.0             # 看不到幾秒內還記得這個人
