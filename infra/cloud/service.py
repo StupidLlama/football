@@ -20,6 +20,7 @@ from infra.cloud.job import analyse as run_analysis, check, collect, valid  # no
 KEEP_DAYS = 7
 app = modal.App("football-potato")
 results = modal.Volume.from_name("football-potato-results", create_if_missing=True)   # 只放結果的 CSV，不放影片
+models = modal.Volume.from_name("football-potato-models", create_if_missing=True)     # 自己訓練的找球模型 ball_net.pt；沒放就用原本的找法
 
 CODE = ("domain", "stats", "adapters", "infra", "config", "analysis")   # 只帶程式碼：不帶 data/、.env、.streamlit/
 
@@ -44,7 +45,7 @@ web_image = with_code(modal.Image.debian_slim(python_version="3.12").pip_install
 # gpu 是「先試前面的，排不到換後面的」。影片存在機器自己的硬碟，機器關掉就沒了。
 # max_containers：全站同時最多 2 支，其他的排隊；retries=0：壞掉不要自己重跑花錢
 @app.function(image=gpu_image, gpu=["A10", "T4"], cpu=4, memory=8 * 1024, timeout=150 * 60, retries=0,
-              max_containers=2, scaledown_window=2, single_use_containers=True, volumes={"/results": results})
+              max_containers=2, scaledown_window=2, single_use_containers=True, volumes={"/results": results, "/models": models})
 def analyse(job: dict) -> dict:
     def keep(video_id: str, csv: Path) -> None:
         Path(f"/results/{video_id}.csv").write_bytes(csv.read_bytes())

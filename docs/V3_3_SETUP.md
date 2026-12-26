@@ -118,6 +118,16 @@ MODAL_SECRET=ws- 開頭那段
 
 出錯時到 https://modal.com/apps 點 `football-potato` 看紀錄（只有錯誤種類）。
 
+**自己訓練的找球模型（可以不做）**：權重不在 repo 裡，放在 Modal 私人的空間；沒放就用原本的找法。
+
+```
+py -m modal volume create football-potato-models
+py -m modal volume put football-potato-models <ball_net.pt 的位置> /ball_net.pt
+py -m modal deploy infra/cloud/service.py
+```
+
+不想用了：`py -m modal volume rm football-potato-models /ball_net.pt`，下一次分析就會用原本的找法。
+
 ## 4. 每隊的雲端額度（0022）
 
 **先跑 SQL，再拉新的程式。** 新網站會讀 `match_videos.runner`，沒跑 0022 整個球隊頁面都會打不開；反過來先跑 SQL 沒關係，現在的正式網站不受影響。
