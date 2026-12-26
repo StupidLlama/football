@@ -6,10 +6,12 @@ import type { Team } from "./livemap.ts";
 export type Shirts = { A?: string | null; B?: string | null };
 /** fill = 圓圈裡面；ink = 圓圈裡的字；line = 畫在草地、深色底上的線和字（深色球衣會調亮）；edge = 圓圈的邊。 */
 export type Paint = { fill: string; ink: string; line: string; edge: string };
-export type Paints = Record<Team, Paint>;
+/** unsure = 不確定是誰的灰圈：故意很暗，才不會跟灰色、米色球衣的隊搞混（118577 就有一隊是米灰色）。 */
+export type Paints = Record<Team | "unsure", Paint>;
 
 const DARK = "#0B1220", LIGHT = "#FFFFFF", GRASS = "#0F2A1E";
 const BLUE = "#60A5FA", ORANGE = "#F59E0B", OTHER = "#8A97AD";
+const UNSURE: Paint = { fill: "#2F3A4B", ink: "#A9B4C4", line: OTHER, edge: "#2F3A4B" };
 /** 主審平常是白的；有一隊穿得差不多就換下一個。 */
 const REFEREE = ["#E9EDF3", "#FACC15", "#F472B6"];
 const TOO_CLOSE = 25;       // 兩個顏色差不到這麼多（Lab）→ 小圓圈看起來一樣
@@ -56,5 +58,5 @@ export function teamPaints(shirts: Shirts, our: string | null): Paints {
   const a = paint(real ? shirts.A! : usA ? BLUE : ORANGE), b = paint(real ? shirts.B! : usA ? ORANGE : BLUE);
   const gap = (c: string) => Math.min(apart(c, a.fill), apart(c, b.fill));
   const referee = REFEREE.find((c) => gap(c) >= TOO_CLOSE) ?? REFEREE[0];
-  return { A: a, B: b, ours: usA ? a : b, theirs: usA ? b : a, referee: paint(referee), other: paint(OTHER) };
+  return { A: a, B: b, ours: usA ? a : b, theirs: usA ? b : a, referee: paint(referee), other: paint(OTHER), unsure: UNSURE };
 }

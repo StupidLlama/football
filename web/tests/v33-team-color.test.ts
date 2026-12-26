@@ -20,11 +20,18 @@ test("深藍、黑、白、綠的球衣：字、線都看得到，主審不會�
   for (const A of kits) for (const B of kits) {
     if (A === B) continue;
     const p = teamPaints({ A, B }, "A");
-    for (const x of Object.values(p)) {
+    for (const [who, x] of Object.entries(p)) {
+      if (who === "unsure") continue;      // 故意很暗
       assert.ok(contrast(x.fill, x.ink) >= 4.4, `字 ${x.fill}`);
       assert.ok(contrast(x.line, "#0F2A1E") >= 4.5 && contrast(x.line, "#0B1220") >= 4.5, `線 ${x.fill}`);
       assert.ok(Math.max(contrast(x.fill, "#0F2A1E"), contrast(x.edge, "#0F2A1E")) >= 3, `邊 ${x.fill}`);
     }
     assert.ok(apart(p.referee.fill, p.A.fill) >= 25 && apart(p.referee.fill, p.B.fill) >= 25, `主審 ${A} ${B}`);
   }
+});
+
+test("不確定的灰圈不會跟灰色、米色的球衣搞混（118577 的真實顏色）", () => {
+  const p = teamPaints({ A: "#9b937e", B: "#ae2433" }, "A");
+  assert.ok(apart(p.unsure.fill, p.A.fill) >= 25 && apart(p.unsure.fill, p.other.fill) >= 25);
+  assert.ok(contrast(p.unsure.fill, p.unsure.ink) >= 4.5);
 });

@@ -64,13 +64,13 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
         {trail.map((t, i) => <path key={i} d={linePath(t, y)} stroke="#FFFFFF" strokeOpacity={0.55} strokeWidth={0.4} />)}
       </g>
       {[...dots].sort((a, b) => rank(a) - rank(b)).map((d) => {
-        const c = paints[d.team], on = d.no === selected, hollow = Boolean(d.keeper || d.unseen), r = on ? 2.9 : 2.2;
+        const c = paints[d.team === "other" && !d.assistant ? "unsure" : d.team], on = d.no === selected, hollow = Boolean(d.keeper || d.unseen), r = on ? 2.9 : 2.2;
         return (
           <g key={d.no} className="live-dot" data-no={d.no} transform={`translate(${d.at[0].toFixed(2)} ${y(d.at[1]).toFixed(2)})`}
              onClick={() => onSelect(on ? null : d.no)}>
             {/* 白框（選到的、寫好名字的）跟圓圈中間留一條深色，白色球衣才看得出來 */}
             {(on || (isNamed(d.no) && !d.unseen)) && <circle r={r + 0.5} fill={DARK} stroke="#FFFFFF" strokeWidth={on ? 0.6 : 0.4} />}
-            <circle r={r} fill={hollow ? DARK : c.fill} fillOpacity={d.unseen ? 0.5 : d.team === "other" && !d.assistant ? 0.55 : 1}
+            <circle r={r} fill={hollow ? DARK : c.fill} fillOpacity={d.unseen ? 0.5 : 1}
                     stroke={hollow ? c.line : c.edge} strokeDasharray={d.unseen ? "1.1 0.9" : undefined} strokeWidth={hollow ? 0.55 : 0.3} />
             <text className="num" textAnchor="middle" dominantBaseline="central" fontSize={labelOf(d).length > 2 ? 2.1 : 2.5} fontWeight={d.keeper || d.assistant || d.team === "referee" ? 700 : undefined} fill={hollow ? c.line : c.ink}>{labelOf(d)}</text>
           </g>

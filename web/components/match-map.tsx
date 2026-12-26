@@ -531,7 +531,8 @@ export function MatchMap({ matchId, videoId, fileName, tracks, our, shirts, onMo
               <span><i style={{ background: paints.ours.fill, boxShadow: `0 0 0 1px ${paints.ours.edge}` }} />{known ? "我們" : "A 隊"}</span>
               <span><i style={{ background: paints.theirs.fill, boxShadow: `0 0 0 1px ${paints.theirs.edge}` }} />{known ? "對手" : "B 隊"}</span>
               {refs.length > 0 && <span><i style={{ background: paints.referee.fill }} />R = 主審</span>}
-              <span><i style={{ background: paints.other.fill }} />AR = 邊審，淡灰 = 不確定</span>
+              <span><i style={{ background: paints.other.fill }} />AR = 邊審</span>
+              <span><i style={{ background: paints.unsure.fill, boxShadow: `0 0 0 1px ${paints.other.fill}` }} />暗灰 = 不確定</span>
               {keepers.length > 0 && <span><i style={{ border: `2px solid ${paints.ours.line}` }} />GK = 守門員</span>}
               <span><i style={{ background: "#FFFFFF" }} />球</span>
               {play && play.flights.some((f) => f.top > 1) && <span><i style={{ background: "#FFFFFF", margin: "0 4px", boxShadow: "0 0 0 2px var(--bg), 0 0 0 4px #FFFFFF" }} />球在空中，越高越大（高度是推算的）</span>}
