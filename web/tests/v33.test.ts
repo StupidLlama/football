@@ -1,9 +1,9 @@
 // v3.3 上傳到自己的 Google Drive：同意畫面、檔案檢查、分段、空間。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cloudConfig, cloudProblem, readCheck, readCollect, readStart, waitText } from "../lib/cloud.ts";
+import { cloudConfig, cloudProblem, readBegin, readCheck, readCollect, readStart, waitText } from "../lib/cloud.ts";
 import {
-  CHUNK, DRIVE_SCOPE, authUrl, backoff, contentRange, enoughTime, fileProblem, nextOffset, onlyVideos, pairOf, parseCallback, progressText, readStored, spaceProblem, videoQuery,
+  CHUNK, DRIVE_SCOPE, authUrl, backoff, contentRange, enoughTime, fileProblem, nextOffset, onlyVideos, pairOf, parseCallback, progressText, readStored, spaceProblem, videoQuery, withConsent,
 } from "../lib/drive.ts";
 
 const bytes = (s: string) => new Uint8Array([...s].map((c) => c.charCodeAt(0)));
@@ -113,4 +113,17 @@ test("拿留在雲端的結果：五個值格式都對才收", () => {
   const id = "77bad98a-19fc-46e5-954b-96629acb8584", ok = { collect: true, match: id, video: id, file: "1AbC_def-2345", google: "ya29." + "g".repeat(30) };
   assert.deepEqual(readCollect(ok), { match: id, video: id, file: ok.file, google: ok.google });
   for (const bad of [{ ...ok, collect: 1 }, { ...ok, video: "../x" }, { ...ok, file: "x" }, null]) assert.equal(readCollect(bad), null);
+});
+
+test("同意：開始分析一定要 consent: true；Drive 的勾選時間要是 ISO 格式才算", () => {
+  const good = { match: "77bad98a-19fc-46e5-954b-96629acb8584", file: "1AbC_def-2345", google: "ya29." + "x".repeat(30) };
+  assert.deepEqual(readBegin({ ...good, consent: true }), good);
+  for (const consent of [undefined, false, "true", 1]) assert.equal(readBegin({ ...good, consent }), null);
+  assert.ok(readCheck({ check: true, match: good.match }));                       // 測試連線不用勾
+  assert.ok(readCollect({ ...good, collect: true, video: good.match }));          // 拿回結果也不用
+  const at = "2026-12-26T12:00:00.000Z";
+  assert.equal(withConsent({ id: good.file, name: "a.mp4", size: "5", appProperties: { potatoConsent: at } }).consented, at);
+  assert.equal(withConsent({ id: good.file, name: "a.mp4", size: "5", appProperties: { potatoConsent: "yes" } }).consented, undefined);
+  assert.equal(readStored(JSON.stringify({ id: good.file, name: "a.mp4", size: "5", consented: at }))?.consented, at);
+  assert.equal(readStored(JSON.stringify({ id: good.file, name: "a.mp4", size: "5", consented: "<b>" }))?.consented, undefined);
 });

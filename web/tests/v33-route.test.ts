@@ -8,7 +8,7 @@ const CLOUD = "https://me--football-potato-start.modal.run";
 const GOOGLE = "ya29." + "g".repeat(40);
 const JOB = "77bad98a-19fc-46e5-954b-96629acb8584";
 const PV = "pv_" + "a".repeat(64);
-const want = { match: JOB, file: "1AbC_def-2345", google: GOOGLE };
+const want = { match: JOB, file: "1AbC_def-2345", google: GOOGLE, consent: true };
 
 type Call = { url: string; headers: Headers; body: string };
 async function call(opts: { body?: unknown; auth?: string; made?: object; may?: boolean; cloud?: () => Response; env?: boolean }) {
@@ -93,4 +93,13 @@ test("拿留在雲端的結果：先確認是這一隊的球隊管理員，才�
   assert.deepEqual([no.code, no.calls.some((c) => c.url.startsWith(CLOUD))], [403, false]);
   const broken = await call({ body: { ...body, video: "x" } });
   assert.deepEqual([broken.code, broken.calls.length], [400, 0]);      // 壞掉的「拿結果」不能變成「開始分析」
+});
+
+test("沒有勾「球員都同意」：不建立、不叫雲端", async () => {
+  for (const consent of [undefined, false, "true"]) {
+    const r = await call({ body: { ...want, consent } });
+    assert.equal(r.code, 400);
+    assert.ok(r.text.includes("同意"));
+    assert.deepEqual(names(r.calls), []);
+  }
 });

@@ -15,6 +15,11 @@ export function readStart(input: unknown): StartRequest | null {
   return { match, file, google };
 }
 
+/** 真的開始分析：格式都對，而且上傳的人勾了「球員都同意」（Evan 2026-12-26）。測試連線、拿回結果不用。 */
+export function readBegin(input: unknown): StartRequest | null {
+  return (input as { consent?: unknown } | null)?.consent === true ? readStart(input) : null;
+}
+
 export function readCheck(input: unknown): CheckRequest | null {
   const { check, match, file, google } = (input ?? {}) as Record<string, unknown>;
   if (check !== true) return null;

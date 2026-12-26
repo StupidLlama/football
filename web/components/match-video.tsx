@@ -12,6 +12,7 @@ import { analyseState } from "@/lib/analyse";
 import { waitText, type CloudQuota } from "@/lib/cloud";
 import { driveReady } from "@/lib/drive-client";
 import { CloudCheckBox } from "./cloud-check";
+import { ConsentTick } from "./consent-tick";
 import { ConfirmButton } from "./confirm-button";
 import { DriveUpload } from "./drive-upload";
 import { MatchMap } from "./match-map";
@@ -40,6 +41,7 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
   const active = isActive(video);
   const [token, setToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [agree, setAgree] = useState(false);     // Colab 也要先勾「球員都同意」
   const [found, setFound] = useState<{ tracks: VideoTrack[]; our: OurSide | null } | null>(null);
   const [moved, setMoved] = useState(0);   // 球場圖改了編號 → 下面的清單重讀
   const [cloud, setCloud] = useState(false);   // v3.3 雲端分析設定好了嗎
@@ -66,6 +68,7 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
   const upload = <DriveUpload key={matchId} matchId={matchId} cloud={cloud} active={active} onStarted={reload} video={video} auto={auto} quota={quota} />;
 
   const create = async () => {
+    if (!agree) return;
     setBusy(true);
     try {
       const r = await createVideoJob(matchId);
@@ -167,8 +170,9 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
       {manage && !active && (
         <details open={!cloud}>
           <summary className="faint" style={{ cursor: "pointer", fontSize: 14 }}>{cloud ? "不用雲端，自己在 Google Colab 分析" : "用 Google Colab 分析"}</summary>
+          <div style={{ marginTop: 8 }}><ConsentTick checked={agree} onChange={setAgree} /></div>
           <div className="chips" style={{ marginTop: 8 }}>
-            <button type="button" className={cloud ? "btn btn-line btn-sm" : "btn btn-sm"} disabled={busy} onClick={create}>
+            <button type="button" className={cloud ? "btn btn-line btn-sm" : "btn btn-sm"} disabled={busy || !agree} onClick={create}>
               {cloud ? "用 Colab 分析" : video ? "重新分析" : "建立影片分析"}
             </button>
             <Link className="btn btn-line btn-sm" href="/video-guide">怎麼拍比賽影片</Link>

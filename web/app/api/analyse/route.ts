@@ -5,7 +5,7 @@
 // 測試連線（check: true）：只檢查身分和收送，不建立分析、不開顯示卡。
 // Google 權杖只是經過：不存、不寫進紀錄。MODAL_* 三個值只放在伺服器的環境變數，不能加 NEXT_PUBLIC_。
 import { createClient } from "@supabase/supabase-js";
-import { cloudConfig, cloudProblem, readCheck, readCollect, readStart } from "../../../lib/cloud.ts";
+import { cloudConfig, cloudProblem, readBegin, readCheck, readCollect } from "../../../lib/cloud.ts";
 
 export const maxDuration = 60;
 
@@ -41,8 +41,10 @@ export async function POST(req: Request) {
 
   let input: unknown;
   try { input = await req.json(); } catch { input = null; }
-  const asked = (input ?? {}) as { check?: unknown; collect?: unknown };
-  const check = readCheck(input), collect = readCollect(input), want = asked.check || asked.collect ? null : readStart(input);
+  const asked = (input ?? {}) as { check?: unknown; collect?: unknown; consent?: unknown };
+  const check = readCheck(input), collect = readCollect(input), want = asked.check || asked.collect ? null : readBegin(input);
+  if (!asked.check && !asked.collect && asked.consent !== true)
+    return json({ status: "invalid", detail: "要先勾選「影片裡的球員都同意」才能開始分析" }, 400);
   if (!check && !collect && !want) return json({ status: "invalid", detail: "格式不對，請重新整理再試一次" }, 400);
 
   const db = createClient(url, key, {

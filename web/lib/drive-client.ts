@@ -1,6 +1,6 @@
 // v3.3 跟 Google 說話的部分（只在瀏覽器跑）。權杖只放在記憶體，不存 localStorage；只有開始雲端分析時會經過我們的伺服器交給雲端（不存、不寫進紀錄）。
 import {
-  CHANNEL, CHUNK, DRIVE_FOLDER, answerText, authUrl, backoff, contentRange, enoughTime, folderQuery, nextOffset, onlyVideos, spaceProblem, videoQuery,
+  CHANNEL, CHUNK, DRIVE_FOLDER, answerText, authUrl, backoff, contentRange, enoughTime, folderQuery, nextOffset, onlyVideos, spaceProblem, videoQuery, withConsent,
   type DriveAnswer, type DriveGrant, type MatchFile, type Stored,
 } from "./drive.ts";
 import { driveAccount, setDriveAccount } from "./drive-account.ts";
@@ -79,7 +79,14 @@ async function folder(token: string): Promise<string> {
 /** 這場比賽在 Drive 裡的影片和追蹤結果，最新的在前面。 */
 export const matchFiles = async (token: string, matchId: string): Promise<MatchFile[]> =>
   (await api<List<MatchFile>>(token, `${API}/files?${new URLSearchParams({ q: videoQuery(matchId), fields: "files(id,name,size,appProperties)", orderBy: "createdTime desc", pageSize: "50" })}`)).files;
-const uploaded = async (token: string, matchId: string): Promise<DriveFile[]> => onlyVideos(await matchFiles(token, matchId));
+const uploaded = async (token: string, matchId: string): Promise<DriveFile[]> => onlyVideos(await matchFiles(token, matchId)).map(withConsent);
+
+/** 上傳的人勾了「球員都同意」：時間記在 Drive 那支影片的 appProperties（不用改資料庫）。回傳記下的時間。 */
+export async function markConsent(token: string, id: string): Promise<string> {
+  const at = new Date().toISOString();
+  await api(token, `${API}/files/${encodeURIComponent(id)}?fields=id`, { ...json({ appProperties: { potatoConsent: at } }), method: "PATCH" });
+  return at;
+}
 
 /** 讀一個追蹤結果（幾十到一百多 MB，邊下載邊讀）。 */
 export async function readResult(token: string, id: string): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
@@ -124,7 +131,7 @@ export async function dropNote(token: string, id: string): Promise<void> {
 }
 
 /** 檢查空間、建好資料夾，向 Google 要一個「可以分段傳、斷線可以接著傳」的網址（一週內有效）。 */
-export async function startUpload(token: string, matchId: string, file: File): Promise<string> {
+export async function startUpload(token: string, matchId: string, file: File, consented: string): Promise<string> {
   const about = await api<{ storageQuota: { limit?: string; usage?: string } }>(token, `${API}/about?fields=storageQuota(limit,usage)`);
   const full = spaceProblem(about.storageQuota, file.size);
   if (full) throw new DriveError(full);
@@ -132,7 +139,7 @@ export async function startUpload(token: string, matchId: string, file: File): P
   let r: Response;
   try {
     r = await fetch(`${UPLOAD}?uploadType=resumable&fields=id,name,size`, {
-      ...json({ name: file.name, parents: [parent], appProperties: { potatoMatch: matchId } }),
+      ...json({ name: file.name, parents: [parent], appProperties: { potatoMatch: matchId, potatoConsent: consented } }),
       headers: {
         Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=UTF-8",
         "X-Upload-Content-Type": file.type || "video/mp4", "X-Upload-Content-Length": String(file.size),
@@ -164,7 +171,7 @@ export async function sendFile(session: string, file: File, signal: AbortSignal,
         : { method: "PUT", headers: { "Content-Range": contentRange(at, end, file.size) }, body: file.slice(at, end), signal });
     } catch { /* 斷線或暫停：下面處理 */ }
     if (r && (r.status === 200 || r.status === 201)) {
-      const done = (await r.json()) as DriveFile;
+      const done = (await r.json()) as DriveFile;      // 回來的只有 id、name、size；同意的時間由呼叫的人補上
       if (Number(done.size) !== file.size) throw new DriveError("上傳後的大小不對，請重新上傳。");
       onProgress(file.size);
       return done;

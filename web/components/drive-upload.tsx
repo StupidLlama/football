@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { pingCloud, startCloudJob } from "@/lib/api";
 import { DRIVE_FOLDER, enoughTime, fileProblem, progressText, readStored, sizeText, type DriveGrant } from "@/lib/drive";
-import { DriveError, askDrive, sendFile, startUpload, stillThere, switchDrive, uploadedBefore, uploadedFor, type DriveFile } from "@/lib/drive-client";
+import { DriveError, askDrive, markConsent, sendFile, startUpload, stillThere, switchDrive, uploadedBefore, uploadedFor, type DriveFile } from "@/lib/drive-client";
 import { driveAccount } from "@/lib/drive-account";
 import { startsAlone } from "@/lib/analyse";
 import { quotaProblem, quotaText, type CloudQuota } from "@/lib/cloud";
 import { message } from "@/lib/status";
 import type { MatchVideo } from "@/lib/video";
 import { useLeaveGuard } from "./back-button";
+import { ConsentTick } from "./consent-tick";
 import { useToast } from "./ui";
 
 /** 影片幾秒（瀏覽器只讀檔頭，不會把整支讀完）；這種格式瀏覽器讀不懂（mkv 之類）就是 null。 */
@@ -47,6 +48,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
   const grant = useRef<DriveGrant | null>(null);
   const stored = useRef<DriveFile | null>(null);
   const [kept, setKept] = useState<DriveFile | null>(null);      // 之前就在 Drive 的那支：不用再選檔案、不用再上傳
+  const [agree, setAgree] = useState(false);                     // 這一次勾了「球員都同意」
   const memory = `fap.drive.${matchId}`;
   const [account, setAccount] = useState("");
   useEffect(() => { if (step === "pick" || step === "ready") setAccount(driveAccount()); }, [step]);
@@ -56,7 +58,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
   const remember = (f: DriveFile | null) => {
     setKept(f);
     try {
-      if (f) localStorage.setItem(memory, JSON.stringify({ id: f.id, name: f.name, size: String(f.size) })); else localStorage.removeItem(memory);
+      if (f) localStorage.setItem(memory, JSON.stringify({ id: f.id, name: f.name, size: String(f.size), ...(f.consented ? { consented: f.consented } : {}) })); else localStorage.removeItem(memory);
     } catch { /* 無痕模式：這次用得到，下次要重選 */ }
   };
   useEffect(() => () => control.current?.abort(), []);
@@ -64,7 +66,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
   const pick = async (f: File | undefined) => {
     session.current = null;
     stored.current = null;
-    setSent(0); setFile(null); setSeconds(null); setStep("pick");
+    setSent(0); setFile(null); setSeconds(null); setStep("pick"); setAgree(false);
     if (!f) return;
     const problem = fileProblem(f.name, f.size, new Uint8Array(await f.slice(0, 12).arrayBuffer()));
     setNote(problem ?? "");
@@ -82,8 +84,8 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
   };
 
   const start = async () => {
-    const video = stored.current ?? kept;
-    if (!video) return;
+    let video = stored.current ?? kept;
+    if (!video || (!video.consented && !agree)) return;
     const back: Step = stored.current ? "ready" : "pick";
     setNote("");
     try {
@@ -100,7 +102,9 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
         setStep("pick");
         return;
       }
+      if (!video.consented) video = { ...video, consented: await markConsent(grant.current.token, video.id) };
       stored.current = video;
+      if (cloud) remember(video);
       await begin(video, grant.current);
     } catch (e) {
       setNote(e instanceof DriveError ? e.message : "沒有成功，請再試一次。");
@@ -111,7 +115,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
   // 選了比賽、影片已經在 Drive → 不用再按一次。只試一次；Google 的視窗被擋掉的話，下面還有按鈕
   const began = useRef(false);
   useEffect(() => {
-    if (began.current || !startsAlone(auto, cloud, kept !== null, video)) return;
+    if (began.current || !startsAlone(auto, cloud, kept !== null && !!kept.consented, video)) return;   // 還沒勾過同意的影片不會自己開始
     began.current = true;
     void start();
   });
@@ -128,6 +132,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
       if (!found) { setNote("你的 Google Drive 裡沒有這場的影片，請選影片上傳。"); setStep("pick"); return; }
       remember(found);
       stored.current = found;
+      if (!found.consented) { setStep("ready"); return; }       // 舊的影片沒勾過同意：先勾再按開始
       await begin(found, grant.current);
     } catch (e) {
       setNote(e instanceof DriveError ? e.message : "沒有成功，請再試一次。");
@@ -136,7 +141,8 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
   };
 
   const run = async () => {
-    if (!file) return;
+    if (!file || !agree) return;
+    const consented = new Date().toISOString();
     const c = new AbortController();
     control.current = c;
     setNote("");
@@ -150,7 +156,8 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
         const { token } = grant.current, answer = await alive;
         if (answer && answer.status !== "ok") { setNote(`${message(answer)}影片還沒上傳。`); setStep("pick"); return; }
         done = await uploadedBefore(token, matchId, file);
-        if (!done) session.current = await startUpload(token, matchId, file);
+        if (done && !done.consented) done = { ...done, consented: await markConsent(token, done.id) };
+        if (!done) session.current = await startUpload(token, matchId, file, consented);
       }
       if (!done && session.current) {
         setStep("sending");
@@ -162,6 +169,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
           setSent(n);
           setLabel(progressText(n, file.size, n - first, Date.now() - start));
         });
+        done = { ...done, consented };
       }
       if (done) {
         stored.current = done;
@@ -187,7 +195,8 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
       {kept && !file && step === "pick" && (
         <div className="stack" style={{ gap: 6 }}>
           <p style={{ margin: 0, overflowWrap: "anywhere" }}>✓ <b>{kept.name}</b>（{sizeText(Number(kept.size))}）已經在你的 Google Drive，不用再上傳。</p>
-          <div><button type="button" className="btn btn-main" disabled={short !== null} onClick={() => void start()}>{video?.status === "done" ? "重新分析這一支" : "開始分析這一支"}</button></div>
+          {!kept.consented && <ConsentTick checked={agree} onChange={setAgree} />}
+          <div><button type="button" className="btn btn-main" disabled={short !== null || (!kept.consented && !agree)} onClick={() => void start()}>{video?.status === "done" ? "重新分析這一支" : "開始分析這一支"}</button></div>
         </div>
       )}
       {(step === "pick" || step === "stopped") && (
@@ -205,7 +214,8 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
       )}
       {file && step === "pick" && (
         <div className="stack" style={{ gap: 6 }}>
-          <button type="button" className="btn btn-main" disabled={short !== null} onClick={() => void run()}>{cloud ? "上傳並開始分析" : "上傳到我的 Google Drive"}（{sizeText(file.size)}）</button>
+          <ConsentTick checked={agree} onChange={setAgree} />
+          <button type="button" className="btn btn-main" disabled={short !== null || !agree} onClick={() => void run()}>{cloud ? "上傳並開始分析" : "上傳到我的 Google Drive"}（{sizeText(file.size)}）</button>
           <p className="faint" style={{ margin: 0, fontSize: 13 }}>
             {cloud && "影片會先放到你自己的 Google Drive，再由雲端分析。"}會跳出 Google 視窗請你允許。我們只看得到這個網站放進去的檔案，看不到你 Drive 裡的其他東西。
           </p>
@@ -242,8 +252,9 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
       {step === "starting" && <p style={{ margin: 0 }}>影片在你的 Drive 了，正在請雲端開始…</p>}
       {step === "ready" && (
         <div className="stack" style={{ gap: 6 }}>
-          <p style={{ margin: 0 }}>✓ 影片上傳好了，再按一下就開始分析。</p>
-          <button type="button" className="btn btn-main" disabled={short !== null} onClick={() => void start()}>開始分析</button>
+          <p style={{ margin: 0 }}>✓ 影片在你的 Google Drive 了，再按一下就開始分析。</p>
+          {!(stored.current ?? kept)?.consented && <ConsentTick checked={agree} onChange={setAgree} />}
+          <button type="button" className="btn btn-main" disabled={short !== null || (!(stored.current ?? kept)?.consented && !agree)} onClick={() => void start()}>開始分析</button>
         </div>
       )}
       {step === "done" && file && (

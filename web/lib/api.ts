@@ -623,7 +623,8 @@ async function callAnalyse<T extends RpcResult>(body: object): Promise<T | RpcRe
 }
 
 /** v3.3 請雲端開始分析 Drive 裡的影片。 */
-export const startCloudJob = (match: string, file: string, google: string): Promise<RpcResult> => callAnalyse({ match, file, google });
+/** consent：上傳的人勾了「影片裡的球員都同意」；沒勾伺服器不收。 */
+export const startCloudJob = (match: string, file: string, google: string): Promise<RpcResult> => callAnalyse({ match, file, google, consent: true });
 
 /** v3.3 分析跑完時 Google 的允許已經過期，結果先留在雲端：請雲端現在放進 Drive。saved = 真的有一份在等。 */
 export const collectResult = (match: string, video: string, file: string, google: string): Promise<RpcResult & { saved?: boolean }> =>

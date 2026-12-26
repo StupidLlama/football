@@ -34,15 +34,26 @@ export function parseCallback(hash: string): DriveAnswer {
 /** Google 給的權杖和到期時間（毫秒）。 */
 export type DriveGrant = { token: string; until: number };
 /** 上傳完記在瀏覽器裡的那一支（只有檔案編號、檔名、大小；權杖不存）：重新整理以後不用再選一次檔案。 */
-export type Stored = { id: string; name: string; size: string };
+/** consented = 上傳的人勾「球員都同意」的時間（Drive 檔案的 appProperties potatoConsent）；沒有就是還沒勾過。 */
+export type Stored = { id: string; name: string; size: string; consented?: string };
 export function readStored(text: string | null): Stored | null {
   try {
     const d = JSON.parse(text ?? "null");
-    return /^[A-Za-z0-9_-]{10,200}$/.test(d?.id) && typeof d.name === "string" && typeof d.size === "string" && /^\d+$/.test(d.size) ? { id: d.id, name: d.name, size: d.size } : null;
+    if (!(/^[A-Za-z0-9_-]{10,200}$/.test(d?.id) && typeof d.name === "string" && typeof d.size === "string" && /^\d+$/.test(d.size))) return null;
+    return { id: d.id, name: d.name, size: d.size, ...(consentTime(d.consented) ? { consented: d.consented } : {}) };
   } catch { return null; }
 }
+/** 同意的時間（ISO 格式）才算數。 */
+export const consentTime = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(v);
+/** Drive 回來的檔案 → 記在瀏覽器的樣子（帶上有沒有勾過同意）。 */
+export function withConsent(f: Stored & { appProperties?: { potatoConsent?: string } }): Stored {
+  const at = f.appProperties?.potatoConsent;
+  return { id: f.id, name: f.name, size: String(f.size), ...(consentTime(at) ? { consented: at } : {}) };
+}
+/** 勾選框的字（上傳和開始分析前都要勾）。 */
+export const CONSENT_TEXT = "我確認影片裡的球員都同意拿來分析；未滿 18 歲的，已經取得他們父母或法定代理人的同意。";
 /** Drive 裡屬於一場比賽的檔案：影片（沒有標種類），和雲端放回來的追蹤結果（potatoKind = stitched）。最新的在前面。 */
-export type MatchFile = Stored & { appProperties?: { potatoKind?: string; potatoVideo?: string; potatoRun?: string } };
+export type MatchFile = Stored & { appProperties?: { potatoKind?: string; potatoVideo?: string; potatoRun?: string; potatoConsent?: string } };
 export const onlyVideos = (files: MatchFile[]) => files.filter((f) => !f.appProperties?.potatoKind);
 /** 這一次分析（run）的影片和追蹤結果。結果還沒放進 Drive 就是 null。沒有標是哪一次的舊檔案，拿最新的那份。 */
 export function pairOf(files: MatchFile[], run: string): { video: MatchFile; result: MatchFile | null } | null {
