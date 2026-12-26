@@ -172,4 +172,4 @@ update public.cloud_settings set enabled = false where id;     -- 全部關掉
 
 - 熱區圖：比賽頁的球場圖上面按「熱區圖」。用現在的 .stitched.csv 就看得到，不用重新分析。
 - 被前面的人擋住的人畫成虛線圈，也不用重新分析；「比較不會換人」要重新分析才有。
-- **合併到 main 前**：在 Colab（或有 NVIDIA 顯示卡的電腦）用 117093、128058 跑 `analysis/follow_eval.py`，v3.3 那一行的 HOTA 要比 v3.2 高、「每場要修」不能多一成以上；117093 沒贏（HOTA 低 0.7，要修的少 17%），而且 `people_every` 改成 1 更差；128058 跑完再決定要不要整個改回 v3.2 的做法。
+- **合併到 main 前**：在 Colab（或有 NVIDIA 顯示卡的電腦）用 117093、128058 跑 `analysis/follow_eval.py`，v3.3 那一行的 HOTA 要比 v3.2 高、「每場要修」不能多一成以上；117093 沒贏（HOTA 低 0.7，要修的少 17%），而且 `people_every` 改成 1 更差；128058 贏了（HOTA 高 1.8）。要不要留著 v3.3 的做法等 Evan 決定。
