@@ -51,6 +51,15 @@ def test_only_one_ball_at_a_time_and_nothing_in_nothing_out():
     assert find_ball([], [], ASPECT) == [] and find_ball([_ball(0, .5, .5)], [], ASPECT) == []
 
 
+def test_a_mark_that_never_moves_only_counts_next_to_a_moving_ball():
+    glint = [_ball(20 + v * 6 + i * STEP, 0.7, 0.4, 0.6) for v in range(4) for i in range(8)]      # 草地亮點：每隔幾秒閃一下，模型以為是球
+    waiting = [_ball(0.96 + i * STEP, 0.15, 0.6, 0.6) for i in range(12)]                          # 自由球：先停著，再踢出去
+    kick = _pass(1.92, 1.6, 0.15, 0.45, 0.6, 0.7)
+    out = find_ball(glint + waiting + kick, _people(45), ASPECT)
+    assert not [d for d in out if d.t >= 20]
+    assert len([d for d in out if d.t < 1.9]) >= 10 and len([d for d in out if 1.9 < d.t < 4]) >= 15
+
+
 def test_settings_match_the_rules():
     on, rules, seeing = load_ball()
     assert on and isinstance(rules, BallRules) and set(seeing) == {"every_s", "conf", "brighter"}

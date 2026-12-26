@@ -7,7 +7,8 @@
 2. 一直出現在同一個地方的不要（備用球、草地反光、旗子）。
 3. 照「速度差不多」把前後格的點接成一段一段（run）。
 4. 每一段打分數：YOLO 認過幾次、是不是比人跑得快、是不是在人的框裡面跟著人動。
-5. 一次只有一顆球：挑出時間不重疊、前後接得上、總分最高的那一串。
+5. 從頭到尾都沒動過的一段，前後要接著「會動的球」才算（要發的自由球、停下來的球）；不然就是草地上的亮點。
+6. 一次只有一顆球：挑出時間不重疊、前後接得上、總分最高的那一串。
 
 長度的單位都用「那個位置的人有多高」，遠近不同的球才能用同一套門檻。門檻在 config/settings.toml 的 [ball]。
 """
@@ -44,6 +45,7 @@ class BallRules:
     min_spots: int = 4
     min_score: float = 3.0       # 一段球要這麼多分才算（接在上一段後面的不用）
     join_s: float = 1.2          # 跟上一段隔幾秒以內算「接著」
+    still: float = 0.5           # 整段都在幾個人高的範圍裡 = 沒動過
 
 
 @dataclass
@@ -103,7 +105,7 @@ def find_ball(spots: list[Spot], people: list[Detection], aspect: float, rules: 
     runs = _link(frames, times, aspect, tall, rules)
     for r in runs:
         r.score = _score(r, boxes, aspect, tall, rules)
-    best = _chain([r for r in runs if r.score > 0], aspect, tall, rules)
+    best = _chain(_moved([r for r in runs if r.score > 0], aspect, tall, rules), aspect, tall, rules)
     return [Detection(s.t, i + 1, BALL, round(s.x, 5), round(s.y, 5), round(s.w, 5), round(s.h, 5), round(s.conf, 3))
             for i, r in enumerate(best) for s in r.spots]
 
@@ -211,6 +213,30 @@ def _score(run: Run, boxes: dict[float, list[Detection]], aspect: float, tall, r
     return 2.5 * seen * (1 - 0.7 * inside) + (0.5 * free * (fast - 1) if fast > 1 else 0.0)
 
 
+def _joined(a: Spot, b: Spot, aspect: float, tall, rules: BallRules) -> bool:
+    """b 是不是剛好接在 a 後面（時間、位置都接得上）。"""
+    gap = b.t - a.t
+    far = hypot((b.x - a.x) * aspect, b.y - a.y) / tall((a.y + b.y) / 2)
+    return 0 < gap <= rules.join_s and far <= 0.5 + rules.runner * gap
+
+
+def _moved(runs: list[Run], aspect: float, tall, rules: BallRules) -> list[Run]:
+    """沒動過的那幾段，要直接或一段接一段連到會動的球才留下來。模型偶爾會把草地上的亮點每隔幾秒認成球，那種點永遠不會動。"""
+    def moves(r: Run) -> bool:
+        a, unit = r.spots[0], tall(r.spots[0].y)
+        return any(hypot((s.x - a.x) * aspect, s.y - a.y) > rules.still * unit for s in r.spots)
+
+    keep = [moves(r) for r in runs]
+    todo = [r for r, k in zip(runs, keep) if k]
+    while todo:
+        m = todo.pop()
+        for i, r in enumerate(runs):
+            if not keep[i] and (_joined(m.spots[-1], r.spots[0], aspect, tall, rules) or _joined(r.spots[-1], m.spots[0], aspect, tall, rules)):
+                keep[i] = True
+                todo.append(r)
+    return [r for r, k in zip(runs, keep) if k]
+
+
 def _chain(runs: list[Run], aspect: float, tall, rules: BallRules) -> list[Run]:
     """挑一串：時間不重疊。每多一段要付 min_score 分；剛好接在上一段後面的（時間、位置都接得上）不用付，
     所以沒把握的短片段只有在「夾在兩段球中間」時才會被留下來。中間的距離球飛不到，要扣很多分。"""
@@ -227,7 +253,7 @@ def _chain(runs: list[Run], aspect: float, tall, rules: BallRules) -> list[Run]:
             far = hypot((b.x - a.x) * aspect, b.y - a.y) / tall((a.y + b.y) / 2)
             if far > rules.fastest * gap + 1:
                 cost = rules.min_score + 8.0
-            elif gap <= rules.join_s and far <= 0.5 + rules.runner * gap:
+            elif _joined(a, b, aspect, tall, rules):
                 cost = 0.0
             else:
                 cost = rules.min_score
