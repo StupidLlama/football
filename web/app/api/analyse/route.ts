@@ -51,10 +51,9 @@ export async function POST(req: Request) {
   });
 
   if (check) {
-    const m = await db.from("matches").select("team_id").eq("id", check.match).maybeSingle();
-    if (m.error) return json({ status: "error", detail: "請重新登入後再試" }, 401);
-    const may = m.data ? await db.rpc("can_manage", { t: m.data.team_id }) : null;
-    if (may?.data !== true) return json({ status: "forbidden" }, 403);
+    const may = await db.rpc("is_admin");        // 只有網站管理員：測試不算在球隊額度裡，不能讓大家一直按
+    if (may.error) return json({ status: "error", detail: "請重新登入後再試" }, 401);
+    if (may.data !== true) return json({ status: "forbidden" }, 403);
     const { code, data } = await ask(cloud, check.drive ? { check: true, file_id: check.drive.file, google: check.drive.google } : { check: true });
     if (data.status !== "ok") return json({ status: "error", detail: cloudProblem(code) }, 502);
     return json({ status: "ok", drive: String(data.drive ?? ""), reply: String(data.reply ?? ""), site: data.site === true });

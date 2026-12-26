@@ -1,4 +1,4 @@
-// v3.3 跟 Google 說話的部分（只在瀏覽器跑）。權杖只放在記憶體：不存 localStorage、不送到我們的伺服器。
+// v3.3 跟 Google 說話的部分（只在瀏覽器跑）。權杖只放在記憶體，不存 localStorage；只有開始雲端分析時會經過我們的伺服器交給雲端（不存、不寫進紀錄）。
 import {
   CHANNEL, CHUNK, DRIVE_FOLDER, answerText, authUrl, backoff, contentRange, enoughTime, folderQuery, nextOffset, onlyVideos, spaceProblem, videoQuery,
   type DriveAnswer, type DriveGrant, type MatchFile, type Stored,

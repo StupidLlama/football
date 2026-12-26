@@ -30,14 +30,15 @@ def with_code(image: modal.Image) -> modal.Image:
     return image
 
 
+# 版本寫死（跟測試時用的一樣）：套件的新版本要先試過才換，不會在 deploy 時偷偷換掉
 gpu_image = with_code(
     modal.Image.debian_slim(python_version="3.12")
     .apt_install("libgl1", "libglib2.0-0")
-    .pip_install("ultralytics", "lap", "scipy", "pandas")
+    .pip_install("ultralytics==8.4.254", "torch==2.16.0", "torchvision==0.29.2", "lap==0.5.14", "scipy==1.18.1", "pandas==3.1.2")
     .workdir("/app")
     .run_commands("python -c \"from ultralytics import YOLO; YOLO('yolo11s.pt')\"")
 )
-web_image = with_code(modal.Image.debian_slim(python_version="3.12").pip_install("fastapi[standard]", "pandas").workdir("/app"))
+web_image = with_code(modal.Image.debian_slim(python_version="3.12").pip_install("fastapi[standard]==0.168.5", "pandas==3.1.2").workdir("/app"))
 
 
 # gpu 是「先試前面的，排不到換後面的」。影片存在機器自己的硬碟，機器關掉就沒了。
