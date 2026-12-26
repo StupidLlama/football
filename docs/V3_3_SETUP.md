@@ -126,6 +126,8 @@ py -m modal volume put football-potato-models <ball_net.pt 的位置> /ball_net.
 py -m modal deploy infra/cloud/service.py
 ```
 
+在 Git Bash 裡要先加 `MSYS_NO_PATHCONV=1`，不然 `/ball_net.pt` 會被改成 `C:/Program Files/Git/ball_net.pt`（用 `modal volume ls` 檢查）。
+
 不想用了：`py -m modal volume rm football-potato-models /ball_net.pt`，下一次分析就會用原本的找法。
 
 ## 4. 每隊的雲端額度（0022）
