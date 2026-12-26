@@ -294,6 +294,8 @@ export function MatchMap({ matchId, videoId, fileName, tracks, our, onMoved }: {
   const labelOf = useCallback((d: Dot) => { if (d.team === "referee") return "R"; if (d.keeper) return "GK"; const p = playerOf(d.no); if (!p && d.assistant) return "AR"; const place = spotNames ? placeOf(d.no) : null; return place ? place : p ? String(p.jersey_number ?? p.name.slice(0, 1)) : String(d.no); }, [playerOf, spotNames, placeOf]);
 
   const seek = (t: number) => { const el = video.current; if (!el) return; el.currentTime = t; setTime(t); };
+  /** 前後跳幾秒：從影片真正的時間算，畫面上的時間可能慢一點點（剛按播放、連按兩下的時候）。 */
+  const jump = (s: number) => { const el = video.current; if (el) seek(Math.max(0, Math.min(length || Infinity, el.currentTime + s))); };
   const toggle = () => { const el = video.current; if (!el) return; if (el.paused) void el.play().catch(() => setProblem("這個瀏覽器播不了這支影片")); else el.pause(); };
   const known = our === "A" || our === "B";
   const manage = isCoach && !archived;
@@ -359,7 +361,7 @@ export function MatchMap({ matchId, videoId, fileName, tracks, our, onMoved }: {
     </div>
   );
   const controls = (
-    <PlayBar playing={playing} time={time} length={length} speed={speed} onToggle={toggle} onSeek={seek}
+    <PlayBar playing={playing} time={time} length={length} speed={speed} onToggle={toggle} onSeek={seek} onJump={jump}
              onSpeed={(x) => { if (video.current) video.current.playbackRate = x; }} />
   );
 
@@ -458,7 +460,7 @@ export function MatchMap({ matchId, videoId, fileName, tracks, our, onMoved }: {
                if (on.closest("input,select") || (!arrow && (e.key !== " " || on.closest("button,summary,a")))) return;
                e.preventDefault();
                if (!arrow) toggle();
-               else seek(Math.max(0, Math.min(length || 0, time + (e.key === "ArrowLeft" ? -5 : 5))));
+               else jump(e.key === "ArrowLeft" ? -5 : 5);
              }}>
           <div className="stack" style={{ gap: 8 }}>
             {frame(

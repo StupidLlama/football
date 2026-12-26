@@ -16,25 +16,24 @@ function JumpIcon({ forward }: { forward: boolean }) {
   );
 }
 
-export function PlayBar({ playing, time, length, speed, onToggle, onSeek, onSpeed }: {
-  playing: boolean; time: number; length: number; speed: number; onToggle: () => void; onSeek: (t: number) => void; onSpeed: (s: number) => void;
+export function PlayBar({ playing, time, length, speed, onToggle, onSeek, onJump, onSpeed }: {
+  playing: boolean; time: number; length: number; speed: number; onToggle: () => void; onSeek: (t: number) => void; onJump: (seconds: number) => void; onSpeed: (s: number) => void;
 }) {
   const end = length || 1, at = Math.min(time, end);
-  const go = (t: number) => onSeek(Math.max(0, Math.min(length || t, t)));
   return (
     <div className="play-bar">
       <input type="range" min={0} max={end} step={0.1} value={at} aria-label="影片時間" aria-valuetext={clock(time)}
              style={{ background: `linear-gradient(to right, var(--blue-2) ${(at / end) * 100}%, var(--line-2) 0)` }} onChange={(e) => onSeek(Number(e.target.value))} />
       <span className="num play-time">{clock(time)} <span className="faint">/ {clock(length)}</span></span>
       <div className="play-keys">
-        <button type="button" className="play-jump" aria-label="倒退 5 秒" title="倒退 5 秒（← 鍵）" onClick={() => go(time - 5)}><JumpIcon forward={false} /></button>
+        <button type="button" className="play-jump" aria-label="倒退 5 秒" title="倒退 5 秒（← 鍵）" onClick={() => onJump(-5)}><JumpIcon forward={false} /></button>
         <button type="button" className="play-main" aria-label={playing ? "暫停" : "播放"} title={playing ? "暫停（空白鍵）" : "播放（空白鍵）"} onClick={onToggle}>
           <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden focusable="false" fill="currentColor">
             {playing ? <><rect x="6.5" y="4.5" width="5.5" height="19" rx="1.6" /><rect x="16" y="4.5" width="5.5" height="19" rx="1.6" /></>
               : <path d="M9 5.4c0-1.3 1.4-2 2.5-1.4l12 8.6c.9.7.9 2 0 2.7l-12 8.6C10.4 24.6 9 23.9 9 22.6z" />}
           </svg>
         </button>
-        <button type="button" className="play-jump" aria-label="快轉 5 秒" title="快轉 5 秒（→ 鍵）" onClick={() => go(time + 5)}><JumpIcon forward /></button>
+        <button type="button" className="play-jump" aria-label="快轉 5 秒" title="快轉 5 秒（→ 鍵）" onClick={() => onJump(5)}><JumpIcon forward /></button>
       </div>
       <select className="field play-speed" aria-label="播放速度" value={speed} onChange={(e) => onSpeed(Number(e.target.value))}>
         {SPEEDS.map((s) => <option key={s} value={s}>{s} 倍</option>)}
