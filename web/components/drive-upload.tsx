@@ -76,7 +76,9 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
   };
 
   /** 影片在 Drive 了 → 請雲端開始。失敗就留在 ready，可以再按，不用重新上傳。 */
+  const began = useRef(false);      // 這一頁開始過了：下面的「自己開始」不要再來一次
   const begin = async (video: DriveFile, g: DriveGrant) => {
+    began.current = true;
     setStep("starting");
     const r = await startCloudJob(matchId, video.id, g.token);
     if (r.status === "ok") { setStep("done"); await onStarted(); }
@@ -113,7 +115,6 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
   };
 
   // 選了比賽、影片已經在 Drive → 不用再按一次。只試一次；Google 的視窗被擋掉的話，下面還有按鈕
-  const began = useRef(false);
   useEffect(() => {
     if (began.current || !startsAlone(auto, cloud, kept !== null && !!kept.consented, video)) return;   // 還沒勾過同意的影片不會自己開始
     began.current = true;
@@ -142,6 +143,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
 
   const run = async () => {
     if (!file || !agree) return;
+    began.current = true;
     const consented = new Date().toISOString();
     const c = new AbortController();
     control.current = c;
