@@ -204,6 +204,13 @@
 - 0022：`cloud_settings`、`cloud_runs` 開 RLS、沒有任何規則、從 anon 和 authenticated 收回（只給函式用）；`start_cloud_job`、`get_cloud_quota` 是 security definer、固定 `search_path`、別隊回 `not_found`、只有 `can_manage`；同時按兩次用 advisory lock 排隊；`cloud_usage`、`cloud_run_track` 不給任何人直接呼叫。雲端跑的分析不能 `renew_video_token`（不然可以自己回報「失敗」不扣額度）。`cloud_runs` 沒有人名、帳號、檔名，所以不放進 `export_my_data`。給 anon 的函式還是只有 `get_shared_lineup`、`report_video_job`。
 - 外部服務的保存（Modal 官方文件 `security`、`data-residency`，2026-12-26 讀）：呼叫的內容（含 Google 暫時允許，1 小時後失效；分析權杖做完就刪）最多 7 天；`spawn` 的內容和 Volume 放美國；機器沒指定地區時在全球任一處。這些都寫進隱私權政策，`POLICY_VERSION` 升版。
 
+**這一輪改的（都已經在 `v3.3` 分支）**
+- 網站套件：Next.js 更新到 16.5.3（安全更新），先做成 v3.2.1 上線（main `82befcb`），再合併進 v3.3。
+- 「測試連線」原本只有畫面藏起來，現在伺服器也檢查是不是網站管理員。
+- 雲端機器的套件版本寫死，不會哪天自己換成新版。
+- 雲端分析的紀錄不印影片檔名（Modal 的紀錄放在美國）。
+- 登出時清掉所有 `fap.drive.*`（上次用的 Google 帳號、每場上傳過的影片編號、檔名、大小）。`fap.roles.*`、`fap.pitch.*` 刻意留著（手動標的只存在那裡），政策有寫。
+
 **上線前要做（設定，不是程式）**
 - Google 驗證平台：OAuth 同意畫面要改成「正式版」（In production），並填隱私權政策網址（`/privacy`）；不然只有列出的測試使用者能按允許。
 - `MODAL_START_URL`、`MODAL_KEY`、`MODAL_SECRET`、`NEXT_PUBLIC_GOOGLE_CLIENT_ID` 要等新政策上線才放 Vercel。
