@@ -7,6 +7,11 @@
     python -m analysis.train_ball train --data D:/ball --hours 6     # 訓練；中斷後再跑同一行會接著練
     python -m analysis.train_ball test  --data D:/ball               # 期末考：沒看過的 8 段打分數
 
+換球場就認錯（12-26）→ 別的球場的影片也要拿來練。不用人標：現在的找法（infra/video/ball.py）找到的很少，但幾乎都對，就當教材：
+
+    python -m analysis.train_ball label --data D:/ball --video D:/clips/117093.mp4             # 自己標，存在 more/
+    python -m analysis.train_ball label --data D:/ball --video D:/clips/118577.mp4 --exam      # 標好但不練，只拿來考
+
 存在 --data 資料夾：ball_net.pt（沒看過的影片上分數最好的那一版）、last.pt（接著練用）、log.csv。不要放進 repo。
 """
 import argparse
@@ -104,6 +109,92 @@ def get(data: Path) -> None:
 
 # ---------- 資料 ----------
 
+# 自己標的影片（more/*.json）切成 30 秒一段，名字像「117093@750」= 第 750 格開始的那一段。其他名字是 SoccerTrack v1。
+PART = 750
+_MORE: dict[Path, dict] = {}
+
+
+def _own(data: Path, name: str) -> tuple[dict, int] | None:
+    """(這支影片的標註, 從第幾格開始)；不是自己標的就回 None。"""
+    if "@" not in name:
+        return None
+    stem, at = name.rsplit("@", 1)
+    file = data / "more" / f"{stem}.json"
+    if file not in _MORE:
+        d = json.loads(file.read_text(encoding="utf-8"))
+        _MORE[file] = d | {"balls": {int(k): v for k, v in d["balls"].items()}, "feet": {int(k): v for k, v in d["feet"].items()}}
+    return _MORE[file], int(at)
+
+
+def video_of(data: Path, name: str) -> tuple[Path, int]:
+    """(影片檔, 這一段從第幾格開始)"""
+    own = _own(data, name)
+    return (Path(own[0]["video"]), own[1]) if own else (data / "videos" / f"{name}.mp4", 0)
+
+
+def notes(data: Path, name: str) -> tuple[list, list]:
+    """(每一格球的中心和直徑，不知道是 None；每一格球員的腳)"""
+    own = _own(data, name)
+    if not own:
+        path = data / "annotations" / f"{name}.csv"
+        return balls(path), people(path)
+    d, at = own
+    n = min(PART, d["frames"] - at)
+    return [d["balls"].get(at + i) for i in range(n)], [d["feet"].get(at + i, []) for i in range(n)]
+
+
+def more(data: Path, exam: bool = False) -> list[str]:
+    """自己標的影片：每一段至少要有 10 格知道球在哪。"""
+    out = []
+    for file in sorted((data / "more").glob("*.json")):
+        d, _ = _own(data, f"{file.stem}@0")
+        if d["exam"] == exam:
+            out += [f"{file.stem}@{a}" for a in range(0, d["frames"], PART) if sum(a <= k < a + PART for k in d["balls"]) >= 10]
+    return out
+
+
+def label(data: Path, video: Path, exam: bool, model: str) -> None:
+    """用現在的找法標一支影片：只留它有把握、連成一段的球。固定的鏡頭才行。要有顯示卡（4 分鐘的影片約 4 分鐘）。"""
+    from domain.ball import find_ball
+    from domain.tracking import PLAYER
+    from infra.config import load_ball, load_tracking
+    from infra.video.ball import BallFinder
+    from infra.video.tracker import track
+    _, rules, seeing = load_ball()
+    trules, tools = load_tracking()
+    finder = BallFinder(model, **seeing)
+    who = [d for d in track(str(video), trules.sample_fps, model, int(tools["imgsz"]), float(tools["conf"]), None, tracker="", watch=finder.look) if d.kind == PLAYER]
+    cap = cv2.VideoCapture(str(video))
+    W, H, fps, n = (cap.get(k) for k in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS, cv2.CAP_PROP_FRAME_COUNT))
+    cap.release()
+    found = [(round(b.t * fps), [round(b.x * W, 1), round(b.y * H, 1), round(max(3.0, b.w * W, b.h * H), 1)]) for b in find_ball(finder.done(), who, W / H, rules)]
+    where = lessons(found)
+    feet: dict[int, list] = {}
+    for d in who:
+        if d.conf >= 0.4:
+            feet.setdefault(round(d.t * fps), []).append([round(d.x * W), round((d.y + d.h * 0.4) * H)])
+    to = data / "more" / f"{video.stem}.json"
+    to.parent.mkdir(parents=True, exist_ok=True)
+    to.write_text(json.dumps({"video": str(video.resolve()), "exam": exam, "frames": int(n), "balls": where, "feet": feet}), encoding="utf-8")
+    print(f"{video.stem}：{int(n)} 格裡標了 {len(where)} 格的球（{'只拿來考' if exam else '拿來練'}）")
+
+
+def lessons(found: list[tuple[int, list[float]]]) -> dict[int, list[float]]:
+    """找到的球 → 教材。只差 1、2 格的中間補直線；一直停在同一個地方的不要（被風吹的燈、旗子）。"""
+    found = sorted(found)
+    where: dict[int, list[float]] = {}
+    for k, (i, b) in enumerate(found):
+        near = [c for j, c in found[max(0, k - 25):k + 26] if abs(j - i) <= 25]
+        if len(near) >= 5 and max(math.hypot(c[0] - b[0], c[1] - b[1]) for c in near) < 1.5 * b[2]:
+            continue
+        where[i] = b
+    for i, j in zip(sorted(where), sorted(where)[1:]):
+        for m in range(i + 1, j) if j - i <= 3 else ():
+            f = (m - i) / (j - i)
+            where[m] = [round(a + (b - a) * f, 1) for a, b in zip(where[i], where[j])]
+    return dict(sorted(where.items()))
+
+
 def balls(path: Path) -> list[tuple[float, float, float] | None]:
     """每一格球的中心和直徑（像素）；沒標的是 None。"""
     rows = list(csv.reader(path.open(encoding="utf-8")))
@@ -148,8 +239,10 @@ def empty_pitch(data: Path, name: str) -> np.ndarray:
     """這一段的背景（沒有人的球場），第一次算好存起來。"""
     file = data / "empty" / f"{name}.png"
     if not file.exists():
-        cap, some = cv2.VideoCapture(str(data / "videos" / f"{name}.mp4")), []
-        for i in range(750):
+        path, at = video_of(data, name)
+        cap, some = cv2.VideoCapture(str(path)), []
+        cap.set(cv2.CAP_PROP_POS_FRAMES, at)
+        for i in range(PART):
             if not cap.grab():
                 break
             if i % 50 == 25:
@@ -174,7 +267,8 @@ class Crops(IterableDataset):
     """一直從隨機的影片、隨機的時間拿連續 3 格，切成小塊（一半有球，一半沒有），打散後交出去。"""
 
     def __init__(self, data: Path, names: list[str], pool: int = 700):
-        self.data, self.names, self.pool = data, names, pool
+        self.data, self.names, self.pool = data, [n for n in names if "@" not in n], pool
+        self.own = [n for n in names if "@" in n]
 
     def __iter__(self):
         me = get_worker_info()
@@ -192,14 +286,17 @@ class Crops(IterableDataset):
                 yield item
 
     def _clip(self, rng: random.Random, nrng):
-        name = rng.choice(self.names)
-        notes = self.data / "annotations" / f"{name}.csv"
-        where, feet = balls(notes), people(notes)
+        # 自己標的影片少，但球場不一樣：一半的題目從那裡出
+        name = rng.choice(self.own if self.own and (not self.names or rng.random() < 0.5) else self.names)
+        path, at = video_of(self.data, name)
+        where, feet = notes(self.data, name)
         empty, hard = empty_pitch(self.data, name), hard_spots(self.data).get(name, [])
         # 每條自己只用 2 條執行緒解影片：不然 8 條 × 16 條搶同一顆 CPU，記憶體也會被吃光
-        cap = cv2.VideoCapture(str(self.data / "videos" / f"{name}.mp4"), cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, 2])
-        cap.set(cv2.CAP_PROP_POS_FRAMES, rng.choice((0, KEYFRAME, 2 * KEYFRAME)))   # 從關鍵格開始讀：跳到中間要先解前面兩百多格
-        first, odd = int(cap.get(cv2.CAP_PROP_POS_FRAMES)), rng.randrange(2)
+        cap = cv2.VideoCapture(str(path), cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, 2])
+        first, odd = rng.choice((0, KEYFRAME, 2 * KEYFRAME)), rng.randrange(2)       # 從關鍵格開始讀：跳到中間要先解前面兩百多格
+        if at and rng.random() < 0.5 or not any(where[first:first + KEYFRAME]):
+            first = max(0, rng.choice([i for i, b in enumerate(where) if b]) - KEYFRAME // 2)     # 自己標的有很多格不知道球在哪：挑有標的附近
+        cap.set(cv2.CAP_PROP_POS_FRAMES, at + first)
         gap, kept = rng.choice((1, 2, 2)), []                # 分析時每秒 12.5 格 = 隔 2 格
         for i in range(first, min(first + KEYFRAME, len(where))):
             ok, img = cap.read()
@@ -218,9 +315,10 @@ class Crops(IterableDataset):
 
     def _cut(self, frames, ball, feet, want: bool, rng: random.Random, nrng):
         H, W = frames[1].shape[:2]
+        wide = 6500 / W                                     # 別的影片沒那麼寬：縮放的範圍照寬度換算，球的大小才差不多
         if ball is None:                                    # 這一格沒標球：不知道有沒有，不能當「沒有球」教它
             return None
-        s = math.exp(rng.uniform(math.log(SCALE[0]), math.log(SCALE[1])))
+        s = math.exp(rng.uniform(math.log(SCALE[0] * wide), math.log(SCALE[1] * wide)))
         s = max(s, SMALLEST / ball[2])
         side = int(round(CROP / s))
         if side >= H:
@@ -232,7 +330,7 @@ class Crops(IterableDataset):
             x, y = rng.choice(feet)
             x0, y0 = x - rng.uniform(0.1, 0.9) * side, y - rng.uniform(0.1, 0.9) * side
         else:
-            x0, y0 = rng.uniform(0, W - side), rng.uniform(0.35 * H, H - side) if 0.35 * H < H - side else rng.uniform(0, H - side)
+            x0, y0 = rng.uniform(0, W - side), rng.uniform(0.35 * H, H - side) if wide < 1.2 and 0.35 * H < H - side else rng.uniform(0, H - side)
         x0, y0 = int(min(max(0, x0), W - side)), int(min(max(0, y0), H - side))
         crop = [cv2.resize(f[y0:y0 + side, x0:x0 + side], (CROP, CROP), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_LINEAR) for f in frames]
         if rng.random() < 0.1:
@@ -297,7 +395,9 @@ def score(model: BallNet, data: Path, names: list[str], device: str, every: int,
     n = found = shown = wrong = 0
     for name in names:
         empty = empty_pitch(data, name)
-        where, cap = balls(data / "annotations" / f"{name}.csv"), cv2.VideoCapture(str(data / "videos" / f"{name}.mp4"))
+        path, at = video_of(data, name)
+        where, cap = notes(data, name)[0], cv2.VideoCapture(str(path))
+        cap.set(cv2.CAP_PROP_POS_FRAMES, at)
         kept: list[np.ndarray] = []
         for i in range(len(where)):
             need = any((i + k) % every == 0 for k in range(-4, 5))
@@ -308,7 +408,7 @@ def score(model: BallNet, data: Path, names: list[str], device: str, every: int,
                 continue
             img = cap.retrieve()[1]
             s = width / img.shape[1]
-            kept = (kept + [cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)])[-5:]
+            kept = (kept + [img if s == 1 else cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)])[-5:]
             ball = where[i - 2] if i >= 4 else None
             if len(kept) < 5 or (i - 2) % every or ball is None:
                 continue
@@ -339,14 +439,17 @@ def _stay_awake() -> None:
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)
 
 
-def train(data: Path, hours: float, batch: int, workers: int, steps: int, check: int) -> None:
+def train(data: Path, hours: float, batch: int, workers: int, steps: int, check: int, start: Path | None = None) -> None:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     _stay_awake()
     names, unseen, _ = split(data)
+    own = more(data)
+    quiz, own = own[::6], [n for k, n in enumerate(own) if k % 6]          # 自己標的：每 6 段留 1 段當小考
+    names, speed = names + own, 6e-4 if start else 1.5e-3                  # 接著上一版練：步伐小一點，才不會把會的忘掉
     torch.backends.cudnn.benchmark = True
     model = BallNet().to(device)
     slow = BallNet().to(device)                              # 最近幾千步的平均，比較穩；存這一個
-    opt = torch.optim.AdamW(model.parameters(), lr=1.5e-3, weight_decay=1e-4)
+    opt = torch.optim.AdamW(model.parameters(), lr=speed, weight_decay=1e-4)
     scaler = torch.amp.GradScaler(device, enabled=device == "cuda")
     step, best, used = 0, -1.0, 0.0
     if (data / "last.pt").exists():
@@ -355,13 +458,15 @@ def train(data: Path, hours: float, batch: int, workers: int, steps: int, check:
         step, best, used = d["step"], d["best"], d["used"]
         print(f"接著第 {step} 步練")
     else:
+        if start:
+            model.load_state_dict(torch.load(start, map_location=device, weights_only=True)["slow"])
         slow.load_state_dict(model.state_dict())
     torch.manual_seed(step + 1)
-    for name in names + unseen:                              # 背景先一段一段算好，才開很多條一起讀影片（一起算會把記憶體吃光）
+    for name in names + unseen + quiz:                              # 背景先一段一段算好，才開很多條一起讀影片（一起算會把記憶體吃光）
         empty_pitch(data, name)
-    more = {"num_workers": workers, "persistent_workers": True, "prefetch_factor": 4} if workers else {}
-    load = iter(DataLoader(Crops(data, names), batch_size=batch, pin_memory=device == "cuda", **more))
-    print(f"{device}：練 {len(names)} 段、小考 {len(unseen)} 段，最多 {hours} 小時", flush=True)
+    loading = {"num_workers": workers, "persistent_workers": True, "prefetch_factor": 4} if workers else {}
+    load = iter(DataLoader(Crops(data, names), batch_size=batch, pin_memory=device == "cuda", **loading))
+    print(f"{device}：練 {len(names)} 段（其中自己標的 {len(own)} 段）、小考 {len(unseen) + len(quiz)} 段，最多 {hours} 小時", flush=True)
     began, last, total, since = time.time(), time.time(), 0.0, 0
     while True:
         spent = used + time.time() - began
@@ -369,10 +474,15 @@ def train(data: Path, hours: float, batch: int, workers: int, steps: int, check:
         done = part >= 1
         if since >= check or (done and since):
             r = score(slow, data, unseen, device, every=20)
+            if quiz:                                        # 兩邊的平均：只會一個球場的不算好
+                q = score(slow, data, quiz, device, every=8)
+                r = {"n": r["n"] + q["n"]} | {k: (r[k] + q[k]) / 2 for k in ("found", "shown", "wrong")}
             good = r["found"] - 0.05 * min(r["wrong"], 4)
             missed = hard_spots(data)                       # 拿幾段練習題也考一次，認錯的地方下一輪多練
             fresh: dict[str, list[list[float]]] = {}
-            score(slow, data, random.Random(step).sample(names, min(8, len(names))), device, every=25, mistakes=fresh)
+            again = random.Random(step).sample(names[:len(names) - len(own)], min(4 if own else 8, len(names) - len(own)))
+            score(slow, data, again, device, every=25, mistakes=fresh)
+            score(slow, data, random.Random(step).sample(own, min(6, len(own))), device, every=12, mistakes=fresh)
             (data / "hard.json").write_text(json.dumps(missed | fresh), encoding="utf-8")
             line = [step, round(spent / 60, 1), round(total / since, 4), round(since * batch / (time.time() - last), 1), *(round(r[k], 4) for k in ("found", "shown", "wrong"))]
             print("步 {}　{} 分　loss {}　每秒 {} 塊　找到 {}　看得到 {}　認錯 {}".format(*line), flush=True)
@@ -389,7 +499,7 @@ def train(data: Path, hours: float, batch: int, workers: int, steps: int, check:
         if done:
             break
         for g in opt.param_groups:
-            g["lr"] = 1.5e-3 * min(1.0, (step + 1) / 500) * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * min(1.0, part))))
+            g["lr"] = speed * min(1.0, (step + 1) / 500) * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * min(1.0, part))))
         img, where = (t.to(device, non_blocking=True) for t in next(load))
         with torch.autocast(device, enabled=device == "cuda"):
             out = model(ready(img))
@@ -413,23 +523,31 @@ def test(data: Path) -> None:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = BallNet().to(device)
     model.load_state_dict(torch.load(data / "ball_net.pt", map_location=device, weights_only=True)["slow"])
-    r = score(model, data, split(data)[2], device, every=10)
-    print(f"沒看過的 {r['n']} 張：最亮的點就是球 {r['found']:.1%}，看得到球 {r['shown']:.1%}，每張認錯 {r['wrong']:.2f} 個")
+    for what, names, every in (("同一個球場、沒練過的", split(data)[2], 10), ("別的球場、只拿來考的", more(data, exam=True), 2)):
+        if names:
+            r = score(model, data, names, device, every=every)
+            print(f"{what} {r['n']} 張：最亮的點就是球 {r['found']:.1%}，看得到球 {r['shown']:.1%}，每張認錯 {r['wrong']:.2f} 個")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("get", "train", "test"))
+    ap.add_argument("what", choices=("get", "label", "train", "test"))
     ap.add_argument("--data", type=Path, required=True)
     ap.add_argument("--hours", type=float, default=6.0)
     ap.add_argument("--batch", type=int, default=48)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--steps", type=int, default=0, help="最多練幾步（0 = 只看時間）")
     ap.add_argument("--check", type=int, default=2000, help="每幾步考一次試")
+    ap.add_argument("--video", type=Path, help="label：要標哪一支影片")
+    ap.add_argument("--exam", action="store_true", help="label：這支不拿來練，只拿來考")
+    ap.add_argument("--yolo", default="yolo11s.pt", help="label：YOLO 的權重檔")
+    ap.add_argument("--start", type=Path, help="train：從這個 ball_net.pt 接著練")
     a = ap.parse_args()
     if a.what == "get":
         get(a.data)
+    elif a.what == "label":
+        label(a.data, a.video, a.exam, a.yolo)
     elif a.what == "train":
-        train(a.data, a.hours, a.batch, a.workers, a.steps, a.check)
+        train(a.data, a.hours, a.batch, a.workers, a.steps, a.check, a.start)
     else:
         test(a.data)
