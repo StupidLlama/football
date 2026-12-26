@@ -7,7 +7,8 @@ import { useAuth } from "@/lib/auth";
 import { groupSeasons } from "@/lib/seasons";
 import { useTeam } from "@/lib/team";
 import type { TeamView } from "@/lib/teamview";
-import { ErrorBox, Footer, Loading, Logo, RoleBadge, Soon } from "./ui";
+import { TeamSkeleton } from "./skeleton";
+import { ErrorBox, Footer, Logo, RoleBadge, Soon } from "./ui";
 import { UpdateDot, UpdatePopup } from "./updates";
 import { FeedbackNavLink } from "./feedback";
 import { InstallGuideAuto, InstallGuideLink } from "./install-guide";
@@ -129,7 +130,7 @@ export function TeamShell({ teamId, children }: { teamId: string; children: Reac
   }, [missing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <div className="narrow"><ErrorBox text={error} onRetry={reload} /></div>;
-  if (loading || !view) return <div className="narrow"><Loading /></div>;
+  if (loading || !view) return <TeamSkeleton />;
 
   const items = navItems(teamId, view, !!auth.profile?.is_admin);
   const canSwitch = groupSeasons(auth.teams ?? []).length > 1 || (auth.teams ?? []).some((t) => t.team.lineage_id === view.data.team.lineage_id && t.team.id !== teamId);

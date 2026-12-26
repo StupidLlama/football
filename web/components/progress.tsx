@@ -10,7 +10,8 @@ import { message } from "@/lib/status";
 import { AnimatedNumber } from "@/components/anim";
 import { ChangeList } from "@/components/career";
 import { LineChart, type LineSeries } from "@/components/line-chart";
-import { dateLabel, ErrorBox, Kpi, LegendLine, Loading, Radar } from "@/components/ui";
+import { Loading } from "@/components/skeleton";
+import { dateLabel, ErrorBox, Kpi, LegendLine, Radar } from "@/components/ui";
 
 const AVG = { key: "avg", name: "平均能力", color: "#E9EDF3" };
 const OLD = "#F59E0B", NEW = "#2DD4BF";

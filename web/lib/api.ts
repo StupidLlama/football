@@ -145,6 +145,8 @@ export async function getMyTeams(userId: string): Promise<MyTeam[]> {
 // ---------- 一支球隊的全部資料 ----------
 export async function getTeamData(teamId: string, userId: string): Promise<TeamData | null> {
   const db = supabase();
+  const chatMeta = getChatMeta(teamId, userId);   // 跟下面同時開始，不用排隊
+  chatMeta.catch(() => {});                       // 錯誤在下面 await 時才處理
   const [team, members, players, ratings, fixtures, duties, guards, matches, attendance, practices, practiceAttendance, videos] = await Promise.all([
     db.from("teams").select(COLS.team).eq("id", teamId).maybeSingle(),
     db.from("memberships").select(COLS.membership).eq("team_id", teamId).order("joined_at", { ascending: true }),
@@ -165,7 +167,7 @@ export async function getTeamData(teamId: string, userId: string): Promise<TeamD
   const me = ms.find((m) => m.user_id === userId);
   if (!me) return null;
   const ids = ms.map((m) => m.user_id);
-  const [names, chat] = await Promise.all([db.from("profiles").select(COLS.profile).in("user_id", ids), getChatMeta(teamId, userId)]);
+  const [names, chat] = await Promise.all([db.from("profiles").select(COLS.profile).in("user_id", ids), chatMeta]);
   const profiles = must<Profile[]>(names, "成員名稱");
   return {
     team: team.data as unknown as Team, me, members: ms, profiles,
@@ -199,10 +201,37 @@ async function getChatMeta(teamId: string, userId: string): Promise<ChatMeta> {
 }
 
 // ---------- 隊伍聊天室（v2.6 F6）----------
-/** 這一隊全部的訊息（含已刪除的殼，回覆才看得懂上下文），照發文時間舊到新。 */
-export async function getMessages(teamId: string): Promise<Message[]> {
-  return must<Message[]>(await everyRow((a, b) => supabase().from("messages").select(COLS.message).eq("team_id", teamId)
-    .order("created_at", { ascending: true }).order("id").range(a, b)), "聊天室訊息");
+export const CHAT_POSTS = 30;      // 一次讀幾則貼文
+const RECENT_REPLIES = 50;
+const IDS = 100;                   // 網址長度有限，id 一次最多放這麼多
+
+/**
+ * 聊天室最新的 posts 則貼文。另外一定會有：全部的置頂、最近有人回覆的舊貼文，和這些貼文底下全部的回覆，
+ * 所以新的內容不會因為貼文比較舊就看不到。hasMore = 還有更早的貼文。照時間舊到新（含已刪除的殼）。
+ */
+export async function getMessages(teamId: string, posts = CHAT_POSTS): Promise<{ messages: Message[]; hasMore: boolean }> {
+  const db = supabase();
+  const all = () => db.from("messages").select(COLS.message).eq("team_id", teamId);
+  const newest = (from: number, to: number) => all().is("parent_id", null)
+    .order("created_at", { ascending: false }).order("id").range(from, Math.min(to, posts));
+  const [postRes, pinRes, replyRes] = await Promise.all([
+    everyRow(newest),              // 多讀一則，才知道還有沒有更早的
+    everyRow((a, b) => all().is("parent_id", null).not("pinned_at", "is", null).order("id").range(a, b)),
+    all().not("parent_id", "is", null).order("created_at", { ascending: false }).order("id").limit(RECENT_REPLIES),
+  ]);
+  const latest = must<Message[]>(postRes, "聊天室訊息");
+  const recent = must<Message[]>(replyRes, "聊天室訊息");
+  const byId = new Map([...latest.slice(0, posts), ...must<Message[]>(pinRes, "聊天室訊息")].map((m) => [m.id, m]));
+  const answered = [...new Set(recent.map((m) => m.parent_id!))];
+  const chunks = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / IDS) }, (_, k) => ids.slice(k * IDS, (k + 1) * IDS));
+  const wanted = [...new Set([...byId.keys(), ...answered])];
+  const rest = await Promise.all([
+    ...chunks(answered.filter((id) => !byId.has(id))).map((ids) => all().in("id", ids).order("id")),
+    ...chunks(wanted).map((ids) => everyRow((a, b) => all().in("parent_id", ids).order("created_at").order("id").range(a, b))),
+  ]);
+  for (const r of rest) for (const m of must<Message[]>(r, "聊天室訊息")) byId.set(m.id, m);
+  const messages = [...byId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+  return { messages, hasMore: latest.length > posts };
 }
 
 /** 即時訂閱這一隊的訊息變化（新發文、編輯、刪除、置頂）；回傳取消訂閱的函式。 */

@@ -11,7 +11,8 @@ import { ABILITIES, RULES } from "@/lib/config";
 import { message } from "@/lib/status";
 import { AnimatedNumber } from "@/components/anim";
 import { LineChart, type LineSeries } from "@/components/line-chart";
-import { Bar, CaptainBadge, dateLabel, ErrorBox, Kpi, LegendLine, Loading, PrefTag, Radar } from "@/components/ui";
+import { Loading } from "@/components/skeleton";
+import { Bar, CaptainBadge, dateLabel, ErrorBox, Kpi, LegendLine, PrefTag, Radar } from "@/components/ui";
 
 const AVG = { key: "avg", name: "平均能力", color: "#E9EDF3" };
 const OLD = "#F59E0B", NEW = "#2DD4BF";

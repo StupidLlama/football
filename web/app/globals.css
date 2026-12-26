@@ -463,3 +463,10 @@ textarea.field { padding: 10px 12px; min-height: 96px; resize: vertical; line-he
   .tv-banner { bottom: 10px; }
   .tv-banner div { font-size: 17px; padding: 3px 12px; }
 }
+
+/* v3.3 讀取中的輪廓（components/skeleton.tsx） */
+.bone { display: block; max-width: 100%; border-radius: 8px; background: var(--line); animation: bone 1.4s ease-in-out infinite; }
+@keyframes bone { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .bone { animation: none; } }
+/* 手指一碰就有反應，不用等資料庫 */
+.btn:active:not(:disabled), .side-item:active, .tabbtn:active { opacity: .7; }

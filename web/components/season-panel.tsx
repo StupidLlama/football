@@ -11,7 +11,8 @@ import { message } from "@/lib/status";
 import { useTeamView } from "@/lib/team";
 import { useLeaveGuard } from "@/components/back-button";
 import { ConfirmButton } from "@/components/confirm-button";
-import { ErrorBox, Loading } from "@/components/ui";
+import { Loading } from "@/components/skeleton";
+import { ErrorBox } from "@/components/ui";
 
 export function SeasonPanel() {
   const v = useTeamView();
