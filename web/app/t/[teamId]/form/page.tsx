@@ -109,7 +109,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
 
   if (done) {
     return (
-      <div className="panel" style={{ padding: 24, maxWidth: 640, borderTop: "3px solid #3B82F6" }}>
+      <div className="panel" style={{ padding: 24, maxWidth: 640, borderTop: "3px solid var(--main)" }}>
         <h1 style={{ margin: "0 0 4px", fontSize: 28 }}>送出了，謝謝！</h1>
         <p className="muted" style={{ margin: "0 0 16px" }}>隊友現在看得到你的能力雷達圖和擅長位置。之後有進步，隨時可以回來重填（舊的紀錄會保留）。</p>
         <div className="chips">
@@ -134,7 +134,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
         </p>
       )}
 
-      <div style={{ position: "sticky", top: 0, zIndex: 5, background: "#0B1220", padding: "8px 0 12px" }}>
+      <div style={{ position: "sticky", top: 0, zIndex: 5, background: "var(--bg)", padding: "8px 0 12px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 6, gap: 8 }}>
           <span><b>第 {d.step + 1} / {steps.length} 步</b>：{steps[d.step]}</span>
           <span className="faint num">{answered} / {ABILITIES.length} 項</span>
@@ -148,8 +148,8 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
             const full = c ? c.abilities.every((a) => typeof d.scores[a.key] === "number") : false;
             return (
               <button key={s} type="button" className="chip" aria-current={i === d.step ? "step" : undefined} onClick={() => go(i)}
-                style={i === d.step ? { borderColor: "#60A5FA", background: "#16305E", color: "#fff", fontWeight: 700, minHeight: 32 }
-                  : { minHeight: 32, ...(full ? { borderColor: "#60A5FA66", color: "#93C5FD" } : {}) }}>
+                style={i === d.step ? { borderColor: "var(--main)", background: "var(--dark)", color: "#fff", fontWeight: 700, minHeight: 32 }
+                  : { minHeight: 32, ...(full ? { borderColor: "#60A5FA66", color: "var(--blue)" } : {}) }}>
                 {full ? "✓ " : ""}{s}
               </button>
             );
@@ -215,8 +215,8 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
         <figure className="panel" style={{ flex: "1 1 240px", minWidth: 0, maxWidth: 420, margin: 0, padding: 16 }}>
           <figcaption className="faint" style={{ fontSize: 13, marginBottom: 4 }}>你的雷達圖（灰色虛線是全隊平均）</figcaption>
           <Radar abilities={ABILITIES} showLabels={false} label="目前填的能力雷達圖" series={[
-            ...(v.rated.length ? [{ values: ABILITIES.map((a) => v.teamScores[a.key] ?? 0), color: "#8A97AD", dashed: true, width: 0.6 }] : []),
-            { values: radarValues, color: "#60A5FA", fill: "rgba(96,165,250,.18)" },
+            ...(v.rated.length ? [{ values: ABILITIES.map((a) => v.teamScores[a.key] ?? 0), color: "var(--faint)", dashed: true, width: 0.6 }] : []),
+            { values: radarValues, color: "var(--main)", fill: "rgba(96,165,250,.18)" },
           ]} />
         </figure>
       </div>

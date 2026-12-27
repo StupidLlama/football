@@ -46,17 +46,18 @@ const ToastCtx = createContext<(text: string) => void>(() => {});
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [text, setText] = useState("");
+  const [out, setOut] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const say = useCallback((t: string) => {
-    setText(t);
+    setText(t); setOut(false);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setText(""), 2600);
+    timer.current = setTimeout(() => { setOut(true); timer.current = setTimeout(() => setText(""), 150); }, 2600);
   }, []);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   return (
     <ToastCtx.Provider value={say}>
       {children}
-      {text && <p role="status" className="toast">{text}</p>}
+      {text && <p key={text} role="status" className={out ? "toast out" : "toast"}>{text}</p>}
     </ToastCtx.Provider>
   );
 }
@@ -87,11 +88,11 @@ export function Soon({ text = "即將推出" }: { text?: string }) {
 export function ComingSoon({ title, version, children }: { title: string; version: string; children: ReactNode }) {
   return (
     <section>
-      <h1 className="hide-sm" style={{ margin: "0 0 12px", fontSize: 30 }}>{title}</h1>
+      <h1 className="hide-sm" style={{ margin: "0 0 20px", fontSize: 30 }}>{title}</h1>
       <div className="panel" style={{ padding: 24, display: "flex", gap: 16, alignItems: "flex-start" }}>
         <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true" focusable="false" style={{ flex: "none" }}>
-          <rect x="6" y="10" width="44" height="36" rx="4" fill="none" stroke="#4A5A7A" strokeWidth="2" />
-          <path d="M14 34 C 22 24, 30 32, 42 18" fill="none" stroke="#F59E0B" strokeWidth="2.5" strokeLinecap="round" />
+          <rect x="6" y="10" width="44" height="36" rx="4" fill="none" stroke="var(--line-2)" strokeWidth="2" />
+          <path d="M14 34 C 22 24, 30 32, 42 18" fill="none" stroke="var(--acc)" strokeWidth="2.5" strokeLinecap="round" />
         </svg>
         <div>
           <p style={{ margin: 0, fontWeight: 700, fontSize: 18 }}>即將推出 <Soon text={version} /></p>
@@ -103,22 +104,23 @@ export function ComingSoon({ title, version, children }: { title: string; versio
 }
 
 // ---------- 身分 ----------
+/** 管理員用重要顏色（萊姆綠），一般球員是灰的。 */
 export function RoleBadge({ coach, long = false }: { coach: boolean; long?: boolean }) {
-  const style: CSSProperties = coach
-    ? { background: "#F59E0B", color: "#1A1206" }
-    : { background: "#1A2540", color: "#E9EDF3", border: "1px solid #4A5A7A" };
-  return (
-    <span style={{ padding: "1px 10px", borderRadius: 99, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap", ...style }}>
-      {long ? (coach ? "你是球隊管理員" : "你是球員") : coach ? "管理員" : "球員"}
-    </span>
-  );
+  return <span className={coach ? "role" : "role plain"}>{long ? (coach ? "你是球隊管理員" : "你是球員") : coach ? "管理員" : "球員"}</span>;
 }
 
-export function CaptainBadge({ badge, size = 13 }: { badge: "C" | "VC" | null; size?: number }) {
+/** 隊長（實心）、副隊長（深底）。 */
+export function CaptainBadge({ badge }: { badge: "C" | "VC" | null }) {
   if (!badge) return null;
-  const style: CSSProperties = badge === "C" ? { background: "#F59E0B", color: "#1A1206" } : { background: "#2DD4BF", color: "#06201C" };
+  return <span className={badge === "C" ? "role c" : "role"}>{badge === "C" ? "隊長" : "副隊長"}</span>;
+}
+
+/** 圓形照片。現在還不能換照片，大家都是灰色人像；旁邊一定有名字，所以對報讀軟體藏起來。 */
+export function Avatar({ size = 40 }: { size?: number }) {
   return (
-    <span title={badge === "C" ? "隊長" : "副隊長"} style={{ padding: "0 8px", borderRadius: 6, fontSize: size, fontWeight: 700, ...style }}>{badge}</span>
+    <span className="av" aria-hidden="true" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 40 40"><circle cx="20" cy="15.5" r="7" /><path d="M6 40c0-9 6-14 14-14s14 5 14 14z" /></svg>
+    </span>
   );
 }
 
@@ -135,14 +137,14 @@ export function PrefTag({ pos, kind }: { pos: string; kind: "good" | "bad" | "re
   const style: CSSProperties =
     kind === "good" ? { background: "rgba(74,222,128,.16)", border: "1px solid rgba(74,222,128,.55)", color: "#86EFAC" }
     : kind === "bad" ? { background: "rgba(248,113,113,.14)", border: "1px dashed rgba(248,113,113,.65)", color: "#FCA5A5" }
-    : { background: "rgba(96,165,250,.16)", border: "1px solid rgba(96,165,250,.55)", color: "#BFDBFE" };
+    : { background: "rgba(96,165,250,.16)", border: "1px solid rgba(96,165,250,.55)", color: "var(--blue)" };
   return <span className="tag" style={style}>{kind === "rec" ? `★ ${pos}` : pos}</span>;
 }
 
 // ---------- v2.11 戰情室的小元件 ----------
 const RES: Record<Result, string> = { W: "勝", D: "和", L: "負" };
 
-/** 勝／和／負的小方塊（W 藍、D 灰、L 橘）。 */
+/** 勝／和／負的小方塊（勝綠、和灰、負紅）。 */
 export function ResultChip({ r }: { r: Result }) {
   return <span className={`res res-${r}`} title={RES[r]}><span aria-hidden="true">{r}</span><span className="sr-only">{RES[r]}</span></span>;
 }
@@ -152,14 +154,16 @@ export function Rate({ v, max = 5, digits = 2 }: { v: number; max?: number; digi
   return <span className={`rate tier-${rateTier(v, max)}`}>{Number.isFinite(v) ? v.toFixed(digits) : "—"}</span>;
 }
 
-/** 出席（藍）／請假（橘）／還沒回覆（灰）的比例條。 */
+/** 出席（藍）／請假（紅）／還沒回覆（灰）的比例條。人數變的時候色塊滑過去，不重新排版。 */
 export function AttendBar({ c }: { c: { in: number; out: number; pending: number } }) {
+  const total = Math.max(1, c.in + c.out + c.pending);
+  const to = (n: number) => ({ transform: `translateX(${(100 * n) / total - 100}%)` });
   return (
     <div>
       <div className="attend-bar" role="img" aria-label={`出席 ${c.in}、請假 ${c.out}、還沒回覆 ${c.pending}`}>
-        <span style={{ flex: c.in, background: "#60A5FA" }} /><span style={{ flex: c.out, background: "#F59E0B" }} /><span style={{ flex: c.pending, background: "#22304A" }} />
+        <span style={{ background: "var(--red)", ...to(c.in + c.out) }} /><span style={{ background: "var(--main)", ...to(c.in) }} />
       </div>
-      <p className="faint" style={{ margin: "6px 0 0", fontSize: 13 }}><span style={{ color: "#93C5FD" }}>出席 {c.in}</span> · <span style={{ color: "#FBBF5A" }}>請假 {c.out}</span> · 還沒回覆 {c.pending}</p>
+      <p className="faint" style={{ margin: "6px 0 0", fontSize: 13 }}><span style={{ color: "var(--blue)" }}>出席 {c.in}</span> · <span style={{ color: "var(--red)" }}>請假 {c.out}</span> · 還沒回覆 {c.pending}</p>
     </div>
   );
 }
@@ -176,7 +180,7 @@ export function Kpi({ label, value, sub }: { label: string; value: ReactNode; su
 }
 
 /** 長條：第一次出現時從 0 長到數值，數值改變時平滑變長變短。 */
-export function Bar({ frac, color = "#60A5FA", height = 8, delay = 0 }: { frac: number; color?: string; height?: number; delay?: number }) {
+export function Bar({ frac, color = "var(--main)", height = 8, delay = 0 }: { frac: number; color?: string; height?: number; delay?: number }) {
   // v2.11：捲到畫面裡才從 0 長出來
   const ref = useRef<HTMLSpanElement | null>(null);
   const seen = useInView(ref, { once: true });
@@ -234,14 +238,14 @@ export function Radar({ abilities, series, max = 5, label, showLabels = true }: 
     <svg ref={svgRef} viewBox="0 0 100 100" role="img" aria-label={label}
       style={showLabels ? { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" } : { width: "100%", height: "auto", display: "block" }}>
       {[5, 4, 3, 2].filter((l) => l <= max).map((l) => (
-        <polygon key={l} points={ring(l)} fill="none" stroke="#22304A" strokeWidth={0.3} />
+        <polygon key={l} points={ring(l)} fill="none" stroke="var(--line)" strokeWidth={0.3} />
       ))}
-      <path d={spokes} stroke="#1E2A42" strokeWidth={0.3} />
-      {hover !== null && (() => { const [x, y] = axis(hover, 40); return <line x1={50} y1={50} x2={x} y2={y} stroke="#60A5FA" strokeWidth={0.5} />; })()}
+      <path d={spokes} stroke="var(--line)" strokeWidth={0.3} />
+      {hover !== null && (() => { const [x, y] = axis(hover, 40); return <line x1={50} y1={50} x2={x} y2={y} stroke="var(--main)" strokeWidth={0.5} />; })()}
       {series.map((s, i) => <RadarShape key={i} s={s} max={max} delay={i * 90} seen={seen} />)}
       {hover !== null && named.map((s, i) => {
         const [x, y] = axis(hover, (40 * Math.max(0, Math.min(s.values[hover] ?? 0, max))) / max);
-        return <circle key={i} cx={x} cy={y} r={1.4} fill={s.color} stroke="#0B1220" strokeWidth={0.4} />;
+        return <circle key={i} cx={x} cy={y} r={1.4} fill={s.color} stroke="var(--bg)" strokeWidth={0.4} />;
       })}
       {showLabels && named.length > 0 && abilities.map((a, i) => {
         // 點擊一律顯示這一項（不切換）：滑鼠移進來已經先顯示，切換會讓第一次點擊反而把提示框關掉
@@ -272,7 +276,7 @@ export function Radar({ abilities, series, max = 5, label, showLabels = true }: 
           return (
             <span key={a.key} aria-hidden="true" style={{
               position: "absolute", left: `${x.toFixed(1)}%`, top: `${y.toFixed(1)}%`, transform: `translate(${tx.toFixed(0)}%, ${ty.toFixed(0)}%)`,
-              fontSize: compact ? 10 : 11, lineHeight: 1.1, color: hover === i ? "#FFFFFF" : "#B6C2D6", fontWeight: hover === i ? 700 : 400,
+              fontSize: compact ? 10 : 11, lineHeight: 1.1, color: hover === i ? "#FFFFFF" : "var(--muted)", fontWeight: hover === i ? 700 : 400,
               whiteSpace: "nowrap", pointerEvents: "none",
             }}>{a.label}</span>
           );
@@ -309,10 +313,10 @@ export function Feet({ weakSide, label }: { weakSide: "" | "left" | "right"; lab
   const strong = weakSide === "left" ? "right" : weakSide === "right" ? "left" : "";
   return (
     <svg width="120" height="80" viewBox="0 0 120 80" role="img" aria-label={label} style={{ flex: "none" }}>
-      <path d="M30 8c9 0 14 10 14 24s-3 26-6 34-14 10-17 2-5-20-5-34S21 8 30 8z" fill={strong === "left" ? "#60A5FA" : "#1E2A42"} stroke="#E9EDF3" strokeWidth="1.5" />
-      <path d="M90 8c-9 0-14 10-14 24s3 26 6 34 14 10 17 2 5-20 5-34S99 8 90 8z" fill={strong === "right" ? "#60A5FA" : "#1E2A42"} stroke="#E9EDF3" strokeWidth="1.5" />
-      <text x="30" y="78" fontSize="10" fill="#8A97AD" textAnchor="middle">左</text>
-      <text x="90" y="78" fontSize="10" fill="#8A97AD" textAnchor="middle">右</text>
+      <path d="M30 8c9 0 14 10 14 24s-3 26-6 34-14 10-17 2-5-20-5-34S21 8 30 8z" fill={strong === "left" ? "var(--main)" : "var(--line)"} stroke="var(--text)" strokeWidth="1.5" />
+      <path d="M90 8c-9 0-14 10-14 24s3 26 6 34 14 10 17 2 5-20 5-34S99 8 90 8z" fill={strong === "right" ? "var(--main)" : "var(--line)"} stroke="var(--text)" strokeWidth="1.5" />
+      <text x="30" y="78" fontSize="10" fill="var(--faint)" textAnchor="middle">左</text>
+      <text x="90" y="78" fontSize="10" fill="var(--faint)" textAnchor="middle">右</text>
     </svg>
   );
 }

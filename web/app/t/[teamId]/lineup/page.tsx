@@ -20,6 +20,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { dragStart, Pitch, type DragToken, type SlotLabel } from "@/components/lineup-pitch";
 import { LineupShare } from "@/components/lineup-share";
 import { BackButton, useGuardedAction, useLeaveGuard } from "@/components/back-button";
+import { Select } from "@/components/select";
 
 const SIZES = [11, 8] as const;
 
@@ -269,7 +270,7 @@ export default function LineupPage() {
             {rows.map((r) => (
               <button key={r.id} type="button" className="row" style={{ all: "unset", boxSizing: "border-box", width: "100%", display: "flex",
                 justifyContent: "space-between", gap: 12, padding: "8px 4px", cursor: "pointer",
-                background: r.id === currentId ? "#16305E" : "transparent", borderRadius: 8 }}
+                background: r.id === currentId ? "var(--dark)" : "transparent", borderRadius: 4 }}
                 onClick={() => guarded.run(() => loadRow(r))}>
                 <span>{r.name || "（未命名）"} <span className="faint" style={{ fontSize: 13 }}>· {r.size} 人制 {r.formation}{r.kind === "draft" ? " · 草稿" : ""}</span></span>
                 {r.share_token && <span className="pill">已分享</span>}
@@ -281,11 +282,11 @@ export default function LineupPage() {
 
       <div className="panel pad stack" style={{ gap: 12 }}>
         <label className="label">這組陣容要排哪一場
-          <select className="field" value={matchId ?? ""} disabled={!canEdit}
+          <Select className="field" value={matchId ?? ""} disabled={!canEdit}
             onChange={(e) => bindMatch(e.target.value || null)}>
             <option value="">不綁定（從全隊選）</option>
             {sortedMatches.map((m) => <option key={m.id} value={m.id}>{kickoffLabel(m.kickoff)} vs {m.opponent}</option>)}
-          </select>
+          </Select>
         </label>
         <div className="chips">
           <div role="radiogroup" aria-label="賽制" className="seg">
@@ -295,10 +296,10 @@ export default function LineupPage() {
             ))}
           </div>
           {boundMatch && <p className="faint" style={{ margin: 0, fontSize: 13, flexBasis: "100%" }}>賽制跟著這場比賽（{boundMatch.size} 人制），要改的話：把上面改成「不綁定」，或去比賽詳情改賽制。</p>}
-          <select className="field" style={{ minWidth: 140, width: "auto" }} value={formationName} disabled={!canEdit}
+          <Select className="field" style={{ minWidth: 140, width: "auto" }} value={formationName} disabled={!canEdit}
             onChange={(e) => changeFormation(e.target.value)} aria-label="陣型">
             {formationsOf(LINEUP_RULES.formations, size).map((f) => <option key={f.name} value={f.name}>{f.name}</option>)}
-          </select>
+          </Select>
           <button type="button" className="btn btn-line btn-sm" onClick={() => applyAuto()} disabled={!canEdit}>自動排</button>
         </div>
         <input className="field" placeholder="陣容名稱（選填）" value={name} maxLength={40}

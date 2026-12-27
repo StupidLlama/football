@@ -14,7 +14,8 @@ import {
 import { useTeamView } from "@/lib/team";
 import { AnswerRow, AttendanceButtons, useAnswer } from "./attendance-buttons";
 import { ConfirmButton } from "./confirm-button";
-import { useToast } from "./ui";
+import { Icon } from "./icons";
+import { AttendBar, useToast } from "./ui";
 
 const BUCKET_LABEL = { in: "出席", out: "請假", pending: "還沒回覆" } as const;
 
@@ -38,32 +39,26 @@ function PracticeCard({ p, canManage, now, onEdit }: { p: Practice; canManage: b
   };
 
   return (
-    <article className="panel pad stack" style={{ gap: 10, background: "var(--panel-2)" }}>
+    <article className="stack day-card">
       <header style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
         <h3 style={{ margin: 0, fontSize: 20 }}>{titleOf(p)}</h3>
         <span className="num" style={{ fontSize: 18 }}>{timeRange(p)}</span>
       </header>
-      <p style={{ margin: 0, display: "flex", flexWrap: "wrap", gap: 8 }}>
-        {p.meet_at && <span className="pill">集合 {hhmm(p.meet_at)}</span>}
-        {p.location && <span className="pill">{p.location}</span>}
-        {p.series_id && <span className="pill">固定練習</span>}
-        <span className="pill">{locked ? "已開始" : "即將進行"}</span>
-      </p>
+      <p className="muted" style={{ margin: 0 }}>{[p.meet_at && `集合 ${hhmm(p.meet_at)}`, p.location, p.series_id && "固定練習", locked && "已經開始"].filter(Boolean).join(" · ") || "還沒有寫地點"}</p>
       {p.content && <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{p.content}</p>}
       {p.note && <p className="muted" style={{ margin: 0, whiteSpace: "pre-wrap" }}>{p.note}</p>}
       {!locked && <div><AddToCalendar events={[practiceEvent(p, v.data.team.name)]} calName={v.data.team.name}
         fileName={`${v.data.team.name}-${practiceDay(p)}-${titleOf(p)}`} /></div>}
-      <p className="faint" style={{ margin: 0, fontSize: 13 }}>出席 {counts.in}・請假 {counts.out}・還沒回覆 {counts.pending}</p>
-
       {myId && (
         <div className="stack" style={{ gap: 6 }}>
-          <b>你的出席登記</b>
+          <b>{locked ? "你的登記" : "你會來嗎？"}</b>
           <AttendanceButtons answer={answerOfPractice(rows, p.id, myId)} locked={locked} onAnswer={onAnswer} what="練習" />
         </div>
       )}
 
+      <AttendBar c={counts} />
       <details>
-        <summary style={{ cursor: "pointer", fontWeight: 600 }}>全隊登記狀況</summary>
+        <summary className="fold">全隊登記狀況</summary>
         <div className="stack" style={{ gap: 8, marginTop: 8 }}>
           {(["in", "out", "pending"] as const).map((b) => (
             <details key={b} open={b !== "pending" || groups.pending.length <= 8}>
@@ -88,11 +83,11 @@ function PracticeCard({ p, canManage, now, onEdit }: { p: Practice; canManage: b
       </details>
 
       {canManage && (
-        <div className="chips" style={{ borderTop: "1px solid #22304A", paddingTop: 10 }}>
+        <div className="chips" style={{ borderTop: "1px solid var(--line)", paddingTop: 10 }}>
           <button type="button" className="btn btn-line btn-sm" onClick={() => onEdit(p)}>編輯這次</button>
-          <ConfirmButton label="刪除這次" confirm="確定刪除？" onConfirm={() => remove(false)} />
+          <ConfirmButton label="刪除這次" title="刪除這次練習？" confirm="刪除" detail={`${dayLabel(practiceDay(p))} ${timeRange(p)} ${titleOf(p)}。大家的登記（${counts.in + counts.out} 位）會一起刪掉，沒辦法復原。${p.series_id ? "其他次的固定練習不受影響。" : ""}`} onConfirm={() => remove(false)} />
           {p.series_id && rest > 1 && (
-            <ConfirmButton label={`刪除這次和之後 ${rest - 1} 次`} confirm={`確定刪 ${rest} 次？`} onConfirm={() => remove(true)} />
+            <ConfirmButton label={`刪除這次和之後 ${rest - 1} 次`} title={`刪除 ${rest} 次練習？`} confirm={`刪除 ${rest} 次`} detail={`從 ${dayLabel(practiceDay(p))} 開始，這一批固定練習後面的全部刪掉，大家的登記也會一起刪，沒辦法復原。更早的不受影響。`} onConfirm={() => remove(true)} />
           )}
         </div>
       )}
@@ -109,16 +104,14 @@ export function PracticeDayPanel({ teamId, day, practices, matches, canManage, n
     <aside className="stack" style={{ gap: 12 }} aria-label={`${dayLabel(day)}的內容`}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <h2 style={{ margin: 0, fontSize: 20 }}>{dayLabel(day)}</h2>
-        {canManage && <button type="button" className="btn btn-line btn-sm" onClick={() => onAdd(day)}>＋ 這天新增練習</button>}
+        {canManage && <button type="button" className="btn btn-line btn-sm" onClick={() => onAdd(day)}><Icon name="plus" size={16} />這天新增練習</button>}
       </div>
       {empty && <p className="faint" style={{ margin: 0 }}>這天沒有練習或比賽。</p>}
       {practices.map((p) => <PracticeCard key={p.id} p={p} canManage={canManage} now={now} onEdit={onEdit} />)}
       {matches.map((m) => (
-        <Link key={m.id} href={`/t/${teamId}/matches/${m.id}`} className="panel pad" style={{ display: "block", color: "var(--text)", textDecoration: "none", borderColor: "#6B4A12" }}>
-          <b>比賽 vs {m.opponent}</b>
-          <span className="faint" style={{ display: "block", fontSize: 14 }}>
-            {kickoffLabel(m.kickoff)}{m.location ? ` · ${m.location}` : ""}　去比賽頁看詳情 ›
-          </span>
+        <Link key={m.id} href={`/t/${teamId}/matches/${m.id}`} className="rowb">
+          <span className="dot" /><span className="grow"><b>比賽 vs {m.opponent}</b>
+            <span className="faint" style={{ fontSize: 14 }}>{kickoffLabel(m.kickoff)}{m.location ? ` · ${m.location}` : ""}</span></span><Icon name="next" size={18} />
         </Link>
       ))}
     </aside>

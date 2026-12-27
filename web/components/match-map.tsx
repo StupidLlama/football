@@ -26,6 +26,7 @@ import { PlayBar } from "./play-bar";
 import { PitchPoints } from "./pitch-points";
 import { useToast } from "./ui";
 import { CloseUp, PlayerChoices } from "./who-is-this";
+import { Glide } from "./glide";
 
 type Clip = { url: string; name: string; key: string; drive?: boolean };
 
@@ -409,6 +410,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, onMoved }: { match
   const H = aspect ? 1000 / aspect : 1;
   const what = (
     <div role="radiogroup" aria-label="球場圖要看什麼" className="seg" style={{ justifySelf: "start", alignSelf: "flex-start" }}>
+      <Glide />
       <button type="button" role="radio" aria-checked={!heat} onClick={() => setHeat(false)}>即時位置</button>
       <button type="button" role="radio" aria-checked={heat} onClick={() => setHeat(true)}>熱區圖</button>
     </div>
@@ -518,6 +520,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, onMoved }: { match
             <div className="chips" style={{ alignItems: "center", fontSize: 14 }}>
               <span className="muted">圓圈裡寫</span>
               <div role="radiogroup" aria-label="圓圈裡寫什麼" className="seg">
+                <Glide />
                 <button type="button" role="radio" aria-checked={spotNames} onClick={() => setSpotNames(true)}>位置</button>
                 <button type="button" role="radio" aria-checked={!spotNames} onClick={() => setSpotNames(false)}>號碼</button>
               </div>

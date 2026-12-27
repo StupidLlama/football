@@ -17,6 +17,8 @@ import { PanelBack, useDirty, useLeave, useLeaveGuard } from "@/components/back-
 import { ConfirmButton } from "@/components/confirm-button";
 import { SeasonPanel } from "@/components/season-panel";
 import { CaptainBadge, dateLabel, ErrorBox, RoleBadge, Soon, useToast } from "@/components/ui";
+import { Select } from "@/components/select";
+import { Glide } from "@/components/glide";
 
 type Tab = "progress" | "roster" | "members" | "codes" | "season" | "team";
 const TABS: [Tab, string][] = [
@@ -40,7 +42,8 @@ export default function CoachPage() {
   return (
     <>
       <h1 className="hide-sm" style={{ margin: "0 0 12px", fontSize: 30 }}>管理專區</h1>
-      <div className="tabs" role="tablist" aria-label="管理專區">
+      <div className="tabs many" role="tablist" aria-label="管理專區">
+        <Glide />
         {tabs.map(([k, l]) => (
           <button key={k} type="button" role="tab" className="tabbtn" aria-selected={cur === k} onClick={() => setTab(k)}>
             {l}{k === "members" && v.claims.length > 0 && <span className="badge">{v.claims.length}</span>}
@@ -197,7 +200,7 @@ function PlayerForm({ rows, self, failed, onSave, onCancel }: {
   }
 
   return (
-    <form onSubmit={submit} className="panel pad stack" style={{ gap: 12, marginBottom: 8, borderColor: "#3B82F6" }}>
+    <form onSubmit={submit} className="panel pad stack" style={{ gap: 12, marginBottom: 8, borderColor: "var(--main)" }}>
       <PanelBack onBack={leave} disabled={busy} />
       {dialog}{guard}
       <p style={{ margin: 0, fontWeight: 700 }}>{self ? `編輯「${self.name}」` : "新增球員"}</p>
@@ -221,7 +224,7 @@ function PlayerForm({ rows, self, failed, onSave, onCancel }: {
           ))}
         </div>
       </fieldset>
-      {dirty && name.trim() && problem && !error && <p role="status" style={{ margin: 0, fontSize: 14, color: "var(--orange)" }}>{problem}</p>}
+      {dirty && name.trim() && problem && !error && <p role="status" style={{ margin: 0, fontSize: 14, color: "var(--acc)" }}>{problem}</p>}
       <p className="faint" style={{ margin: 0, fontSize: 13 }}>隊長、副隊長各只能有一位；要換人，先把原本那位改成「無」。隊長也可以同時是球隊管理員。</p>
       <div className="chips">
         <button type="submit" className="btn btn-main btn-sm" disabled={busy}>{busy ? "儲存中…" : self ? "儲存" : "新增"}</button>
@@ -276,7 +279,7 @@ function Progress() {
           <div key={p.id} className="tr" role="row" style={{ gridTemplateColumns: cols }}>
             <span role="cell">{p.name}{p.jersey_number && <span className="faint num" style={{ marginLeft: 6, fontSize: 13 }}>#{p.jersey_number}</span>}</span>
             <span role="cell" className={p.accountId ? "" : "faint"} style={{ fontSize: 14 }}>{p.accountId ? "已連結" : "還沒有"}</span>
-            <span role="cell" style={{ fontSize: 14, color: p.scores ? "#2DD4BF" : "#F59E0B" }}>{p.scores ? `✓ ${dateLabel(p.submittedAt)}` : "還沒填"}</span>
+            <span role="cell" style={{ fontSize: 14, color: p.scores ? "var(--ok)" : "var(--acc)" }}>{p.scores ? `✓ ${dateLabel(p.submittedAt)}` : "還沒填"}</span>
             <span role="cell" style={{ textAlign: "right" }}>
               {!p.accountId && <ConfirmButton label="刪除" confirm="確定刪除？" onConfirm={() => removeName(p.id, p.name)} />}
             </span>
@@ -394,7 +397,7 @@ function Codes() {
       {error && <ErrorBox text={error} />}
       <div className="panel pad">
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>Team ID（傳給隊友，他們輸入就能加入）</p>
-        <p className="num" style={{ margin: "4px 0 12px", fontSize: 34, letterSpacing: "0.08em", color: "#F59E0B" }}>{v.data.team.code}</p>
+        <p className="num" style={{ margin: "4px 0 12px", fontSize: 34, letterSpacing: "0.08em", color: "var(--acc)" }}>{v.data.team.code}</p>
         <div className="chips">
           <button type="button" className="btn btn-line" onClick={() => copy(v.data.team.code)}>複製 Team ID</button>
           <ConfirmButton label="重設 Team ID" confirm="確定重設？舊的會失效" className="btn btn-danger" disabled={busy} onConfirm={reset} />
@@ -406,15 +409,15 @@ function Codes() {
         <p style={{ margin: "0 0 8px", fontWeight: 700, fontSize: 18 }}>管理員碼</p>
         <div className="chips">
           <label className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14 }}>有效
-            <select className="field" value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ width: "auto", minHeight: 40 }}>
+            <Select className="field" value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ width: "auto", minHeight: 40 }}>
               {[1, 3, 7, 14, 30].map((d) => <option key={d} value={d}>{d} 天</option>)}
-            </select>
+            </Select>
           </label>
           <button type="button" className="btn btn-main" onClick={create} disabled={busy}>產生管理員碼</button>
         </div>
         <p className="faint" style={{ margin: "8px 0 0", fontSize: 13 }}>期限內可以給好幾位球隊管理員用。輸錯 5 次的人會被封鎖，要在「成員」解除。</p>
         {newCode && (
-          <div role="status" style={{ margin: "12px 0 0", padding: "12px 16px", borderRadius: 10, border: "1px dashed #F59E0B" }}>
+          <div role="status" style={{ margin: "12px 0 0", padding: "12px 16px", borderRadius: 4, border: "1px dashed var(--acc)" }}>
             新的管理員碼：<b className="num accent" style={{ fontSize: 22, letterSpacing: "0.06em" }}>{newCode}</b>
             <button type="button" className="btn btn-text" onClick={() => copy(newCode)}>複製</button>
             <span className="faint" style={{ display: "block", fontSize: 13 }}>只會顯示這一次，請私訊給要當球隊管理員的人。</span>

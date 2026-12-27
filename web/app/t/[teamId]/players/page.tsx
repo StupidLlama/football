@@ -12,6 +12,7 @@ import { Bar, fmt, Kpi, LegendLine, PrefTag, Radar, Rate, signed } from "@/compo
 import { rateTier } from "@/lib/rate-tier";
 import { AnimatedNumber } from "@/components/anim";
 import { diffs, groupAverage, playersAt, positionsWithPlayers } from "@/lib/compare";
+import { Glide } from "@/components/glide";
 
 type Col = { label: string; val: (p: PlayerView) => number; dec: number };
 
@@ -24,6 +25,7 @@ export default function PlayersPage() {
     <>
       <h1 className="hide-sm" style={{ margin: "0 0 12px", fontSize: 30 }}>球員</h1>
       <div className="tabs" role="tablist" aria-label="球員功能">
+        <Glide />
         <button type="button" role="tab" className="tabbtn" aria-selected={tab === "list"} onClick={() => pick("list")}>球員列表</button>
         <button type="button" role="tab" className="tabbtn" aria-selected={tab === "compare"} onClick={() => pick("compare")}>比較</button>
       </div>
@@ -78,7 +80,7 @@ function Overview() {
   const chooseSort = (k: SortKey) => { setSortKey(k); setDir(k === "num" || k === "name" ? "asc" : "desc"); };
   const dirLabel = dir === "asc" ? (key === "num" ? "小 → 大" : key === "name" ? "筆畫少 → 多" : "低 → 高")
     : (key === "num" ? "大 → 小" : key === "name" ? "筆畫多 → 少" : "高 → 低");
-  const hl = (on: boolean): CSSProperties | undefined => (on ? { color: "#93C5FD", fontWeight: 700 } : undefined);
+  const hl = (on: boolean): CSSProperties | undefined => (on ? { color: "var(--blue)", fontWeight: 700 } : undefined);
   const sorts: [SortKey, string][] = [["avg", "平均能力"], ["num", "背號"], ["name", "姓名"], ...cols.map((c, i) => [`col:${i}` as SortKey, c.label] as [SortKey, string])];
 
   return (
@@ -99,7 +101,7 @@ function Overview() {
               const on = filter.includes(pos);
               return (
                 <button key={pos} type="button" className="chip" aria-pressed={on}
-                  style={on ? { borderColor: line.color, background: line.color, color: "#0B1220", fontWeight: 700 } : { borderColor: `${line.color}66`, color: line.color }}
+                  style={on ? { borderColor: line.color, background: line.color, color: "var(--bg)", fontWeight: 700 } : { borderColor: `${line.color}66`, color: line.color }}
                   onClick={() => setFilter(on ? filter.filter((x) => x !== pos) : [...filter, pos])}>{pos}</button>
               );
             })}
@@ -138,7 +140,7 @@ function Overview() {
               <span className="c-avg" style={hl(key === "avg")}>平均</span>
               <span className="c-sc">{cols.map((c, i) => <span key={c.label} className="sch" style={hl(key === `col:${i}`)}>{c.label}</span>)}</span>
               <span className="c-pos" style={{ display: "block", textAlign: "right", whiteSpace: "nowrap" }}>
-                <span style={{ color: "#BFDBFE" }}>★ 數據推薦</span><span style={{ color: "#86EFAC", marginLeft: 14 }}>擅長</span><span style={{ color: "#FCA5A5", marginLeft: 14 }}>不擅長</span>
+                <span style={{ color: "var(--blue)" }}>★ 數據推薦</span><span style={{ color: "#86EFAC", marginLeft: 14 }}>擅長</span><span style={{ color: "#FCA5A5", marginLeft: 14 }}>不擅長</span>
               </span>
             </div>
             {rows.map((p) => {
@@ -151,8 +153,8 @@ function Overview() {
                   <span className="c-num">
                     <span style={podium
                       ? { display: "inline-block", minWidth: 34, padding: "1px 6px", borderRadius: 99, textAlign: "center", fontWeight: 700,
-                          background: ["#F59E0B", "#93C5FD", "#60A5FA"][rk - 1], color: "#0B1220" }
-                      : { fontVariantNumeric: "tabular-nums", ...(rankMode ? { fontWeight: 700, color: "#C7D7F5" } : { color: "#8A97AD" }) }}>
+                          background: ["var(--acc)", "var(--blue)", "var(--main)"][rk - 1], color: "var(--bg)" }
+                      : { fontVariantNumeric: "tabular-nums", ...(rankMode ? { fontWeight: 700, color: "var(--muted)" } : { color: "var(--faint)" }) }}>
                       {rankMode ? `#${rk}` : p.jersey_number || "—"}
                     </span>
                   </span>
@@ -165,7 +167,7 @@ function Overview() {
                   <span className="c-sc">
                     {cols.map((c, i) => {
                       const val = c.val(p);
-                      const ring = key === `col:${i}` ? { boxShadow: "0 0 0 2px #93C5FD" } : {};
+                      const ring = key === `col:${i}` ? { boxShadow: "0 0 0 2px var(--blue)" } : {};
                       if (cell === "rank") {
                         const r = rank(val, P.map(c.val));
                         return <span key={c.label} className={`sc tier-${rateTier(5 - (4 * (r - 1)) / Math.max(1, P.length - 1))}`} style={{ fontSize: 14, ...ring }}>#{r}</span>;
@@ -241,16 +243,17 @@ function Compare() {
   const bName = mode === "player" ? Bp.name : mode === "pos" ? `${curPos} 平均` : "全隊平均";
   const avgLike = mode !== "player";
   const top = mode === "pos-empty" ? [] : diffs(A.scores!, bScores, RULES).slice(0, 5);
-  const diffStyle = (d: number): CSSProperties => ({ textAlign: "right", color: d > 0 ? "#2DD4BF" : d < 0 ? "#F59E0B" : "#8A97AD" });
-  const bColor = mode === "player" ? "#F59E0B" : "#8A97AD";
+  const diffStyle = (d: number): CSSProperties => ({ textAlign: "right", color: d > 0 ? "var(--ok)" : d < 0 ? "var(--acc)" : "var(--faint)" });
+  const bColor = mode === "player" ? "var(--acc)" : "var(--faint)";
 
   return (
     <>
       <div className="panel pad">
-        <p style={{ margin: "0 0 8px", fontWeight: 700 }}><span style={{ display: "inline-block", width: 12, height: 12, borderRadius: 3, background: "#60A5FA", marginRight: 8 }} />球員 A</p>
+        <p style={{ margin: "0 0 8px", fontWeight: 700 }}><span style={{ display: "inline-block", width: 12, height: 12, borderRadius: 3, background: "var(--main)", marginRight: 8 }} />球員 A</p>
         <div className="chips">{P.map((p) => <button key={p.id} type="button" className="chip" aria-pressed={p.id === A.id} onClick={() => setA(p.id)}>{p.name}</button>)}</div>
         <p style={{ margin: "16px 0 8px", fontWeight: 700 }}>和誰比</p>
         <div role="radiogroup" aria-label="和誰比" className="seg">
+          <Glide />
           {([["player", "另一位球員"], ["team", "全隊平均"], ["pos", "同位置平均"]] as const).map(([k, l]) => (
             <button key={k} type="button" role="radio" aria-checked={against === k} disabled={k === "player" && P.length < 2}
               onClick={() => setAgainst(k)} style={k === "player" && P.length < 2 ? { opacity: .45, cursor: "not-allowed" } : undefined}>{l}</button>
@@ -258,7 +261,7 @@ function Compare() {
         </div>
         {mode === "player" && (
           <>
-            <p style={{ margin: "16px 0 8px", fontWeight: 700 }}><span style={{ display: "inline-block", width: 12, height: 12, borderRadius: 3, background: "#F59E0B", marginRight: 8 }} />球員 B</p>
+            <p style={{ margin: "16px 0 8px", fontWeight: 700 }}><span style={{ display: "inline-block", width: 12, height: 12, borderRadius: 3, background: "var(--acc)", marginRight: 8 }} />球員 B</p>
             <div className="chips">{P.map((p) => <button key={p.id} type="button" className="chip" aria-pressed={p.id === Bp.id} onClick={() => setB(p.id)}>{p.name}</button>)}</div>
           </>
         )}
@@ -274,12 +277,12 @@ function Compare() {
       <div style={{ marginTop: 16, display: "flex", flexWrap: "wrap", gap: 16 }}>
         <figure className="panel" style={{ flex: "3 1 340px", minWidth: 0, margin: 0, padding: 16 }}>
           <figcaption style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 14, marginBottom: 8 }}>
-            <LegendLine color="#60A5FA">{A.name}</LegendLine>
+            <LegendLine color="var(--main)">{A.name}</LegendLine>
             {mode !== "pos-empty" && <LegendLine color={bColor} dashed={avgLike}>{bName}{group ? `（${group.n} 人）` : ""}</LegendLine>}
           </figcaption>
           <Radar abilities={ABILITIES} label={`${A.name} 和 ${bName} 的 21 項能力雷達圖`} series={[
             ...(mode === "pos-empty" ? [] : [{ values: ABILITIES.map((x) => bScores[x.key] ?? 0), color: bColor, fill: avgLike ? "none" : "rgba(245,158,11,.16)", dashed: avgLike, width: 0.7, name: bName }]),
-            { values: ABILITIES.map((x) => A.scores![x.key] ?? 0), color: "#60A5FA", fill: "rgba(96,165,250,.18)", name: A.name },
+            { values: ABILITIES.map((x) => A.scores![x.key] ?? 0), color: "var(--main)", fill: "rgba(96,165,250,.18)", name: A.name },
           ]} />
         </figure>
         <div style={{ flex: "2 1 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>

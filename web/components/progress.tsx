@@ -12,9 +12,10 @@ import { ChangeList } from "@/components/career";
 import { LineChart, type LineSeries } from "@/components/line-chart";
 import { Loading } from "@/components/skeleton";
 import { dateLabel, ErrorBox, Kpi, LegendLine, Radar } from "@/components/ui";
+import { Select } from "./select";
 
-const AVG = { key: "avg", name: "平均能力", color: "#E9EDF3" };
-const OLD = "#F59E0B", NEW = "#2DD4BF";
+const AVG = { key: "avg", name: "平均能力", color: "var(--text)" };
+const OLD = "var(--acc)", NEW = "var(--ok)";
 
 export function ProgressPanel({ teamId, playerId, name, extra }: { teamId: string; playerId: string; name: string; extra?: ReactNode }) {
   const [res, setRes] = useState<ProgressResult | null>(null);
@@ -54,7 +55,7 @@ export function ProgressPanel({ teamId, playerId, name, extra }: { teamId: strin
 }
 
 const ARROW: Record<Delta["kind"], string> = { up: "▲", down: "▼", same: "＝" };
-const COLOR: Record<Delta["kind"], string> = { up: "#2DD4BF", down: "#F59E0B", same: "#8A97AD" };
+const COLOR: Record<Delta["kind"], string> = { up: "var(--ok)", down: "var(--acc)", same: "var(--faint)" };
 
 function Body({ progress, name }: { progress: Progress; name: string }) {
   const ch = latestChange(progress, RULES)!;
@@ -129,9 +130,9 @@ function TwoSeasons({ progress, name }: { progress: Progress; name: string }) {
   const picker = (id: string, label: string, value: string, set: (v: string) => void, color: string) => (
     <label className="label" style={{ flex: "1 1 220px", minWidth: 0 }}>
       <span><span style={{ display: "inline-block", width: 12, height: 12, borderRadius: 3, background: color, marginRight: 8 }} />{label}</span>
-      <select id={id} className="field" value={value} onChange={(e) => set(e.target.value)}>
+      <Select id={id} className="field" value={value} onChange={(e) => set(e.target.value)}>
         {tp.slice().reverse().map((p) => <option key={p.key} value={p.key}>{p.label} · {dateLabel(p.date)}</option>)}
-      </select>
+      </Select>
     </label>
   );
   return (
@@ -156,8 +157,8 @@ function TwoSeasons({ progress, name }: { progress: Progress; name: string }) {
             <Kpi label="之前平均" value={<AnimatedNumber value={A.avg} />} />
             <Kpi label="之後平均" value={<AnimatedNumber value={B.avg} />} sub={<>變化 <AnimatedNumber value={B.avg - A.avg} signed /></>} />
           </div>
-          <ChangeList title="進步最多" rows={ch.up} color="#2DD4BF" empty="沒有進步的項目" />
-          <ChangeList title="退步最多" rows={ch.down} color="#F59E0B" empty="沒有退步的項目" />
+          <ChangeList title="進步最多" rows={ch.up} color="var(--ok)" empty="沒有進步的項目" />
+          <ChangeList title="退步最多" rows={ch.down} color="var(--acc)" empty="沒有退步的項目" />
           {ch.same > 0 && <p className="faint" style={{ margin: 0, fontSize: 13 }}>另外 {ch.same} 項沒有變。</p>}
         </div>
       </div>
@@ -173,11 +174,11 @@ function Seasons({ progress }: { progress: Progress }) {
       <h2 id="pg-list" style={{ margin: "0 0 4px", fontSize: 18 }}>每一季</h2>
       <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {progress.seasons.slice().reverse().map((s, i) => (
-          <li key={s.teamId} style={{ borderTop: i ? "1px solid #1E2A42" : 0, padding: "8px 0" }}>
+          <li key={s.teamId} style={{ borderTop: i ? "1px solid var(--line)" : 0, padding: "8px 0" }}>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
               <b>{s.label}</b>
               {s.jersey && <span className="num faint">#{s.jersey}</span>}
-              {s.archived && <span className="tag" style={{ border: "1px dashed #4A5A7A", color: "#8A97AD" }}>舊賽季</span>}
+              {s.archived && <span className="tag" style={{ border: "1px dashed var(--line-2)", color: "var(--faint)" }}>舊賽季</span>}
               <span style={{ flex: 1 }} />
               <span className="num">{s.last ? <>{s.last.avg.toFixed(2)}</>
                 : <span className="faint" style={{ fontSize: 14 }}>這一季沒有填能力表</span>}</span>

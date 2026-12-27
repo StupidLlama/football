@@ -1,5 +1,5 @@
 "use client";
-// 讀取中的樣子（v3.3）：先畫出版面的輪廓，資料到了直接換上，不會跳來跳去。
+// 讀取中的樣子（v3.3）：先畫出版面的輪廓，跟底色一起出現；資料到了內容再浮出來（.fade），不會跳來跳去。
 // 等超過 6 秒會說明還在讀，不讓人猜是不是壞了。閃動在「減少動態效果」時關掉（globals.css）。
 import { useEffect, useState, type CSSProperties } from "react";
 
@@ -30,9 +30,9 @@ export function ChatSkeleton() {
   return (
     <div className="stack" style={{ gap: 16 }}>
       <Waiting text="讀取聊天室…" />
-      <Bone h={140} style={{ borderRadius: 16 }} />
+      <Bone h={140} />
       {[62, 84, 48].map((w) => (
-        <div key={w} className="panel pad stack"><Bone w={120} h={18} /><Bone w={`${w}%`} /></div>
+        <div key={w} style={{ display: "flex", gap: 10, paddingTop: 16, borderTop: "1px solid var(--line)" }}><Bone w={40} h={40} style={{ borderRadius: 20, flex: "none" }} /><div className="stack" style={{ flex: 1 }}><Bone w={120} h={18} /><Bone w={`${w}%`} /></div></div>
       ))}
     </div>
   );
@@ -42,20 +42,18 @@ export function ChatSkeleton() {
 export function TeamSkeleton() {
   return (
     <>
-      <div style={{ height: 4, background: "var(--line)" }} />
-      <div className="mobilebar"><Bone w={48} h={44} /><Bone w="50%" h={20} style={{ marginRight: "auto" }} /></div>
+      <div className="mobilebar"><Bone w={24} h={24} style={{ margin: "0 10px" }} /><Bone w="40%" h={20} /></div>
       <div className="app">
         <div className="sidebar">
-          <Bone h={30} style={{ marginBottom: 16 }} />
-          <Bone h={64} style={{ marginBottom: 8, borderRadius: 16 }} />
-          {[1, 2, 3, 4, 5, 6].map((n) => <Bone key={n} h={24} w="70%" style={{ margin: "10px 12px" }} />)}
+          <div style={{ padding: "0 8px 16px" }}><Bone h={30} w="80%" /></div>
+          <Bone h={52} style={{ margin: "0 4px 16px", width: "auto" }} />
+          {[52, 40, 40, 58, 40, 40, 64, 58, 40, 64].map((w, n) => <Bone key={n} h={18} w={`${w}%`} style={{ margin: "12px 16px" }} />)}
         </div>
         <main className="main">
-          <div className="stack" style={{ gap: 16 }}>
+          <div className="stack" style={{ gap: 28 }}>
             <Waiting text="讀取球隊資料…" />
-            <Bone w={160} h={34} />
-            <div className="panel pad stack" style={{ gap: 14, minHeight: 180 }}><Bone w={90} h={18} /><Bone w="55%" h={34} /><Bone w="75%" /><Bone w="40%" /></div>
-            <div className="panel pad stack" style={{ gap: 20 }}>{[70, 58, 82, 64].map((w) => <Bone key={w} w={`${w}%`} />)}</div>
+            <div className="stack" style={{ gap: 14, padding: 16, background: "var(--panel-2)", borderRadius: 6, minHeight: 200 }}><Bone w={90} h={16} /><Bone w="45%" h={34} /><Bone w="60%" /><Bone w="100%" h={52} style={{ marginTop: "auto" }} /></div>
+            <div className="stack" style={{ gap: 20 }}><Bone w={120} h={24} />{[70, 58, 82, 64].map((w) => <Bone key={w} w={`${w}%`} />)}</div>
           </div>
         </main>
       </div>

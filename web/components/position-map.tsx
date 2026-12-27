@@ -24,9 +24,9 @@ export function PositionMap({ good, bad }: { good: string[]; bad: string[] }) {
           <g key={`z${pos}${i}`}>
             <rect x={x0 + 0.6} y={y0 + 0.6} width={x1 - x0 - 1.2} height={y1 - y0 - 1.2} rx={1.8}
               {...(on ? { fill: c, fillOpacity: 0.16, stroke: c, strokeOpacity: 0.7, strokeWidth: 0.5 }
-                : { fill: "none", stroke: "#8A97AD", strokeWidth: 0.5, strokeDasharray: "1.4 1.1" })} />
+                : { fill: "none", stroke: "var(--faint)", strokeWidth: 0.5, strokeDasharray: "1.4 1.1" })} />
             <text x={(x0 + x1) / 2} y={(y0 + y1) / 2} textAnchor="middle" dominantBaseline="central" fontSize="4.4" fontWeight="700"
-              fill={on ? c : "#8A97AD"} style={{ fontFamily: "var(--font-barlow), sans-serif" }}>{(off ? "✕ " : "") + half(pos, i)}</text>
+              fill={on ? c : "var(--faint)"} >{(off ? "✕ " : "") + half(pos, i)}</text>
           </g>
         ));
       })}

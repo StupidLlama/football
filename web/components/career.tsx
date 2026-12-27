@@ -13,9 +13,10 @@ import { AnimatedNumber } from "@/components/anim";
 import { LineChart, type LineSeries } from "@/components/line-chart";
 import { Loading } from "@/components/skeleton";
 import { Bar, CaptainBadge, dateLabel, ErrorBox, Kpi, LegendLine, PrefTag, Radar } from "@/components/ui";
+import { Select } from "./select";
 
-const AVG = { key: "avg", name: "平均能力", color: "#E9EDF3" };
-const OLD = "#F59E0B", NEW = "#2DD4BF";
+const AVG = { key: "avg", name: "平均能力", color: "var(--text)" };
+const OLD = "var(--acc)", NEW = "var(--ok)";
 
 export function CareerPanel({ teamId, playerId, name }: { teamId: string; playerId: string; name: string }) {
   const [res, setRes] = useState<CareerResult | null>(null);
@@ -90,27 +91,27 @@ function Timeline({ career, self }: { career: Career; self: boolean }) {
       <h2 id="career-tl" style={{ margin: "0 0 4px", fontSize: 18 }}>每一隊</h2>
       <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {career.seasons.slice().reverse().map((s, i) => (
-          <li key={s.team_id} className="fade-up career-row" style={{ animationDelay: `${i * 0.07}s`, borderTop: i ? "1px solid #1E2A42" : 0, opacity: self && !s.shared && !s.current ? 0.75 : undefined }}>
+          <li key={s.team_id} className="fade-up career-row" style={{ animationDelay: `${i * 0.07}s`, borderTop: i ? "1px solid var(--line)" : 0, opacity: self && !s.shared && !s.current ? 0.75 : undefined }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
                 <b>{s.label}</b>
                 {s.jersey_number && <span className="num faint">#{s.jersey_number}</span>}
                 <CaptainBadge badge={s.badge} />
-                {s.current && <span className="tag" style={{ border: "1px solid #60A5FA88", color: "#BFDBFE" }}>這一隊</span>}
+                {s.current && <span className="tag" style={{ border: "1px solid #60A5FA88", color: "var(--blue)" }}>這一隊</span>}
                 {self && !s.shared && (
-                  <span className="tag" style={{ border: "1px dashed #4A5A7A", color: "#8A97AD" }}
+                  <span className="tag" style={{ border: "1px dashed var(--line-2)", color: "var(--faint)" }}
                     title={s.current ? "這一隊的隊友本來就看得到；你在其他球隊的隊友看不到" : "只有你自己看得到"}>
                     {s.current ? "沒放進生涯 · 只有這一隊看得到" : "沒放進生涯 · 只有你看得到"}
                   </span>
                 )}
-                {self && s.shared && <span className="tag" style={{ border: "1px solid #2DD4BF66", color: "#5EEAD4" }}>已放進生涯</span>}
+                {self && s.shared && <span className="tag" style={{ border: "1px solid #2DD4BF66", color: "var(--ok)" }}>已放進生涯</span>}
               </div>
               <div className="tags" style={{ marginTop: 4 }}>
                 {s.good_positions.length ? s.good_positions.map((p) => <PrefTag key={p} pos={p} kind="good" />) : <span className="faint" style={{ fontSize: 13 }}>沒有填擅長位置</span>}
                 <span className="faint" style={{ fontSize: 13 }}>{s.points.length ? `能力表 ${s.points.length} 次，最新 ${dateLabel(s.latest!.date)}` : "這一隊沒有填能力表"}</span>
               </div>
             </div>
-            <span className="career-bar">{s.latest ? <Bar frac={s.latest.avg / RULES.maxScore} color="#60A5FA" height={10} delay={i * 70} /> : null}</span>
+            <span className="career-bar">{s.latest ? <Bar frac={s.latest.avg / RULES.maxScore} color="var(--main)" height={10} delay={i * 70} /> : null}</span>
             <span className="num career-avg" style={{ textAlign: "right" }}>{s.latest ? <AnimatedNumber value={s.latest.avg} /> : "—"}</span>
           </li>
         ))}
@@ -162,9 +163,9 @@ function TwoPoints({ career, name }: { career: Career; name: string }) {
   const picker = (id: string, label: string, value: string, set: (v: string) => void, color: string) => (
     <label className="label" style={{ flex: "1 1 220px", minWidth: 0 }}>
       <span><span style={{ display: "inline-block", width: 12, height: 12, borderRadius: 3, background: color, marginRight: 8 }} />{label}</span>
-      <select id={id} className="field" value={value} onChange={(e) => set(e.target.value)}>
+      <Select id={id} className="field" value={value} onChange={(e) => set(e.target.value)}>
         {pts.slice().reverse().map((p) => <option key={p.key} value={p.key}>{pointLabel(p)}</option>)}
-      </select>
+      </Select>
     </label>
   );
 
@@ -190,8 +191,8 @@ function TwoPoints({ career, name }: { career: Career; name: string }) {
             <Kpi label="之前平均" value={<AnimatedNumber value={A.avg} />} />
             <Kpi label="之後平均" value={<AnimatedNumber value={B.avg} />} sub={<>變化 <AnimatedNumber value={B.avg - A.avg} signed /></>} />
           </div>
-          <ChangeList title="進步最多" rows={ch.up} color="#2DD4BF" empty="沒有進步的項目" />
-          <ChangeList title="退步最多" rows={ch.down} color="#F59E0B" empty="沒有退步的項目" />
+          <ChangeList title="進步最多" rows={ch.up} color="var(--ok)" empty="沒有進步的項目" />
+          <ChangeList title="退步最多" rows={ch.down} color="var(--acc)" empty="沒有退步的項目" />
           {ch.same > 0 && <p className="faint" style={{ margin: 0, fontSize: 13 }}>另外 {ch.same} 項沒有變。</p>}
         </div>
       </div>

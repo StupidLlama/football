@@ -12,7 +12,10 @@ import { deviceLabel, feedbackBadge, pagePath } from "@/lib/feedback";
 import { message } from "@/lib/status";
 import { LATEST } from "@/lib/updates";
 import { useLeaveGuard } from "./back-button";
+import { Icon } from "./icons";
 import { ErrorBox } from "./ui";
+import { Glide } from "./glide";
+import { Pop } from "./pop";
 
 export const FEEDBACK_EVENT = "fap-feedback";
 
@@ -68,9 +71,10 @@ export function FeedbackForm({ page, onSent, autoFocus = false }: { page: string
     <form onSubmit={submit} className="stack" style={{ gap: 14 }}>
       {guard}
       {error && <ErrorBox text={error} />}
-      <div role="radiogroup" aria-label="類型" className="chips">
+      <div role="radiogroup" aria-label="類型" className="seg">
+        <Glide />
         {CONTACT_CATEGORIES.map(([k, label]) => (
-          <button key={k} type="button" role="radio" className="chip" aria-checked={category === k} onClick={() => setCategory(k)}>{label}</button>
+          <button key={k} type="button" role="radio" aria-checked={category === k} onClick={() => setCategory(k)}>{label}</button>
         ))}
       </div>
       <label className="label">內容（最多 2000 字）
@@ -109,34 +113,32 @@ export function FeedbackFab() {
   const auth = useAuth();
   const path = usePathname() ?? "";
   const typing = useTyping();
-  const ref = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState<HTMLElement | null>(null);
   const [page, setPage] = useState("");
-
-  const show = () => {
-    setPage(pagePath(window.location.href));
-    setOpen(true);
-    const d = ref.current;
-    if (d && !d.open) { try { d.showModal(); } catch { d.setAttribute("open", ""); } }
-  };
-  const close = () => { ref.current?.close(); setOpen(false); };
 
   if (!auth.ready || !auth.userId || hiddenOn(path)) return null;
   return (
     <>
-      {!typing && !open && (
-        <button type="button" className="fb-fab" onClick={show} aria-haspopup="dialog">
-          <span aria-hidden="true">✎</span><span>回饋</span>
+      {(!typing || from) && (
+        <button type="button" className="btn btn-line fb-fab" aria-haspopup="dialog"
+          onClick={(e) => { setPage(pagePath(window.location.href)); setFrom(e.currentTarget); }}>
+          <Icon name="feedback" size={18} />回饋
         </button>
       )}
-      <dialog ref={ref} className="update-pop" aria-labelledby="fb-h" onClose={() => setOpen(false)}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-          <h2 id="fb-h" style={{ margin: 0, fontSize: 24, flex: 1 }}>意見回饋</h2>
-          <button type="button" className="btn btn-line btn-sm" onClick={close} aria-label="關閉">✕</button>
-        </div>
-        <p className="muted" style={{ margin: "0 0 16px" }}>網站哪裡怪怪的、想要什麼功能，都可以直接告訴網站管理員。</p>
-        {open && <FeedbackForm page={page} autoFocus />}
-      </dialog>
+      {from && (
+        <Pop from={from} onClose={() => setFrom(null)} labelledBy="fb-h" width={520}>
+          {(close) => (
+            <div className="stack" style={{ gap: 14 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <h2 id="fb-h" style={{ margin: 0, fontSize: 22, flex: 1 }}>意見回饋</h2>
+                <button type="button" className="btn btn-ico" onClick={() => close()} aria-label="關閉"><Icon name="close" /></button>
+              </div>
+              <p className="muted" style={{ margin: 0 }}>網站哪裡怪怪的、想要什麼功能，都可以直接告訴網站管理員。</p>
+              <FeedbackForm page={page} autoFocus />
+            </div>
+          )}
+        </Pop>
+      )}
     </>
   );
 }
@@ -165,7 +167,7 @@ export function FeedbackNavLink({ active, onGo }: { active: boolean; onGo?: () =
   const n = useFeedbackBadge();
   return (
     <Link className="side-item" href="/feedback" aria-current={active ? "page" : undefined} onClick={onGo}>
-      <span aria-hidden="true" className="ico">✎</span><span style={{ flex: 1 }}>意見回饋</span>
+      <Icon name="feedback" /><span style={{ flex: 1 }}>意見回饋</span>
       {n > 0 && <span className="badge" aria-label={`${n} 則新的回覆或回饋`}>{n}</span>}
     </Link>
   );

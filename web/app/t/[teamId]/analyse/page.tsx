@@ -15,6 +15,7 @@ import { MatchForm } from "@/components/match-form";
 import { MatchVideo } from "@/components/match-video";
 import { Loading } from "@/components/skeleton";
 import { useNow, useToast } from "@/components/ui";
+import { Icon } from "@/components/icons";
 
 export default function AnalysePage() {
   const { teamId } = useParams<{ teamId: string }>();
@@ -70,7 +71,7 @@ export default function AnalysePage() {
   if (match) return (
     <section className="stack" style={{ gap: 14 }}>
       <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 14px" }}>
-        <button type="button" className="btn btn-line btn-sm" onClick={() => go(null)}>‹ 換一場比賽</button>
+        <button type="button" className="btn btn-line btn-sm" onClick={() => go(null)}><Icon name="back" size={16} />換一場比賽</button>
         <h1 style={{ margin: 0, fontSize: 24 }}>vs {match.opponent}</h1>
         <span className="muted num">{kickoffLabel(match.kickoff)}</span>
       </header>
@@ -101,7 +102,7 @@ export default function AnalysePage() {
                   <span className="num muted">{kickoffLabel(m.kickoff)}</span>
                   <b>vs {m.opponent}</b>
                   <span className={`pick-state ${s.tone}`}>{s.text}</span>
-                  <span aria-hidden className="faint">›</span>
+                  <span className="faint"><Icon name="next" size={14} /></span>
                 </button>
               );
             })}

@@ -1,37 +1,23 @@
 "use client";
+// 待辦：一列一件，整列都可以點（首頁、我的頁共用）。要馬上處理的前面有萊姆綠的點。
 import Link from "next/link";
 import type { Todo } from "@/lib/todos";
+import { Icon } from "./icons";
 
-const TONE = { main: "#60A5FA", warn: "#F59E0B", info: "#3B82F6" };
-
-/** 列表樣式（我的頁）。 */
 export function TodoList({ todos }: { todos: Todo[] }) {
-  if (!todos.length) return <p className="faint" style={{ margin: "8px 0 0" }}>沒有待辦，讚。</p>;
+  if (!todos.length) return <p className="muted" style={{ margin: 0 }}>都做完了，沒有要處理的事。</p>;
   return (
-    <>
-      {todos.map((t) => (
-        <div key={t.key} className="row" style={{ flexWrap: "wrap" }}>
-          <span style={{ flex: "1 1 180px", minWidth: 0 }}><b>{t.title}</b>
-            <span className="faint" style={{ display: "block", fontSize: 14 }}>{t.detail}</span></span>
-          {t.href && <Link className={t.tone === "main" ? "btn btn-main btn-sm" : "btn btn-line btn-sm"} href={t.href}>{t.action}</Link>}
-        </div>
-      ))}
-    </>
-  );
-}
-
-/** 卡片樣式（首頁）。 */
-export function TodoCards({ todos }: { todos: Todo[] }) {
-  if (!todos.length) return <p className="faint" style={{ margin: 0 }}>沒有待辦，讚。</p>;
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12 }}>
-      {todos.map((t) => (
-        <div key={t.key} className="panel" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 4, borderTop: `3px solid ${TONE[t.tone]}` }}>
-          <p style={{ margin: 0, fontWeight: 700, fontSize: 17 }}>{t.title}</p>
-          <p className="muted" style={{ margin: "0 0 8px", fontSize: 14 }}>{t.detail}</p>
-          {t.href && <Link className={t.tone === "main" ? "btn btn-main" : "btn btn-line"} href={t.href} style={{ marginTop: "auto", alignSelf: "flex-start" }}>{t.action}</Link>}
-        </div>
-      ))}
+    <div className="list">
+      {todos.map((t) => {
+        const body = (
+          <>
+            <span className="dot" style={t.tone === "info" ? { background: "var(--line-2)" } : undefined} />
+            <span className="grow"><b>{t.title}</b><span className="faint" style={{ fontSize: 14 }}>{t.detail}</span></span>
+            {t.href && <Icon name="next" size={18} />}
+          </>
+        );
+        return t.href ? <Link key={t.key} className="rowb" href={t.href}>{body}</Link> : <div key={t.key} className="row">{body}</div>;
+      })}
     </div>
   );
 }

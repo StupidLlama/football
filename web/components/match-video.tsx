@@ -19,6 +19,7 @@ import type { Shirts } from "@/lib/team-color";
 import { MatchMap } from "./match-map";
 import { VideoTracks } from "./video-tracks";
 import { useToast } from "./ui";
+import { Icon } from "./icons";
 
 /** 比賽頁上的一行：現在到哪一步，按了去「影片分析」頁。 */
 export function MatchVideoLink({ matchId, ended }: { matchId: string; ended: boolean }) {
@@ -26,10 +27,10 @@ export function MatchVideoLink({ matchId, ended }: { matchId: string; ended: boo
   if (!ended || (!video && !manage)) return null;
   const s = analyseState(video, false, manage);
   return (
-    <div className="panel pad" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 14px" }}>
-      <span style={{ flex: 1, minWidth: 0 }}><b>影片分析</b> <span className="muted" style={{ marginLeft: 6 }}>{video ? videoLabel(video) : "還沒有影片"}</span></span>
-      <Link className="btn btn-line btn-sm" href={`/t/${v.data.team.id}/analyse?match=${matchId}`}>{s.tone === "ready" ? "看結果" : s.tone === "busy" ? "看進度" : "去分析影片"}</Link>
-    </div>
+    <Link className="rowb" href={`/t/${v.data.team.id}/analyse?match=${matchId}`}>
+      <Icon name="video" /><span className="grow"><b>影片分析</b><span className="faint" style={{ fontSize: 14 }}>{video ? videoLabel(video) : "還沒有影片"}</span></span>
+      <span className="muted" style={{ fontSize: 15 }}>{s.tone === "ready" ? "看結果" : s.tone === "busy" ? "看進度" : "去分析"}</span><Icon name="next" size={18} />
+    </Link>
   );
 }
 
@@ -156,7 +157,7 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
       {manage && active && (
         <div className="chips">
           {!token && !inCloud && <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={renew}>產生新連線碼</button>}
-          <ConfirmButton label="取消分析" confirm="確定取消？" onConfirm={cancel} className="btn btn-line btn-sm" />
+          <ConfirmButton label="取消分析" title="取消這次分析？" confirm="取消分析" detail="影片還在你的 Google Drive，之後可以再分析一次。" onConfirm={cancel} className="btn btn-line btn-sm" />
         </div>
       )}
       {manage && active && cloud && !inCloud && video?.status === "queued" && (

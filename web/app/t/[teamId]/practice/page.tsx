@@ -16,6 +16,7 @@ import { PracticeForm } from "@/components/practice-form";
 import { PracticeImportPanel } from "@/components/practice-import-panel";
 import { PracticeSeries } from "@/components/practice-series";
 import { useNow, useToast } from "@/components/ui";
+import { Icon } from "@/components/icons";
 
 type Mode = null | { kind: "form"; practice: Practice | null; day: string } | { kind: "series" } | { kind: "import" };
 
@@ -63,15 +64,15 @@ export default function PracticePage() {
 
   return (
     <section className="stack" style={{ gap: 16 }}>
-      <header style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "baseline", justifyContent: "space-between" }}>
-        <h1 className="hide-sm" style={{ margin: 0, fontSize: 30 }}>練習</h1>
+      <header className="sec-head">
+        <h1 className="hide-sm" style={{ margin: 0, fontSize: 24 }}>練習</h1>
         <div className="chips">
           {/* v2.9：還沒結束的練習和比賽一次加到日曆 */}
           <AddToCalendar events={seasonEvents(v.data.practices, v.data.matches, v.data.team.name, now)}
             calName={v.data.team.name} fileName={`${v.data.team.name}-${v.data.team.season ?? "行程"}`} label="整季加到日曆" />
         {canManage && (
           <>
-            <button type="button" className="btn btn-main btn-sm" onClick={() => setMode({ kind: "form", practice: null, day: selected ?? today })}>＋ 新增練習</button>
+            <button type="button" className="btn btn-main btn-sm" onClick={() => setMode({ kind: "form", practice: null, day: selected ?? today })}><Icon name="plus" size={16} />新增練習</button>
             <button type="button" className="btn btn-line btn-sm" onClick={() => setMode({ kind: "series" })}>固定練習</button>
             <button type="button" className="btn btn-line btn-sm" onClick={() => setMode({ kind: "import" })}>用 AI 匯入</button>
           </>
@@ -110,24 +111,22 @@ export default function PracticePage() {
             <p className="faint">點月曆上的一天，看那天的練習。</p>
           )}
 
-          <div className="panel pad stack" style={{ gap: 4 }}>
-            <b>接下來的練習</b>
+          <section className="sec" style={{ gap: 4 }}>
+            <h2 style={{ fontSize: 18 }}>接下來的練習</h2>
             {upcoming.length === 0 && <p className="faint" style={{ margin: 0 }}>目前沒有排定的練習。</p>}
             {upcoming.map((p) => {
               const a = myId ? answerOfPractice(v.data.practiceAttendance, p.id, myId) : null;
               return (
-                <button key={p.id} type="button" className="note" onClick={() => { goDay(practiceDay(p)); pick(practiceDay(p)); }}>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    {whenText(p)}
-                    <span className="faint" style={{ marginLeft: 8, fontSize: 13 }}>{titleOf(p)}{p.location ? ` · ${p.location}` : ""}</span>
-                  </span>
-                  {myId && <span className={a === "in" ? "mine-in" : a === "out" ? "mine-out" : "mine-none"} style={{ fontSize: 13 }}>
-                    {a === "in" ? "出席" : a === "out" ? "請假" : "未回覆"}
+                <button key={p.id} type="button" className="rowb" onClick={() => { goDay(practiceDay(p)); pick(practiceDay(p)); }}>
+                  <span className="grow"><b style={{ fontVariantNumeric: "tabular-nums" }}>{whenText(p)}</b>
+                    <span className="faint" style={{ fontSize: 14 }}>{titleOf(p)}{p.location ? ` · ${p.location}` : ""}</span></span>
+                  {myId && <span className="muted" style={{ fontSize: 15, display: "flex", alignItems: "center", gap: 8 }}>
+                    {!a && <span className="dot" />}{a === "in" ? "出席" : a === "out" ? "請假" : "還沒回覆"}
                   </span>}
                 </button>
               );
             })}
-          </div>
+          </section>
         </div>
       </div>
     </section>

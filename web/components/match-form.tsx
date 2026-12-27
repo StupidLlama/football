@@ -6,6 +6,7 @@ import { fromLocalInput, toLocalInput } from "@/lib/matches";
 import { message } from "@/lib/status";
 import { PanelBack, useDirty, useLeave } from "./back-button";
 import { ErrorBox } from "./ui";
+import { Glide } from "./glide";
 
 const SIZES = [11, 8] as const;
 
@@ -67,13 +68,14 @@ export function MatchForm({ teamId, match, onSaved, onCancel }: {
         <label className="label">球衣顏色（選填）<input className="field" value={jersey} maxLength={20}
           onChange={(e) => setJersey(e.target.value)} placeholder="例如：白色" /></label>
       </div>
-      <label className="label">賽制
+      <div className="label">賽制
         <div role="radiogroup" aria-label="賽制" className="seg">
+          <Glide />
           {SIZES.map((s) => (
             <button key={s} type="button" role="radio" aria-checked={size === s} onClick={() => setSize(s)}>{s} 人制</button>
           ))}
         </div>
-      </label>
+      </div>
       <label className="label">備註（選填）<textarea className="field" value={note} maxLength={200} rows={2}
         style={{ height: "auto", padding: "10px 12px" }} onChange={(e) => setNote(e.target.value)} /></label>
       <div className="grid2" style={{ gap: 12 }}>

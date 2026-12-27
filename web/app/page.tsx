@@ -45,7 +45,7 @@ export default function Home() {
             <button type="button" className="btn btn-text" onClick={() => setHelp(!help)} aria-expanded={help}>Team ID 去哪裡拿？</button>
           </div>
           {help && (
-            <p style={{ margin: "16px 0 0", maxWidth: "26em", padding: "12px 16px", border: "1px dashed #4A5A7A", borderRadius: 10, color: "#C9D3E3" }}>
+            <p style={{ margin: "16px 0 0", maxWidth: "26em", padding: "12px 16px", border: "1px dashed var(--line-2)", borderRadius: 4, color: "var(--muted)" }}>
               問你的隊長或球隊管理員。Team ID 是 8 個英文和數字，長得像{" "}
               <b className="accent" style={{ fontSize: 19, letterSpacing: "0.06em" }}>K7Q4-MZP9</b>，大小寫都可以。
             </p>
@@ -56,14 +56,14 @@ export default function Home() {
         </figure>
       </section>
 
-      <section aria-labelledby="peek-h" style={{ marginTop: 48, paddingTop: 32, borderTop: "1px solid #22304A" }}>
+      <section aria-labelledby="peek-h" style={{ marginTop: 48, paddingTop: 32, borderTop: "1px solid var(--line)" }}>
         <h2 id="peek-h" className="accent" style={{ margin: "0 0 16px", fontSize: 22 }}>加入後你會看到</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
           <div className="panel" style={{ padding: 16 }}>
             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
               <svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true" focusable="false">
-                <path d="M42 6 L76 30 L64 74 L20 74 L8 30 Z" fill="none" stroke="#2E3D5C" strokeWidth="1.5" />
-                <path d="M42 18 L66 34 L56 64 L26 60 L20 34 Z" fill="rgba(96,165,250,.2)" stroke="#60A5FA" strokeWidth="2" />
+                <path d="M42 6 L76 30 L64 74 L20 74 L8 30 Z" fill="none" stroke="var(--line-2)" strokeWidth="1.5" />
+                <path d="M42 18 L66 34 L56 64 L26 60 L20 34 Z" fill="rgba(96,165,250,.2)" stroke="var(--main)" strokeWidth="2" />
               </svg>
               <div><div className="num faint" style={{ fontSize: 18 }}>#10</div><div style={{ fontWeight: 700, fontSize: 18 }}>你的名字</div><div className="faint" style={{ fontSize: 13 }}>CM、ST</div></div>
             </div>
@@ -72,13 +72,13 @@ export default function Home() {
           </div>
           <div className="panel" style={{ padding: 16 }}>
             <svg width="100%" height="84" viewBox="0 0 220 84" aria-hidden="true" focusable="false">
-              <rect x="4" y="4" width="212" height="76" rx="6" fill="none" stroke="#2E3D5C" strokeWidth="1.5" />
-              <path d="M110 4 V80" stroke="#2E3D5C" strokeWidth="1.5" />
-              <g fill="#60A5FA">
+              <rect x="4" y="4" width="212" height="76" rx="6" fill="none" stroke="var(--line-2)" strokeWidth="1.5" />
+              <path d="M110 4 V80" stroke="var(--line-2)" strokeWidth="1.5" />
+              <g fill="var(--main)">
                 <circle cx="22" cy="42" r="5" /><circle cx="60" cy="18" r="5" /><circle cx="60" cy="42" r="5" /><circle cx="60" cy="66" r="5" />
                 <circle cx="110" cy="28" r="5" /><circle cx="110" cy="56" r="5" /><circle cx="160" cy="42" r="5" />
               </g>
-              <path d="M118 56 C 140 60, 150 50, 160 46" fill="none" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" />
+              <path d="M118 56 C 140 60, 150 50, 160 46" fill="none" stroke="var(--acc)" strokeWidth="2" strokeLinecap="round" />
             </svg>
             <h3 style={{ margin: "12px 0 2px", fontSize: 18 }}>組隊</h3>
             <p className="muted" style={{ margin: 0 }}>依能力和擅長位置排出先發和替補。</p>

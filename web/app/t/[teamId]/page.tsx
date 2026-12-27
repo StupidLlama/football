@@ -52,7 +52,7 @@ export default function MePage() {
                 <span className="faint" style={{ width: 120, flex: "none", fontSize: 14 }}>{d.fixture ? whenLabel(d.fixture) : ""}</span>
                 <span style={{ flex: 1, minWidth: 0 }}><b>{d.fixture ? `${d.fixture.home} vs ${d.fixture.away}` : "比賽"}</b>
                   <span className="faint" style={{ display: "block", fontSize: 14 }}>{d.role}</span></span>
-                <span className="tag" style={past ? { color: "#8A97AD" } : { color: "#F59E0B", border: "1px solid #F59E0B66" }}>{past ? "已結束" : "即將到來"}</span>
+                <span className="tag" style={past ? { color: "var(--faint)" } : { color: "var(--acc)", border: "1px solid #F59E0B66" }}>{past ? "已結束" : "即將到來"}</span>
               </div>
             );
           })}
@@ -99,8 +99,8 @@ function MyCard({ p }: { p: PlayerView }) {
         {p.scores ? (
           <figure style={{ margin: 0, flex: "1 1 300px", minWidth: 0, maxWidth: 420 }}>
             <Radar abilities={ABILITIES} label={`${p.name} 的 21 項能力，和全隊平均比較`} series={[
-              { values: ABILITIES.map((a) => v.teamScores[a.key] ?? 0), color: "#8A97AD", dashed: true, width: 0.7, name: "全隊平均" },
-              { values: ABILITIES.map((a) => p.scores![a.key] ?? 0), color: "#60A5FA", fill: "rgba(59,130,246,.25)", width: 1, name: p.name },
+              { values: ABILITIES.map((a) => v.teamScores[a.key] ?? 0), color: "var(--faint)", dashed: true, width: 0.7, name: "全隊平均" },
+              { values: ABILITIES.map((a) => p.scores![a.key] ?? 0), color: "var(--main)", fill: "rgba(59,130,246,.25)", width: 1, name: p.name },
             ]} />
             <figcaption className="faint" style={{ fontSize: 13, textAlign: "center" }}>藍色是你，灰色虛線是全隊平均；點能力名稱看分數</figcaption>
           </figure>

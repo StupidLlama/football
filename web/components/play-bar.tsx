@@ -23,7 +23,7 @@ export function PlayBar({ playing, time, length, speed, onToggle, onSeek, onJump
   return (
     <div className="play-bar">
       <input type="range" min={0} max={end} step={0.1} value={at} aria-label="影片時間" aria-valuetext={clock(time)}
-             style={{ background: `linear-gradient(to right, var(--blue-2) ${(at / end) * 100}%, var(--line-2) 0)` }} onChange={(e) => onSeek(Number(e.target.value))} />
+             style={{ background: `linear-gradient(to right, var(--main) ${(at / end) * 100}%, var(--line-2) 0)` }} onChange={(e) => onSeek(Number(e.target.value))} />
       <span className="num play-time">{clock(time)} <span className="faint">/ {clock(length)}</span></span>
       <div className="play-keys">
         <button type="button" className="play-jump" aria-label="倒退 5 秒" title="倒退 5 秒（← 鍵）" onClick={() => onJump(-5)}><JumpIcon forward={false} /></button>

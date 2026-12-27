@@ -6,6 +6,8 @@ import { postMessage, type LineupRow, type MessageKind } from "@/lib/api";
 import { message } from "@/lib/status";
 import { useTeam } from "@/lib/team";
 import { ErrorBox } from "./ui";
+import { Select } from "./select";
+import { Glide } from "./glide";
 
 const KINDS: [MessageKind, string][] = [["general", "一般"], ["note", "筆記"], ["tactic", "戰術"]];
 const MAX = 2000;
@@ -47,6 +49,7 @@ export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onC
       {error && <ErrorBox text={error} />}
       {!isReply && isCoach && (
         <div className="seg" role="radiogroup" aria-label="訊息類型">
+          <Glide />
           {KINDS.map(([k, l]) => (
             <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{l}</button>
           ))}
@@ -56,10 +59,10 @@ export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onC
         placeholder={isReply ? "回覆…" : "想跟隊友說什麼？"} autoFocus={autoFocus} rows={isReply ? 2 : 3} />
       {!isReply && isCoach && lineups.length > 0 && (
         <label className="label" style={{ fontSize: 13 }}>附上正式陣容（選填）
-          <select className="field" value={lineupId} onChange={(e) => setLineupId(e.target.value)} style={{ minHeight: 40 }}>
+          <Select className="field" value={lineupId} onChange={(e) => setLineupId(e.target.value)}>
             <option value="">不附陣容</option>
             {lineups.map((l) => <option key={l.id} value={l.id}>{l.name || "（未命名）"} · {l.size} 人制 {l.formation}</option>)}
-          </select>
+          </Select>
         </label>
       )}
       <div className="chips">

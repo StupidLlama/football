@@ -74,11 +74,11 @@ export default function LoginPage() {
       {info && <p className="status ok" role="status">{info}</p>}
 
       <button type="button" className="btn btn-wide" onClick={google} disabled={busy || !configured}
-        style={{ minHeight: 52, border: 0, background: "#E9EDF3", color: "#0B1220", fontSize: 18, fontWeight: 700 }}>
+        style={{ minHeight: 52, border: 0, background: "var(--text)", color: "var(--bg)", fontSize: 18, fontWeight: 700 }}>
         用 Google 登入
       </button>
       <div className="faint" style={{ display: "flex", alignItems: "center", gap: 12, margin: "24px 0", fontSize: 13 }}>
-        <span style={{ flex: 1, height: 1, background: "#22304A" }} />或用 Email<span style={{ flex: 1, height: 1, background: "#22304A" }} />
+        <span style={{ flex: 1, height: 1, background: "var(--line)" }} />或用 Email<span style={{ flex: 1, height: 1, background: "var(--line)" }} />
       </div>
       <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <label className="label">Email
@@ -89,7 +89,7 @@ export default function LoginPage() {
             autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         <button type="submit" className="btn btn-line" disabled={busy || !configured}
-          style={{ minHeight: 48, borderColor: "#60A5FA", color: "#93C5FD", fontWeight: 700 }}>
+          style={{ minHeight: 48, borderColor: "var(--main)", color: "var(--blue)", fontWeight: 700 }}>
           {busy ? "處理中…" : mode === "login" ? "用 Email 登入" : "註冊"}
         </button>
       </form>

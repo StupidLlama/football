@@ -9,7 +9,7 @@ import { message as statusMessage } from "@/lib/status";
 import { ConfirmButton } from "./confirm-button";
 import { ErrorBox, useToast } from "./ui";
 
-const KIND_STYLE = { note: { background: "rgba(96,165,250,.16)", color: "#BFDBFE" }, tactic: { background: "rgba(245,165,36,.18)", color: "#FFD38A" } } as const;
+const KIND_STYLE = { note: { background: "rgba(96,165,250,.16)", color: "var(--blue)" }, tactic: { background: "rgba(245,165,36,.18)", color: "#FFD38A" } } as const;
 
 function Row({ m, teamId, myUserId, isCoach, nameOf, lineups, now, onChanged, isReply }: {
   m: Message; teamId: string; myUserId: string; isCoach: boolean; nameOf: (userId: string) => string;
@@ -55,7 +55,7 @@ function Row({ m, teamId, myUserId, isCoach, nameOf, lineups, now, onChanged, is
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline" }}>
         <b style={{ fontSize: isReply ? 14 : 16 }}>{author}</b>
         {label && <span className="tag" style={{ ...KIND_STYLE[m.kind as "note" | "tactic"], border: "none" }}>{label}</span>}
-        {m.pinned_at && !isReply && <span className="tag" style={{ border: "1px solid #F59E0B", color: "#F59E0B" }}>已置頂</span>}
+        {m.pinned_at && !isReply && <span className="tag" style={{ border: "1px solid var(--acc)", color: "var(--acc)" }}>已置頂</span>}
         <span className="faint" style={{ fontSize: 13 }}>{relativeTime(m.created_at, now)}{m.edited_at ? "（已編輯）" : ""}</span>
       </div>
 
@@ -103,7 +103,7 @@ export function ChatMessage({ thread, teamId, myUserId, isCoach, nameOf, lineups
         {open ? "收起回覆" : replies.length > 0 ? `${replies.length} 則回覆` : "回覆"}
       </button>
       {open && (
-        <div className="stack" style={{ gap: 10, marginLeft: 16, paddingLeft: 12, borderLeft: "1px solid #22304A" }}>
+        <div className="stack" style={{ gap: 10, marginLeft: 16, paddingLeft: 12, borderLeft: "1px solid var(--line)" }}>
           {replies.map((r) => (
             <Row key={r.id} m={r} teamId={teamId} myUserId={myUserId} isCoach={isCoach} nameOf={nameOf} lineups={lineups} now={now} onChanged={onChanged} isReply />
           ))}

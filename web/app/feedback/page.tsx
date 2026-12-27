@@ -14,12 +14,13 @@ import { RequireLogin } from "@/components/guard";
 import { feedbackChanged } from "@/components/feedback";
 import { Loading } from "@/components/skeleton";
 import { dateLabel, ErrorBox, Footer, useToast } from "@/components/ui";
+import { Glide } from "@/components/glide";
 
 const CATEGORY = Object.fromEntries(CONTACT_CATEGORIES);
-const STATUS_COLOR: Record<string, string> = { new: "#F59E0B", doing: "#60A5FA", done: "#4ADE80" };
+const STATUS_COLOR: Record<string, string> = { new: "var(--acc)", doing: "var(--main)", done: "#4ADE80" };
 
 function StatusTag({ status }: { status: string }) {
-  const c = STATUS_COLOR[status] ?? "#8A97AD";
+  const c = STATUS_COLOR[status] ?? "var(--faint)";
   return <span className="tag" style={{ border: `1px solid ${c}`, color: c }}>{statusLabel(status)}</span>;
 }
 
@@ -34,7 +35,7 @@ function Body({ text }: { text: string }) {
 
 function ReplyBox({ m, fresh }: { m: ContactMessage; fresh: boolean }) {
   return (
-    <div style={{ marginTop: 10, padding: "10px 14px", borderRadius: 10, background: "#10203A" }}>
+    <div style={{ marginTop: 10, padding: "10px 14px", borderRadius: 4, background: "#10203A" }}>
       <span className="faint" style={{ fontSize: 13 }}>網站管理員回覆・{dateLabel(m.replied_at)}{fresh ? "・新的" : ""}</span>
       <Body text={m.reply} />
     </div>
@@ -107,9 +108,10 @@ function AdminItem({ m, me, onChanged }: { m: ContactMessage; me: string; onChan
       <p className="faint" style={{ margin: "6px 0 0", fontSize: 13 }}>
         填寫的人：帳號 <code>{(m.user_id ?? "已刪除").slice(0, 8)}</code>（Email 在 Discord 的通知裡）
       </p>
-      <div role="radiogroup" aria-label="狀態" className="chips" style={{ marginTop: 12 }}>
+      <div role="radiogroup" aria-label="狀態" className="seg" style={{ marginTop: 12 }}>
+        <Glide />
         {FEEDBACK_STATUS.map(([k, label]) => (
-          <button key={k} type="button" role="radio" className="chip" aria-checked={m.status === k} disabled={busy}
+          <button key={k} type="button" role="radio" aria-checked={m.status === k} disabled={busy}
             onClick={() => m.status !== k && run(feedbackActions.setStatus(m.id, k), `改成「${label}」`)}>{label}</button>
         ))}
       </div>
@@ -143,11 +145,12 @@ function Admin({ me }: { me: string }) {
   const shown = filter === "all" ? list : list.filter((m) => m.status === filter);
   return (
     <div className="stack" style={{ gap: 12 }}>
-      <div role="radiogroup" aria-label="篩選狀態" className="chips">
+      <div role="radiogroup" aria-label="篩選狀態" className="seg">
+        <Glide />
         {FEEDBACK_STATUS.map(([k, label]) => (
-          <button key={k} type="button" role="radio" className="chip" aria-checked={filter === k} onClick={() => setFilter(k)}>{label} {count(k)}</button>
+          <button key={k} type="button" role="radio" aria-checked={filter === k} onClick={() => setFilter(k)}>{label} {count(k)}</button>
         ))}
-        <button type="button" role="radio" className="chip" aria-checked={filter === "all"} onClick={() => setFilter("all")}>全部 {list.length}</button>
+        <button type="button" role="radio" aria-checked={filter === "all"} onClick={() => setFilter("all")}>全部 {list.length}</button>
       </div>
       {shown.length === 0 && <p className="muted">沒有{filter === "all" ? "" : `「${statusLabel(filter)}」的`}回饋。</p>}
       {shown.map((m) => <AdminItem key={`${m.id}-${m.replied_at ?? ""}-${m.status}`} m={m} me={me} onChanged={load} />)}
@@ -172,9 +175,10 @@ function Feedback() {
         回報問題或提建議：每一頁右下角的「回饋」按鈕，或 <Link href="/contact">聯絡我們</Link>。網站管理員的回覆會出現在這裡。
       </p>
       {isAdmin && (
-        <div role="tablist" aria-label="意見回饋" className="chips" style={{ marginBottom: 16 }}>
-          <button type="button" role="tab" className={`chip${tab === "mine" ? " on" : ""}`} aria-selected={tab === "mine"} onClick={() => setTab("mine")}>我的回饋</button>
-          <button type="button" role="tab" className={`chip${tab === "admin" ? " on" : ""}`} aria-selected={tab === "admin"} onClick={() => setTab("admin")}>回饋管理（網站管理員）</button>
+        <div role="tablist" aria-label="意見回饋" className="tabs">
+          <Glide />
+          <button type="button" role="tab" className="tabbtn" aria-selected={tab === "mine"} onClick={() => setTab("mine")}>我的回饋</button>
+          <button type="button" role="tab" className="tabbtn" aria-selected={tab === "admin"} onClick={() => setTab("admin")}>回饋管理（網站管理員）</button>
         </div>
       )}
       {tab === "admin" && isAdmin ? <Admin me={auth.userId} /> : <Mine userId={auth.userId} />}

@@ -14,6 +14,7 @@ import { useLeaveGuard } from "@/components/back-button";
 import { ConfirmButton } from "@/components/confirm-button";
 import { InstallGuideLink } from "@/components/install-guide";
 import { dateLabel, ErrorBox, Footer, RoleBadge, Soon, useToast } from "@/components/ui";
+import { Glide } from "@/components/glide";
 
 function Settings() {
   const auth = useAuth();
@@ -86,9 +87,10 @@ function Settings() {
       <section aria-labelledby="s-look" className="panel" style={{ marginTop: 16, padding: "20px 24px" }}>
         <h2 id="s-look" style={{ margin: "0 0 12px", fontSize: 20 }}>顯示</h2>
         <p className="muted" style={{ margin: "0 0 8px", fontSize: 14 }}>文字大小（只影響這台裝置）</p>
-        <div role="radiogroup" aria-label="文字大小" className="chips">
+        <div role="radiogroup" aria-label="文字大小" className="seg">
+          <Glide />
           {TEXT_SIZES.map((s) => (
-            <button key={s.key} type="button" role="radio" className="chip" aria-checked={size === s.key} style={{ fontSize: s.px, minHeight: 44, padding: "0 18px" }}
+            <button key={s.key} type="button" role="radio" aria-checked={size === s.key} style={{ fontSize: s.px, minHeight: 44 }}
               onClick={() => { setSize(s.key); setTextSize(s.key); }}>{s.label}</button>
           ))}
         </div>

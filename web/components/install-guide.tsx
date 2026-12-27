@@ -6,7 +6,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AFTER, STEPS, installKind, platformOf, shouldAutoShow, tipFor, type Platform } from "@/lib/install-guide";
 import { browserNotice } from "@/lib/browser-notice";
+import { Icon } from "./icons";
 import { useUpdateNotice } from "./updates";
+import { Glide } from "./glide";
 
 const KEY = "fap.installGuideSeen";
 
@@ -68,9 +70,10 @@ export function InstallGuideDialog({ onClose }: { onClose: () => void }) {
       {prompt && env.kind === "android" && (
         <button type="button" className="btn btn-main btn-wide" onClick={install} style={{ marginBottom: 16 }}>直接安裝到這支手機</button>
       )}
-      <div role="radiogroup" aria-label="手機種類" className="chips" style={{ marginBottom: 12 }}>
+      <div role="radiogroup" aria-label="手機種類" className="seg" style={{ marginBottom: 12 }}>
+        <Glide />
         {(["ios", "android"] as const).map((p) => (
-          <button key={p} type="button" role="radio" className="chip" aria-checked={tab === p} onClick={() => setTab(p)}>
+          <button key={p} type="button" role="radio" aria-checked={tab === p} onClick={() => setTab(p)}>
             {p === "ios" ? "iPhone／iPad" : "Android"}
           </button>
         ))}
@@ -96,7 +99,7 @@ export function InstallGuideLink({ className = "side-item", onGo }: { className?
   return (
     <>
       <button type="button" className={className} onClick={() => setOpen(true)}>
-        {side ? <><span aria-hidden="true" className="ico">⊕</span><span style={{ flex: 1 }}>加到手機主畫面</span></> : "怎麼加到手機主畫面"}
+        {side ? <><Icon name="phone" /><span style={{ flex: 1 }}>加到手機主畫面</span></> : "怎麼加到手機主畫面"}
       </button>
       {open && <InstallGuideDialog onClose={() => { setOpen(false); onGo?.(); }} />}
     </>

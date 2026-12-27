@@ -380,7 +380,7 @@ function ThumbZoom({ no, list, onClose, track, busy, onSplit }: {
               <figcaption className="faint num" style={{ fontSize: 13 }}>{clock(p.t)}</figcaption>
               {track && k > 0 && (
                 <button type="button" className="btn btn-line btn-sm btn-wide" style={{ marginTop: 6, padding: 0 }}
-                  aria-label={`從 ${clock(p.t)} 這張開始是別人`} onClick={() => from(k)}>✂ 這張起是別人</button>
+                  aria-label={`從 ${clock(p.t)} 這張開始是別人`} onClick={() => from(k)}>這張起是別人</button>
               )}
             </figure>
           ) : null;

@@ -57,7 +57,7 @@ export default function ClaimPage() {
       <div className="stack" style={{ gap: 8 }}>
         {free.map((p) => (
           <button key={p.id} type="button" className="note" disabled={busy} onClick={() => claim(() => actions.claimPlayer(teamId, p.id))}
-            style={{ minHeight: 52, padding: "0 16px", background: "#131C2E", borderColor: me.claim_player_id === p.id ? "#60A5FA" : "#22304A",
+            style={{ minHeight: 52, padding: "0 16px", background: "var(--panel-2)", borderColor: me.claim_player_id === p.id ? "var(--main)" : "var(--line)",
               justifyContent: "space-between", fontSize: 18 }}>
             <span>{p.name}{p.jersey_number && <span className="faint num" style={{ fontSize: 14, marginLeft: 8 }}>#{p.jersey_number}</span>}</span>
             <span className="faint" style={{ fontSize: 14 }}>{p.nickname}</span>
