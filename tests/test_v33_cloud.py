@@ -201,6 +201,8 @@ def test_kept_result_is_collected_later(tmp_path):
 def test_drive_video_player_keeps_the_token_out_of_sight():
     """影片播放器（service worker）：只管 /drive-video/、只連 Google、權杖不存。"""
     sw = (ROOT / "web/public/drive-video-sw.js").read_text(encoding="utf-8")
+    # 範圍只寫 /t/ 的話，從首頁點進來的分頁接不上（2026-12-28 Evan 測到）
+    assert '{ scope: "/" }' in (ROOT / "web/lib/drive-video.ts").read_text(encoding="utf-8")
     assert 'startsWith("/drive-video/")' in sw and sw.count("https://") == 1 and "https://www.googleapis.com/drive/v3/files/" in sw
     for store in ("caches", "indexedDB", "localStorage", "console."):
         assert store not in sw

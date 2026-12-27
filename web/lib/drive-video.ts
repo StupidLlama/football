@@ -13,12 +13,13 @@ export async function driveVideoUrl(file: Stored): Promise<string> {
     worker.addEventListener("message", (e) => { if (e.data?.want === "drive-token") e.ports[0]?.postMessage(freshToken()); });
     worker.startMessages();
   }
-  const reg = await worker.register("/drive-video-sw.js", { scope: "/t/" });
+  // 範圍是整個網站，不能只寫 /t/：瀏覽器看的是「這個分頁一開始打開的網址」，從首頁點進來的人，範圍只有 /t/ 就永遠接不上
+  await worker.register("/drive-video-sw.js", { scope: "/" });
   if (!worker.controller) {
     await new Promise<void>((done, fail) => {
       const timer = setTimeout(() => fail(new DriveError("影片播放器沒有準備好，請重新整理再試一次。")), 10_000);
       worker.addEventListener("controllerchange", () => { clearTimeout(timer); done(); }, { once: true });
-      void worker.ready.then(() => { if (worker.controller) { clearTimeout(timer); done(); } else reg.active?.postMessage("claim"); });
+      void worker.ready.then((reg) => { if (worker.controller) { clearTimeout(timer); done(); } else reg.active?.postMessage("claim"); });
     });
   }
   return `/drive-video/${encodeURIComponent(file.id)}?size=${Number(file.size)}`;

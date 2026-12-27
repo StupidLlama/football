@@ -198,7 +198,7 @@
 - `/api/analyse`：用使用者自己的登入（不是 service key）呼叫資料庫，身分和額度由 `start_cloud_job`／`can_manage` 決定；三個值都先檢查格式；Google 允許和檔名不寫進紀錄；呼叫 Modal 用 `redirect: "error"`、網址只收 `*.modal.run`；`MODAL_*` 只在這個 route，沒有 `NEXT_PUBLIC_`。雲端沒收下就把剛建的那一筆取消。
 - `collect`（把留在雲端的結果放回 Drive）：影片要屬於那場比賽、而且他是那一隊的球隊管理員；結果只會放進**他自己**的 Drive（用他自己的允許）。
 - Google 允許：`state` 是隨機的、回來要一樣才收；`/drive-callback` 馬上把網址裡的允許清掉；只用同一個網站才收得到的 BroadcastChannel（網站有 COOP，Google 的官方程式不能用）。只放記憶體，不放 localStorage。範圍 `drive.file`：拿到也只碰得到這個網站放進去的檔案。
-- `drive-video-sw.js`：只管 `/drive-video/`、範圍 `/t/`；檔案編號先檢查格式；允許每次跟開著的頁面要，自己不記；直接打開網址拿不到允許就是 401；回應固定 `video/mp4`、`no-store`。CSP 的 `media-src` 還是 `'self' blob:`，`connect-src` 只有設定了 Google 用戶端編號時才多 `https://www.googleapis.com`，不載入 Google 的程式（`script-src` 不用開）。
+- `drive-video-sw.js`：只管 `/drive-video/`（範圍是整個網站，其他網址都不碰）；檔案編號先檢查格式；允許每次跟開著的頁面要，自己不記；直接打開網址拿不到允許就是 401；回應固定 `video/mp4`、`no-store`。CSP 的 `media-src` 還是 `'self' blob:`，`connect-src` 只有設定了 Google 用戶端編號時才多 `https://www.googleapis.com`，不載入 Google 的程式（`script-src` 不用開）。
 - 雲端機器（`infra/cloud/`）：四個值再檢查一次格式；Drive 的檔名用 `safe_name` 去掉路徑字元再存檔；只收 mp4／mov／m4v／mkv、最大 20 GB；放結果時確認 Google 給的上傳網址還是 Google 的；影片放 `TemporaryDirectory`，跑完、出錯都刪；`retries=0`、同時最多 2 台、超過預期 1.5 倍時間就停。Modal 的端點要 proxy token（`requires_proxy_auth`），token 只在 Vercel 的伺服器環境變數。
 - 讀 `.stitched.csv`（`lib/livemap.ts`）：只把欄位轉成數字，格式不對就丟掉那一行，不會被當成 HTML；檔案來自他自己的 Drive。
 - 0022：`cloud_settings`、`cloud_runs` 開 RLS、沒有任何規則、從 anon 和 authenticated 收回（只給函式用）；`start_cloud_job`、`get_cloud_quota` 是 security definer、固定 `search_path`、別隊回 `not_found`、只有 `can_manage`；同時按兩次用 advisory lock 排隊；`cloud_usage`、`cloud_run_track` 不給任何人直接呼叫。雲端跑的分析不能 `renew_video_token`（不然可以自己回報「失敗」不扣額度）。`cloud_runs` 沒有人名、帳號、檔名，所以不放進 `export_my_data`。給 anon 的函式還是只有 `get_shared_lineup`、`report_video_job`。
