@@ -13,6 +13,10 @@ export type Update = {
 
 export const UPDATES: Update[] = [
   {
+    version: "v3.2.2", date: "2026-12-27", title: "新的分頁圖示", big: false,
+    items: ["瀏覽器分頁上的小圖示，換成跟網站 Logo 一樣的馬鈴薯足球。"],
+  },
+  {
     version: "v3.2.1", date: "2026-12-26", title: "安全更新", big: false,
     items: ["更新網站用的套件，讓網站更安全。畫面和用法都沒有變。"],
   },
