@@ -19,7 +19,7 @@ import { calibrate, FULL_SIZE, toPitch, type Click, type Size, type XY } from "@
 import { findReferee, refereeAt, refereePlan, sideOf, type RefPlan } from "@/lib/referee";
 import { useTeamView } from "@/lib/team";
 import { teamPaints, type Shirts } from "@/lib/team-color";
-import { clock, isOpponent, notPlayer, type OurSide, type VideoTrack } from "@/lib/video";
+import { clock, isOpponent, maySaveStill, noResultText, notPlayer, type MatchVideo, type OurSide, type VideoTrack } from "@/lib/video";
 import { HeatMap, type Person } from "./heat-map";
 import { LivePitch, type PassLine } from "./live-pitch";
 import { PlayBar } from "./play-bar";
@@ -49,7 +49,8 @@ function Pick({ fold, children }: { fold: boolean; children: ReactNode }) {
   );
 }
 
-export function MatchMap({ matchId, videoId, fileName, tracks, our, shirts, onMoved }: { matchId: string; videoId: string; fileName: string; tracks: VideoTrack[]; our: OurSide | null; shirts: Shirts; onMoved: () => void }) {
+export function MatchMap({ matchId, run, tracks, our, shirts, onMoved }: { matchId: string; run: MatchVideo; tracks: VideoTrack[]; our: OurSide | null; shirts: Shirts; onMoved: () => void }) {
+  const { id: videoId, file_name: fileName } = run;
   const { data, isCoach, archived } = useTeamView();
   const say = useToast();
   const paints = useMemo(() => teamPaints(shirts, our), [shirts, our]);      // 圓圈用球衣的顏色
@@ -117,6 +118,8 @@ export function MatchMap({ matchId, videoId, fileName, tracks, our, shirts, onMo
   const [expired, setExpired] = useState(false);       // 看到一半 Google 的允許過期（1 小時）
   const fromDrive = driveReady() && isCoach && !archived;
   const began = useRef(false);
+  const alive = useRef(true);                          // 離開這一頁就不要再等
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const openDrive = async () => {
     began.current = true;
     setProblem(""); setOpening("等 Google 的允許…");
@@ -126,11 +129,18 @@ export function MatchMap({ matchId, videoId, fileName, tracks, our, shirts, onMo
       let pair = pairOf(await matchFiles(token, matchId), videoId);
       if (!pair) throw new DriveError("你的 Google Drive 裡沒有這場的影片。可能是別的帳號或別的球隊管理員上傳的。");
       if (!pair.result) {      // 跑完時允許已經過期：結果還在雲端等
-        setOpening("把分析結果放進你的 Drive…");
-        const r = await collectResult(matchId, videoId, pair.video.id, token);
-        if (r.status === "ok" && r.saved) pair = pairOf(await matchFiles(token, matchId), videoId) ?? pair;
+        // 雲端才有結果可以拿。剛完成的話，雲端可能還在存檔：每 5 秒看一次，最多等 2 分鐘
+        const until = Date.now() + (maySaveStill(run) ? 120_000 : 0);
+        for (let n = 0; run.runner === "cloud"; n++) {
+          setOpening("把分析結果放進你的 Drive…");
+          if (n % 4 === 0) await collectResult(matchId, videoId, pair.video.id, token);
+          pair = pairOf(await matchFiles(token, matchId), videoId) ?? pair;
+          if (pair.result || !alive.current || Date.now() >= until) break;
+          await new Promise((ok) => setTimeout(ok, 5000));
+        }
+        if (!alive.current) return;
       }
-      if (!pair.result) throw new DriveError("找到影片了，但是找不到這次的追蹤結果。請在下面自己選檔案，或重新分析一次。");
+      if (!pair.result) throw new DriveError(noResultText(run.runner));
       setOpening("讀追蹤結果…");
       const [url, got] = await Promise.all([driveVideoUrl(pair.video), readResult(token, pair.result.id).then(readPaths)]);
       setPaths(got);

@@ -1,5 +1,6 @@
 // v3.3 上傳到自己的 Google Drive：同意畫面、檔案檢查、分段、空間。
 import assert from "node:assert/strict";
+import { maySaveStill, noResultText } from "../lib/video.ts";
 import { test } from "node:test";
 import { cloudConfig, cloudProblem, readBegin, readCheck, readCollect, readStart, waitText } from "../lib/cloud.ts";
 import {
@@ -126,4 +127,13 @@ test("同意：開始分析一定要 consent: true；Drive 的勾選時間要是
   assert.equal(withConsent({ id: good.file, name: "a.mp4", size: "5", appProperties: { potatoConsent: "yes" } }).consented, undefined);
   assert.equal(readStored(JSON.stringify({ id: good.file, name: "a.mp4", size: "5", consented: at }))?.consented, at);
   assert.equal(readStored(JSON.stringify({ id: good.file, name: "a.mp4", size: "5", consented: "<b>" }))?.consented, undefined);
+});
+
+test("雲端剛完成：結果檔可能還在存，要等；Colab 的檔案網站看不到，不叫人重新分析", () => {
+  const at = "2026-12-27T17:41:00Z", t = Date.parse(at);
+  assert.equal(maySaveStill({ runner: "cloud", updated_at: at }, t + 3000), true);
+  assert.equal(maySaveStill({ runner: "cloud", updated_at: at }, t + 11 * 60_000), false);
+  assert.equal(maySaveStill({ runner: "colab", updated_at: at }, t + 3000), false);
+  assert.match(noResultText("colab"), /stitched\.csv/);
+  for (const r of ["cloud", "colab"] as const) assert.match(noResultText(r), /不用重新分析/);
 });
