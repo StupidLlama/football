@@ -59,7 +59,7 @@ export default function Home() {
       <section aria-labelledby="peek-h" style={{ marginTop: 48, paddingTop: 32, borderTop: "1px solid var(--line)" }}>
         <h2 id="peek-h" className="accent" style={{ margin: "0 0 16px", fontSize: 22 }}>加入後你會看到</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
-          <div className="panel" style={{ padding: 16 }}>
+          <div className="panel" >
             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
               <svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true" focusable="false">
                 <path d="M42 6 L76 30 L64 74 L20 74 L8 30 Z" fill="none" stroke="var(--line-2)" strokeWidth="1.5" />
@@ -70,7 +70,7 @@ export default function Home() {
             <h3 style={{ margin: "12px 0 2px", fontSize: 18 }}>球員卡</h3>
             <p className="muted" style={{ margin: 0 }}>能力雷達圖和擅長位置，可以跟隊友比較。</p>
           </div>
-          <div className="panel" style={{ padding: 16 }}>
+          <div className="panel" >
             <svg width="100%" height="84" viewBox="0 0 220 84" aria-hidden="true" focusable="false">
               <rect x="4" y="4" width="212" height="76" rx="6" fill="none" stroke="var(--line-2)" strokeWidth="1.5" />
               <path d="M110 4 V80" stroke="var(--line-2)" strokeWidth="1.5" />
@@ -83,7 +83,7 @@ export default function Home() {
             <h3 style={{ margin: "12px 0 2px", fontSize: 18 }}>組隊</h3>
             <p className="muted" style={{ margin: 0 }}>依能力和擅長位置排出先發和替補。</p>
           </div>
-          <div className="panel" style={{ padding: 16 }}>
+          <div className="panel" >
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", minHeight: 84 }}>
               <div><div className="accent" style={{ fontSize: 17 }}>下一場</div><div style={{ fontWeight: 700, fontSize: 20 }}>vs 對手</div></div>
               <div style={{ display: "flex", gap: 6, alignItems: "flex-end" }}>
@@ -104,7 +104,7 @@ export default function Home() {
 function SetupMissing() {
   return (
     <div className="narrow">
-      <h1 style={{ fontSize: 28 }}>還沒設定 Supabase</h1>
+      <h1 style={{ fontSize: 24 }}>還沒設定 Supabase</h1>
       <p className="muted">在 <code>web</code> 資料夾建立 <code>.env.local</code>，填入 Supabase 的網址和 publishable key，再重新執行 <code>npm run dev</code>。步驟在 <code>docs/V2_2_SETUP.md</code>。</p>
     </div>
   );

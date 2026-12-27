@@ -170,7 +170,7 @@ function Feedback() {
   return (
     <div style={{ maxWidth: 720, margin: "0 auto", padding: "24px 20px 48px" }}>
       <BackButton fallback="/teams" />
-      <h1 style={{ margin: "16px 0 4px", fontSize: 30 }}>意見回饋</h1>
+      <h1 style={{ margin: "16px 0 4px", fontSize: 24 }}>意見回饋</h1>
       <p className="muted" style={{ margin: "0 0 16px" }}>
         回報問題或提建議：每一頁右下角的「回饋」按鈕，或 <Link href="/contact">聯絡我們</Link>。網站管理員的回覆會出現在這裡。
       </p>

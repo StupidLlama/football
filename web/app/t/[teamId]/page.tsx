@@ -14,7 +14,8 @@ import { todosFor } from "@/lib/todos";
 import { fromChoice, PositionPicker, toChoice, WeakFootPicker, type PosChoice } from "@/components/position-picker";
 import { TodoList } from "@/components/todos";
 import { AttendanceRateCard } from "@/components/attendance-rate";
-import { Radar, Rate, useToast } from "@/components/ui";
+import { AnimatedNumber } from "@/components/anim";
+import { Avatar, CaptainBadge, Kpi, Radar, RoleBadge, useToast } from "@/components/ui";
 import { PositionMap } from "@/components/position-map";
 
 export default function MePage() {
@@ -26,78 +27,73 @@ export default function MePage() {
   const myDuties = v.duties.filter((d) => p && d.player_id === p.id);
 
   return (
-    <>
-      {p ? <MyCard p={p} /> : (
-        <section className="profile" style={{ display: "block" }}>
-          <p className="muted" style={{ margin: 0, fontSize: 14 }}>{v.data.team.name} · {v.isCoach ? "球隊管理員" : "球員"}</p>
-          <h1 style={{ margin: "4px 0", fontSize: 30 }}>{auth.profile?.display_name || "歡迎"}</h1>
-          <p className="muted" style={{ margin: 0 }}>你還沒連到名單上的球員，所以還看不到自己的球員卡。</p>
-        </section>
-      )}
+    <div className="page-stack">
+      <header className="who-top">
+        <Avatar size={72} />
+        <div style={{ minWidth: 0 }}>
+          <h1 className="who-name">{p ? p.name : auth.profile?.display_name || "歡迎"}
+            {v.isCoach && <RoleBadge coach />}{p && <CaptainBadge badge={p.badge} />}</h1>
+          <p className="muted" style={{ margin: 0 }}>
+            {p ? [p.jersey_number ? `${p.jersey_number} 號` : "還沒有背號", p.good_positions.join("、"), p.nickname && `暱稱：${p.nickname}`].filter(Boolean).join(" · ")
+              : "你還沒連到名單上的球員，所以還看不到自己的球員卡。"}
+          </p>
+        </div>
+      </header>
 
-      <div className="grid2" style={{ marginTop: 16 }}>
-        <section aria-labelledby="me-todo" className="panel pad">
-          <h2 id="me-todo" className="accent" style={{ margin: "0 0 4px", fontSize: 20 }}>我的待辦</h2>
+      {p?.scores && <MyNumbers p={p} />}
+
+      <div className="grid2">
+        <section aria-labelledby="me-todo" className="sec">
+          <div className="sec-head"><h2 id="me-todo">我的待辦</h2>{todos.length > 0 && <span className="faint">{todos.length} 件</span>}</div>
           <TodoList todos={todos} />
         </section>
-        <section aria-labelledby="me-duty" className="panel pad">
-          <h2 id="me-duty" style={{ margin: "0 0 4px", fontSize: 20 }}>
-            我的裁判任務<span className="faint" style={{ fontSize: 14, fontWeight: 400, marginLeft: 8 }}>這一季 {myDuties.length} 次</span>
-          </h2>
-          {myDuties.length === 0 && <p className="faint" style={{ margin: "8px 0 0" }}>{p ? "目前沒有排到你。" : "連到名單後，排到你的場次會出現在這裡。"}</p>}
-          {myDuties.map((d) => {
-            const past = d.kickoff ? d.kickoff.getTime() < Date.now() : false;
-            return (
-              <div key={d.id} className="row">
-                <span className="faint" style={{ width: 120, flex: "none", fontSize: 14 }}>{d.fixture ? whenLabel(d.fixture) : ""}</span>
-                <span style={{ flex: 1, minWidth: 0 }}><b>{d.fixture ? `${d.fixture.home} vs ${d.fixture.away}` : "比賽"}</b>
-                  <span className="faint" style={{ display: "block", fontSize: 14 }}>{d.role}</span></span>
-                <span className="tag" style={past ? { color: "var(--faint)" } : { color: "var(--acc)", border: "1px solid #F59E0B66" }}>{past ? "已結束" : "即將到來"}</span>
-              </div>
-            );
-          })}
+        <section aria-labelledby="me-duty" className="sec">
+          <div className="sec-head"><h2 id="me-duty">我的裁判任務</h2><span className="faint">這一季 {myDuties.length} 次</span></div>
+          {myDuties.length === 0 && <p className="muted" style={{ margin: 0 }}>{p ? "目前沒有排到你。" : "連到名單後，排到你的場次會出現在這裡。"}</p>}
+          <div className="list">
+            {myDuties.map((d) => {
+              const past = d.kickoff ? d.kickoff.getTime() < Date.now() : false;
+              return (
+                <div key={d.id} className="row">
+                  <span className="grow"><b>{d.fixture ? `${d.fixture.home} vs ${d.fixture.away}` : "比賽"}</b>
+                    <span className="faint" style={{ fontSize: 14 }}>{d.role}{d.fixture ? ` · ${whenLabel(d.fixture)}` : ""}</span></span>
+                  <span className={past ? "faint" : "accent"} style={{ fontSize: 14 }}>{past ? "已結束" : "即將到來"}</span>
+                </div>
+              );
+            })}
+          </div>
         </section>
       </div>
 
-      {p && <div style={{ marginTop: 16 }}><AttendanceRateCard playerId={p.id} title="我的出席率" /></div>}
-
+      {p && <MyCard p={p} />}
+      {p && <AttendanceRateCard playerId={p.id} title="我的出席率" />}
       {p && !v.archived && <EditMine p={p} key={p.id + (p.submittedAt ?? "")} />}
-    </>
+    </div>
+  );
+}
+
+function MyNumbers({ p }: { p: PlayerView }) {
+  const v = useTeamView();
+  const best = strengths(p.scores!, v.rated.map((x) => x.scores!), RULES, 1).strong[0];
+  return (
+    <div className="kpis four">
+      <Kpi label="能力平均" value={<AnimatedNumber value={p.avg} />} sub={<>比隊平均 <AnimatedNumber value={p.avg - v.teamAvg} signed /></>} />
+      <Kpi label="隊內排名" value={rank(p.avg, v.rated.map((x) => x.avg))} sub={`共 ${v.rated.length} 人`} />
+      <Kpi label="推薦位置" value={p.rec[0]} sub="用能力推算" />
+      <Kpi label="最強能力" value={best.label} sub={`${best.score} 分`} />
+    </div>
   );
 }
 
 function MyCard({ p }: { p: PlayerView }) {
   const v = useTeamView();
   const { teamId } = useParams<{ teamId: string }>();
-  const avgs = v.rated.map((x) => x.avg);
-  const best = p.scores ? strengths(p.scores, v.rated.map((x) => x.scores!), RULES, 1).strong[0] : null;
   return (
-    <>
-      {/* v2.11：Sofascore／FotMob 球員頁的頁首：不包卡片，背號方塊＋名字＋一行資料、數據列、位置小球場、雷達圖 */}
-      <header aria-label="我的球員卡" className="profile">
-        <div style={{ flex: "1 1 320px", minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <span className="shirt num" aria-label={`背號 ${p.jersey_number || "沒有"}`}>{p.jersey_number || "—"}</span>
-            <div style={{ minWidth: 0 }}>
-              <h1 style={{ margin: 0, fontSize: 34, lineHeight: 1.2 }}>{p.name}</h1>
-              <p className="muted" style={{ margin: "2px 0 0", fontSize: 14 }}>
-                {[v.data.team.name, v.isCoach ? "球隊管理員" : "球員", p.nickname && `暱稱 ${p.nickname}`].filter(Boolean).join(" · ")}
-              </p>
-            </div>
-          </div>
-          {p.scores && best && (
-            <dl className="statrow">
-              <div><dt>平均能力</dt><dd><Rate v={p.avg} /></dd></div>
-              <div><dt>隊內排名</dt><dd className="num">{rank(p.avg, avgs)}<span className="faint" style={{ fontSize: 14 }}> / {v.rated.length}</span></dd></div>
-              <div><dt>推薦位置</dt><dd className="num">{p.rec[0]}</dd></div>
-              <div><dt>最強能力</dt><dd>{best.label}</dd></div>
-            </dl>
-          )}
-          <div style={{ maxWidth: 460, marginTop: 16 }}><PositionMap good={p.good_positions} bad={p.bad_positions} />
-            <p className="faint" style={{ margin: "6px 0 0", fontSize: 13 }}>彩色框：擅長的位置和活動範圍　灰色虛線框 ✕：不擅長</p></div>
-        </div>
+    <div className="grid2">
+      <section className="sec" aria-labelledby="me-ab">
+        <div className="sec-head"><h2 id="me-ab">我的能力</h2>{p.scores && <Link href={`/t/${teamId}/players/${p.id}`}>完整的球員報告</Link>}</div>
         {p.scores ? (
-          <figure style={{ margin: 0, flex: "1 1 300px", minWidth: 0, maxWidth: 420 }}>
+          <figure style={{ margin: 0 }}>
             <Radar abilities={ABILITIES} label={`${p.name} 的 21 項能力，和全隊平均比較`} series={[
               { values: ABILITIES.map((a) => v.teamScores[a.key] ?? 0), color: "var(--faint)", dashed: true, width: 0.7, name: "全隊平均" },
               { values: ABILITIES.map((a) => p.scores![a.key] ?? 0), color: "var(--main)", fill: "rgba(59,130,246,.25)", width: 1, name: p.name },
@@ -105,16 +101,18 @@ function MyCard({ p }: { p: PlayerView }) {
             <figcaption className="faint" style={{ fontSize: 13, textAlign: "center" }}>藍色是你，灰色虛線是全隊平均；點能力名稱看分數</figcaption>
           </figure>
         ) : (
-          <div style={{ flex: "0 1 260px" }}>
-            <p className="muted" style={{ margin: "0 0 8px" }}>填完能力表，這裡會出現你的能力雷達圖。</p>
-            <Link className="btn btn-main" href={`/t/${teamId}/form`}>填能力表（約 3 分鐘）</Link>
-          </div>
+          <>
+            <p className="muted" style={{ margin: 0 }}>填完能力表，這裡會出現你的能力雷達圖。</p>
+            <div><Link className="btn btn-main" href={`/t/${teamId}/form`}>填能力表（約 3 分鐘）</Link></div>
+          </>
         )}
-      </header>
-      {p.scores && (
-        <p style={{ margin: "8px 0 0" }}><Link href={`/t/${teamId}/players/${p.id}`}>看完整的球員報告（隊友看到的我）</Link></p>
-      )}
-    </>
+      </section>
+      <section className="sec" aria-labelledby="me-pos">
+        <h2 id="me-pos">我的位置</h2>
+        <PositionMap good={p.good_positions} bad={p.bad_positions} />
+        <p className="faint" style={{ margin: 0, fontSize: 13 }}>彩色框：擅長的位置和活動範圍　灰色虛線框：不擅長</p>
+      </section>
+    </div>
   );
 }
 
@@ -146,7 +144,7 @@ function EditMine({ p }: { p: PlayerView }) {
   }
 
   return (
-    <section aria-labelledby="me-edit" className="panel pad" style={{ marginTop: 16 }}>
+    <section aria-labelledby="me-edit">
       {guard}
       <h2 id="me-edit" style={{ margin: "0 0 4px", fontSize: 20 }}>編輯我的介紹</h2>
       <p className="faint" style={{ margin: "0 0 12px", fontSize: 14 }}>隊友會在你的球員報告看到這些。名字、背號、隊長標記要請球隊管理員改。</p>

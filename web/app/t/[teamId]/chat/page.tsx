@@ -87,7 +87,7 @@ export default function ChatPage() {
 
   return (
     <section className="stack fade-up" style={{ gap: 16 }}>
-      <h1 className="hide-sm" style={{ margin: 0, fontSize: 30 }}>聊天室</h1>
+      <h1 className="hide-sm" style={{ margin: 0, fontSize: 24 }}>聊天室</h1>
       {/* 斷線一下不要把整頁（和打到一半的字）換掉 */}
       {error && <ErrorBox text={error} onRetry={load} />}
 

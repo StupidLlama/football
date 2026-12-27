@@ -2,12 +2,13 @@
    一種字體（思源黑體），只有 Logo 的「Potato」是草寫。
    顏色全部用下面的變數，頁面裡不要再寫死色碼（球隊顏色、位置三線顏色例外，見 CLAUDE.md）。
    --acc 萊姆綠 = 「重要顏色」：隊長、管理員標籤、還沒處理的提醒、選取中的人；不要拿來當一般的裝飾。
+   --vs 橘 = 比較時的「另一邊」（另一位球員、之前那一次）。
    動畫：按下去的回應 160ms、換選項 240ms、移動位置 280ms；只動 transform／opacity／clip-path，不動大小和位置。 */
 :root {
   --bg: #0A0B0D; --panel: #101215; --panel-2: #131519; --fill: #1B1E23; --fill-2: #252930;
   --line: #202329; --line-2: #3A3F48; --edge: #646B77;
   --text: #ECEEF1; --muted: #C4C9D1; --faint: #A9B0BA; --ink: #0E1116;
-  --main: #3B82F6; --blue: #AFCAF6; --dark: #17325E; --acc: #B9F63B;
+  --main: #3B82F6; --blue: #AFCAF6; --dark: #17325E; --acc: #B9F63B; --vs: #F5A94B; --grass: #0E1A14;
   --ok: #4ADE80; --red: #F0788A; --bad: #33191F;
   --ease: cubic-bezier(.4, 0, .2, 1); --dur: 160ms; --move: 240ms; --travel: 280ms;
   --bar-top: 0px; --bar-bottom: 0px;
@@ -74,6 +75,8 @@ h1, h2, h3 { line-height: 1.3; font-weight: 700; }
 /* 區塊：不包卡片、不畫框；要合在一起看的東西（下一場、數字）才用 .hero、.kpis 的底色 */
 .panel { background: transparent; }
 .pad { padding: 8px 0; }
+/* 真的要合成一塊的內容 */
+.box { padding: 16px; border-radius: 6px; background: var(--panel-2); }
 article.panel { border-top: 1px solid var(--line); padding-left: 0 !important; padding-right: 0 !important; }
 .pill { padding: 2px 10px; border-radius: 4px; background: var(--fill); color: var(--muted); font-size: 13px; white-space: nowrap; }
 .field { min-height: 48px; padding: 0 12px; border-radius: 4px; border: 1px solid var(--edge); background: #070809;
@@ -311,10 +314,12 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .pop-acts .btn { padding: 0 12px; }
 
 /* 能力表 */
-.scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.scale button { min-height: 48px; border-radius: 4px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--muted);
-  font-size: 18px; font-weight: 700; cursor: pointer; font-variant-numeric: tabular-nums; }
-.scale button[aria-checked="true"] { border-color: var(--main); background: var(--main); color: #FFFFFF; }
+.scale { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 6px; background: var(--fill); }
+.scale button { all: unset; box-sizing: border-box; position: relative; z-index: 1; min-height: 44px; display: grid; place-items: center; border-radius: 4px; color: var(--muted);
+  font-size: 18px; font-weight: 700; cursor: pointer; font-variant-numeric: tabular-nums; transition: color var(--travel) var(--ease); -webkit-tap-highlight-color: transparent; }
+.scale button[aria-checked="true"] { color: #FFFFFF; }
+.scale button:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+@media (hover: hover) { .scale button:hover { color: #FFFFFF; } }
 .qrow { padding: 12px 0; border-top: 1px solid var(--line); }
 .qrow:first-child { border-top: 0; }
 /* v3.1 追蹤編號：一行一個，分隔線；手機會換行 */
@@ -341,7 +346,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .opponents > summary:hover { background: var(--fill-2); }
 .opponents > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 /* 勾了編號後的「都是哪位」：捲到哪都看得到（對手列表很長） */
-.pick-bar { position: sticky; top: 0; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; background: var(--bg); }
+.pick-bar { position: sticky; top: var(--bar-top); bottom: var(--bar-bottom); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; background: var(--bg); }
 /* v3.2 影片＋即時球場圖 */
 .frame { position: relative; border-radius: 6px; background: #000; user-select: none; -webkit-user-select: none; }
 .frame video { display: block; width: 100%; height: auto; border-radius: 6px; }
@@ -439,7 +444,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .video-steps > li { padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 6px; }
 .video-steps > li:first-child { border-top: 0; padding-top: 0; }
 .progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
-.progress > span { display: block; height: 100%; background: var(--main); transition: width .2s; }
+.progress > span { display: block; height: 100%; border-radius: 3px; background: var(--main); transition: width .2s; }
 @keyframes fap-draw { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .progress > span { transition: none; }
@@ -654,6 +659,30 @@ details[open] > .fold::after { rotate: 180deg; }
 .fold:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 2px; }
 
 .day-card { gap: 12px; padding: 16px; border-radius: 6px; background: var(--panel-2); }
+
+/* 一個人的頁首（我的、球員報告） */
+.who-top { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.who-name { margin: 0; font-size: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; overflow-wrap: anywhere; }
+
+/* 球員卡：點一下翻面 */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 12px; }
+.flip { position: relative; height: 226px; perspective: 900px; }
+.flip-in { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 300ms var(--ease); }
+.flip.on .flip-in { transform: rotateY(180deg); }
+.flip-side { all: unset; box-sizing: border-box; position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; border-radius: 6px;
+  background: var(--panel-2); cursor: pointer; -webkit-backface-visibility: hidden; backface-visibility: hidden; -webkit-tap-highlight-color: transparent; }
+.flip-side:focus-visible, .flip-back > button:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.flip-back { transform: rotateY(180deg); background: var(--dark); cursor: default; }
+.flip-back > button { all: unset; position: absolute; inset: 0; border-radius: 6px; cursor: pointer; }
+.flip-back > span { position: relative; pointer-events: none; }
+.flip-back > a { position: relative; align-self: flex-start; margin: 0 0 -8px -6px; }
+.flip-row { display: flex; justify-content: space-between; font-size: 14px; line-height: 1.75; }
+/* 篩選工具列 */
+.tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.tools > .seg { align-self: flex-end; }
+.tools > .label { flex: 0 1 200px; min-width: 140px; }
+@media (max-width: 480px) { .tools > .seg { align-self: flex-end; }
+.tools > .label { flex: 1 1 140px; } }
 
 /* 隊員：圓形照片＋名字，一排放得下幾個就幾個 */
 .mates { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 4px 20px; }

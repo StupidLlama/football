@@ -93,7 +93,7 @@ export function PracticeSeries({ teamId, existing, lastLocation, today, onSaved,
       <label className="label">內容、要帶的東西（選填）<textarea className="field" rows={2} maxLength={500} value={content} onChange={(e) => setContent(e.target.value)} /></label>
       <label className="label">備註（選填）<input className="field" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} /></label>
 
-      <div className="panel-2" style={{ background: "var(--panel-2)", borderRadius: 4, padding: "10px 12px" }} aria-live="polite">
+      <div className="box-2" style={{ background: "var(--panel-2)", borderRadius: 4, padding: "10px 12px" }} aria-live="polite">
         {preview.problem ? (
           <p className="accent" style={{ margin: 0 }}>{preview.problem}</p>
         ) : (

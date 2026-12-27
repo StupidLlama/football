@@ -35,7 +35,7 @@ function Join() {
   return (
     <div className="narrow">
       <JoinSteps step={1} />
-      <h1 style={{ margin: "0 0 4px", fontSize: 28 }}>{first ? `歡迎，${displayName(auth)}` : "加入另一支球隊"}</h1>
+      <h1 style={{ margin: "0 0 4px", fontSize: 24 }}>{first ? `歡迎，${displayName(auth)}` : "加入另一支球隊"}</h1>
       <p className="muted" style={{ margin: "0 0 24px" }}>{first ? "你還沒加入任何球隊。" : ""}輸入隊長或球隊管理員給你的 Team ID：</p>
       {error && <ErrorBox text={error} />}
       <form onSubmit={submit}>

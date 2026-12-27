@@ -41,7 +41,7 @@ export default function CoachPage() {
 
   return (
     <>
-      <h1 className="hide-sm" style={{ margin: "0 0 12px", fontSize: 30 }}>管理專區</h1>
+      <h1 className="hide-sm" style={{ margin: "0 0 12px", fontSize: 24 }}>管理專區</h1>
       <div className="tabs many" role="tablist" aria-label="管理專區">
         <Glide />
         {tabs.map(([k, l]) => (
@@ -89,7 +89,7 @@ function Redeem({ compact = false }: { compact?: boolean }) {
 
   return (
     <>
-      {!compact && <h1 className="hide-sm" style={{ margin: "0 0 12px", fontSize: 30 }}>管理專區</h1>}
+      {!compact && <h1 className="hide-sm" style={{ margin: "0 0 12px", fontSize: 24 }}>管理專區</h1>}
       <form onSubmit={submit} className="panel pad stack" style={{ gap: 12, maxWidth: 560 }}>
         <p style={{ margin: 0, fontWeight: 700, fontSize: 18 }}>{compact ? "你是網站管理員，但還不是這一隊的球隊管理員" : "成為球隊管理員"}</p>
         <p className="faint" style={{ margin: 0, fontSize: 14 }}>
@@ -153,7 +153,7 @@ function Roster() {
               return null;
             }} />
         ) : (
-          <article key={p.id} className="panel" style={{ padding: "10px 16px", display: "flex", flexWrap: "wrap", gap: "6px 12px", alignItems: "center" }}>
+          <article key={p.id} className="panel" style={{ display: "flex", flexWrap: "wrap", gap: "6px 12px", alignItems: "center" }}>
             <span className="num faint" style={{ width: 44 }}>{p.jersey_number ? `#${p.jersey_number}` : "#—"}</span>
             <span style={{ flex: "1 1 160px", minWidth: 0 }}>
               <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -316,7 +316,7 @@ function Members({ isAdmin }: { isAdmin: boolean }) {
       {v.claims.length === 0 && <p className="muted" style={{ margin: "0 0 16px" }}>都處理完了。</p>}
       <div className="stack" style={{ gap: 8, marginBottom: 24 }}>
         {v.claims.map((m) => (
-          <article key={m.user_id} className="panel" style={{ padding: "12px 16px", display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "center" }}>
+          <article key={m.user_id} className="panel" style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "center" }}>
             <span style={{ flex: "1 1 220px", minWidth: 0 }}><b>{accountName(m)}</b><span className="faint" style={{ display: "block", fontSize: 14 }}>{claimText(m)}</span></span>
             <button type="button" className="btn btn-main btn-sm" disabled={busy} onClick={() => run(actions.decideClaim(team, m.user_id, true), "已確認")}>確認</button>
             <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => run(actions.decideClaim(team, m.user_id, false), "已拒絕")}>拒絕</button>
@@ -327,7 +327,7 @@ function Members({ isAdmin }: { isAdmin: boolean }) {
       <h2 style={{ margin: "0 0 8px", fontSize: 20 }}>管理員碼封鎖中</h2>
       {banned.length === 0 && <p className="muted" style={{ margin: "0 0 16px" }}>沒有人被封鎖。</p>}
       {banned.map((g) => (
-        <article key={g.user_id} className="panel" style={{ padding: "12px 16px", display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "center", marginBottom: 24 }}>
+        <article key={g.user_id} className="panel" style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "center", marginBottom: 24 }}>
           <span style={{ flex: "1 1 220px" }}><b>{v.nameOf(g.user_id)}</b><span className="faint" style={{ display: "block", fontSize: 14 }}>管理員碼輸錯 {g.failures} 次，{dateLabel(g.banned_at)} 封鎖</span></span>
           <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => run(actions.unban(team, g.user_id), "已解除封鎖")}>解除封鎖</button>
         </article>

@@ -55,7 +55,7 @@ export default function AnalysePage() {
   if (small === null) return <Loading />;
   if (small) return (
     <section className="stack" style={{ gap: 16 }}>
-      <h1 className="hide-sm" style={{ margin: 0, fontSize: 30 }}>影片分析</h1>
+      <h1 className="hide-sm" style={{ margin: 0, fontSize: 24 }}>影片分析</h1>
       <p style={{ margin: 0, fontWeight: 600 }}>請用電腦或平板打開這一頁</p>
       <p className="muted" style={{ margin: 0 }}>影片和球場圖要一起看，手機的畫面太小看不清楚。這裡可以看進度：</p>
       {rows.length === 0 && <p className="faint" style={{ margin: 0 }}>還沒有比賽分析過影片。</p>}
@@ -85,7 +85,7 @@ export default function AnalysePage() {
   return (
     <section className="stack" style={{ gap: 16 }}>
       <header className="stack" style={{ gap: 4 }}>
-        <h1 style={{ margin: 0, fontSize: 30 }}>影片分析</h1>
+        <h1 style={{ margin: 0, fontSize: 24 }}>影片分析</h1>
         <p className="muted" style={{ margin: 0 }}>{manage ? "要分析哪一場比賽？" : "看哪一場比賽的分析？"}</p>
       </header>
       {adding ? (

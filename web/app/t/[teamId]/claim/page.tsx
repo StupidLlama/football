@@ -37,7 +37,7 @@ export default function ClaimPage() {
     return (
       <div style={{ maxWidth: 460 }}>
         <JoinSteps step={3} />
-        <h1 style={{ margin: "0 0 4px", fontSize: 28 }}>你已經連到名單了</h1>
+        <h1 style={{ margin: "0 0 4px", fontSize: 24 }}>你已經連到名單了</h1>
         <p className="muted">你在名單上是「{v.myPlayer?.name}」。要改的話請找球隊管理員。</p>
         <Link className="btn btn-main" href={`/t/${teamId}`}>回到我的</Link>
       </div>
@@ -47,7 +47,7 @@ export default function ClaimPage() {
   return (
     <div style={{ maxWidth: 520 }}>
       <JoinSteps step={2} />
-      <h1 style={{ margin: "0 0 4px", fontSize: 28 }}>名單上哪一位是你？</h1>
+      <h1 style={{ margin: "0 0 4px", fontSize: 24 }}>名單上哪一位是你？</h1>
       <p className="muted" style={{ margin: "0 0 16px" }}>已加入{v.data.team.name}。選你的名字，球隊管理員確認後就會連到你的球員卡。</p>
       {pendingName && (
         <p className="status" role="status">你已經申請「{pendingName}」，等球隊管理員確認中。想改的話，重新選一個就會取代原本的申請。</p>

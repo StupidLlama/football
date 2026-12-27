@@ -50,10 +50,10 @@ function Settings() {
   return (
     <div style={{ maxWidth: 720, margin: "0 auto", padding: "16px 20px 48px" }}>
       <Link className="btn btn-line btn-sm" href={back}>返回</Link>
-      <h1 style={{ margin: "16px 0 24px", fontSize: 30 }}>設定</h1>
+      <h1 style={{ margin: "16px 0 24px", fontSize: 24 }}>設定</h1>
       {error && <ErrorBox text={error} />}
 
-      <section aria-labelledby="s-profile" className="panel" style={{ padding: "20px 24px" }}>
+      <section aria-labelledby="s-profile" className="panel" >
         <h2 id="s-profile" style={{ margin: "0 0 12px", fontSize: 20 }}>個人資料</h2>
         {guard}
         <form onSubmit={saveName}>
@@ -69,7 +69,7 @@ function Settings() {
         {auth.profile?.is_admin && <div className="row"><span className="faint" style={{ width: 96, flex: "none" }}>身分</span><span className="accent" style={{ flex: 1 }}>網站管理員</span></div>}
       </section>
 
-      <section aria-labelledby="s-teams" className="panel" style={{ marginTop: 16, padding: "20px 24px" }}>
+      <section aria-labelledby="s-teams" className="panel" style={{ marginTop: 16,  }}>
         <h2 id="s-teams" style={{ margin: "0 0 4px", fontSize: 20 }}>我的球隊</h2>
         {(auth.teams ?? []).length === 0 && <p className="faint">還沒有加入任何球隊。</p>}
         {(auth.teams ?? []).map(({ team, membership }) => (
@@ -84,7 +84,7 @@ function Settings() {
 
       <MyCareer />
 
-      <section aria-labelledby="s-look" className="panel" style={{ marginTop: 16, padding: "20px 24px" }}>
+      <section aria-labelledby="s-look" className="panel" style={{ marginTop: 16,  }}>
         <h2 id="s-look" style={{ margin: "0 0 12px", fontSize: 20 }}>顯示</h2>
         <p className="muted" style={{ margin: "0 0 8px", fontSize: 14 }}>文字大小（只影響這台裝置）</p>
         <div role="radiogroup" aria-label="文字大小" className="seg">
@@ -101,7 +101,7 @@ function Settings() {
       </section>
 
       {auth.profile?.is_admin && <AdminCreateTeam onCreated={() => auth.reload()} />}
-      <section aria-labelledby="s-fb" className="panel" style={{ marginTop: 16, padding: "20px 24px" }}>
+      <section aria-labelledby="s-fb" className="panel" style={{ marginTop: 16,  }}>
         <h2 id="s-fb" style={{ margin: "0 0 4px", fontSize: 20 }}>意見回饋</h2>
         <p className="faint" style={{ margin: "0 0 12px", fontSize: 14 }}>每一頁右下角的「回饋」按鈕可以回報問題、提建議；網站管理員的回覆會出現在「我的回饋」。</p>
         <div className="chips">
@@ -149,7 +149,7 @@ function MyCareer() {
   }
 
   return (
-    <section id="s-career" aria-labelledby="s-career-h" className="panel" style={{ marginTop: 16, padding: "20px 24px", scrollMarginTop: 16 }}>
+    <section id="s-career" aria-labelledby="s-career-h" className="panel" style={{ marginTop: 16, scrollMarginTop: 16 }}>
       <h2 id="s-career-h" style={{ margin: "0 0 4px", fontSize: 20 }}>我的生涯</h2>
       <p className="muted" style={{ margin: "0 0 8px", fontSize: 14 }}>
         打開的球隊會串成你的生涯，出現在你球員報告的「生涯」分頁：你<b>現在所有球隊</b>的隊友都看得到那幾隊的能力表、背號和擅長位置。
@@ -205,7 +205,7 @@ function AdminCreateTeam({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <section aria-labelledby="s-admin" className="panel" style={{ marginTop: 16, padding: "20px 24px", borderColor: "#F59E0B66" }}>
+    <section aria-labelledby="s-admin" className="panel" style={{ marginTop: 16, borderColor: "#F59E0B66" }}>
       {guard}
       <h2 id="s-admin" className="accent" style={{ margin: "0 0 4px", fontSize: 20 }}>網站管理員：建立隊伍</h2>
       <p className="faint" style={{ margin: "0 0 12px", fontSize: 14 }}>建立後會給你 Team ID 和第一組管理員碼（7 天有效）。你不會自動加入這一隊。</p>
@@ -268,7 +268,7 @@ function PrivacyAndAccount() {
   }
 
   return (
-    <section aria-labelledby="s-privacy" className="panel" style={{ marginTop: 16, padding: "20px 24px" }}>
+    <section aria-labelledby="s-privacy" className="panel" style={{ marginTop: 16,  }}>
       <h2 id="s-privacy" style={{ margin: "0 0 4px", fontSize: 20 }}>隱私與帳號</h2>
       {error && <ErrorBox text={error} />}
       <div className="row"><span className="faint" style={{ width: 112, flex: "none" }}>同意的政策</span>

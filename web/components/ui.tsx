@@ -88,8 +88,8 @@ export function Soon({ text = "即將推出" }: { text?: string }) {
 export function ComingSoon({ title, version, children }: { title: string; version: string; children: ReactNode }) {
   return (
     <section>
-      <h1 className="hide-sm" style={{ margin: "0 0 20px", fontSize: 30 }}>{title}</h1>
-      <div className="panel" style={{ padding: 24, display: "flex", gap: 16, alignItems: "flex-start" }}>
+      <h1 className="hide-sm" style={{ margin: "0 0 20px", fontSize: 24 }}>{title}</h1>
+      <div className="panel" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
         <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true" focusable="false" style={{ flex: "none" }}>
           <rect x="6" y="10" width="44" height="36" rx="4" fill="none" stroke="var(--line-2)" strokeWidth="2" />
           <path d="M14 34 C 22 24, 30 32, 42 18" fill="none" stroke="var(--acc)" strokeWidth="2.5" strokeLinecap="round" />

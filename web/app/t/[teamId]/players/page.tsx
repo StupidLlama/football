@@ -1,5 +1,6 @@
 "use client";
 // 球員：球員列表（排行榜合併在這裡：可依平均、任一類別或能力排序，格子可以顯示分數或隊內名次）＋ 比較（和球員、全隊平均、同位置平均比）。
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type CSSProperties } from "react";
 import { ABILITIES, CATEGORY_NAMES, POSITIONS, RULES } from "@/lib/config";
@@ -8,7 +9,9 @@ import { jerseyValue, rank, rankAsc, sortBy, type SortDir, type SortKey } from "
 import { read, write } from "@/lib/prefs";
 import { useTeamView } from "@/lib/team";
 import type { PlayerView } from "@/lib/teamview";
-import { Bar, fmt, Kpi, LegendLine, PrefTag, Radar, Rate, signed } from "@/components/ui";
+import { Select } from "@/components/select";
+import { sortRoster } from "@/lib/roster";
+import { Avatar, Bar, CaptainBadge, fmt, Kpi, LegendLine, PrefTag, Radar, Rate, signed } from "@/components/ui";
 import { rateTier } from "@/lib/rate-tier";
 import { AnimatedNumber } from "@/components/anim";
 import { diffs, groupAverage, playersAt, positionsWithPlayers } from "@/lib/compare";
@@ -17,20 +20,63 @@ import { Glide } from "@/components/glide";
 type Col = { label: string; val: (p: PlayerView) => number; dec: number };
 
 
+type Tab = "list" | "cards" | "compare";
+
 export default function PlayersPage() {
-  const [tab, setTab] = useState<"list" | "compare">("list");
-  useEffect(() => { if (read("fap:players-tab") === "compare") setTab("compare"); }, []);
-  const pick = (t: "list" | "compare") => { setTab(t); write("fap:players-tab", t); };
+  const [tab, setTab] = useState<Tab>("list");
+  useEffect(() => { const t = read("fap:players-tab"); if (t === "compare" || t === "cards") setTab(t); }, []);
+  const pick = (t: Tab) => { setTab(t); write("fap:players-tab", t); };
   return (
     <>
-      <h1 className="hide-sm" style={{ margin: "0 0 12px", fontSize: 30 }}>球員</h1>
+      <h1 className="hide-sm" style={{ margin: "0 0 12px", fontSize: 24 }}>球員</h1>
       <div className="tabs" role="tablist" aria-label="球員功能">
         <Glide />
-        <button type="button" role="tab" className="tabbtn" aria-selected={tab === "list"} onClick={() => pick("list")}>球員列表</button>
+        <button type="button" role="tab" className="tabbtn" aria-selected={tab === "list"} onClick={() => pick("list")}>列表</button>
+        <button type="button" role="tab" className="tabbtn" aria-selected={tab === "cards"} onClick={() => pick("cards")}>球員卡</button>
         <button type="button" role="tab" className="tabbtn" aria-selected={tab === "compare"} onClick={() => pick("compare")}>比較</button>
       </div>
-      {tab === "list" ? <Overview /> : <Compare />}
+      <div key={tab} className="list fade">{tab === "list" ? <Overview /> : tab === "cards" ? <Cards /> : <Compare />}</div>
     </>
+  );
+}
+
+/** 球員卡：正面是背號、平均、位置；點一下翻過來看五大類別。 */
+function Cards() {
+  const v = useTeamView();
+  const { teamId } = useParams<{ teamId: string }>();
+  const [flipped, setFlipped] = useState<string | null>(null);
+  if (!v.players.length) return <p className="muted" style={{ margin: 0 }}>名單上還沒有人。</p>;
+  return (
+    <div className="cards">
+      {sortRoster(v.players).map((p) => {
+        const on = flipped === p.id;
+        return (
+          <div key={p.id} className={on ? "flip on" : "flip"}>
+            <div className="flip-in">
+              <button type="button" className="flip-side" tabIndex={on ? -1 : 0} aria-hidden={on} aria-label={`${p.name}，翻面看能力`} onClick={() => setFlipped(p.id)}>
+                <span style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <span className="num" style={{ fontSize: 34, lineHeight: 1 }}>{p.jersey_number ?? "—"}</span>{p.scores && <Rate v={p.avg} digits={1} />}
+                </span>
+                <span style={{ display: "grid", placeItems: "center" }}><Avatar size={72} /></span>
+                <span>
+                  <b style={{ display: "block", fontSize: 17, lineHeight: 1.4 }}>{p.name}</b>
+                  <span className="faint" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, minHeight: 23 }}><CaptainBadge badge={p.badge} />{p.good_positions.slice(0, 2).join("、") || p.nickname}</span>
+                </span>
+              </button>
+              <div className="flip-side flip-back" aria-hidden={!on}>
+                <button type="button" tabIndex={on ? 0 : -1} aria-label={`${p.name}，翻回正面`} onClick={() => setFlipped(null)} />
+                <span>
+                  <b style={{ display: "block", marginBottom: 4 }}>{p.name}</b>
+                  {p.scores ? CATEGORY_NAMES.map((c) => <span key={c} className="flip-row"><span>{c}</span><span className="num">{fmt(p.cat[c], 1)}</span></span>)
+                    : <span className="muted" style={{ fontSize: 14 }}>還沒填能力表</span>}
+                </span>
+                <Link className="btn btn-text btn-sm" tabIndex={on ? 0 : -1} href={`/t/${teamId}/players/${p.id}`}>看報告</Link>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -92,45 +138,49 @@ function Overview() {
         <Kpi label="最多人擅長" value={posCount[topPos] ? topPos : "—"} sub={posCount[topPos] ? `${posCount[topPos]} 人自評擅長` : "還沒有人填擅長位置"} />
       </div>
 
-      <div className="panel" style={{ margin: "20px 0 12px", padding: "12px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
-        <span className="muted" style={{ fontSize: 14 }}>篩選擅長位置{filter.length > 0 && <button type="button" className="btn btn-text" style={{ fontSize: 14 }} onClick={() => setFilter([])}>清除</button>}</span>
-        {groupByLine(POSITIONS).map(({ line, positions }) => (
-          <div key={line.name} role="group" aria-label={line.name} className="chips">
-            <span style={{ width: 40, fontSize: 14, fontWeight: 700, color: line.color }}>{line.name}</span>
-            {positions.map((pos) => {
-              const on = filter.includes(pos);
-              return (
-                <button key={pos} type="button" className="chip" aria-pressed={on}
-                  style={on ? { borderColor: line.color, background: line.color, color: "var(--bg)", fontWeight: 700 } : { borderColor: `${line.color}66`, color: line.color }}
-                  onClick={() => setFilter(on ? filter.filter((x) => x !== pos) : [...filter, pos])}>{pos}</button>
-              );
-            })}
+      <div className="stack" style={{ gap: 8, margin: "20px 0 12px" }}>
+        <div className="tools">
+          <label className="label">顯示
+            <Select value={scope} onChange={(e) => chooseScope(e.target.value)}>
+              <option value="cat">五大類別</option>
+              {RULES.categories.map((c) => <option key={c.name} value={c.name}>{`${c.name}（${c.abilities.length} 項）`}</option>)}
+            </Select>
+          </label>
+          <label className="label">排序
+            <Select value={key} onChange={(e) => chooseSort(e.target.value as SortKey)}>
+              {sorts.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </Select>
+          </label>
+          <button type="button" className="btn btn-line" style={{ minHeight: 48 }} onClick={() => setDir(dir === "asc" ? "desc" : "asc")}
+            aria-label={`目前${dir === "asc" ? "由小到大" : "由大到小"}，點一下反過來`}>{dirLabel}</button>
+          <div role="radiogroup" aria-label="格子裡顯示什麼" className="seg">
+            <Glide />
+            <button type="button" role="radio" aria-checked={cell === "score"} onClick={() => setCell("score")}>分數</button>
+            <button type="button" role="radio" aria-checked={cell === "rank"} onClick={() => setCell("rank")}>隊內名次</button>
           </div>
-        ))}
-      </div>
-
-      <div role="radiogroup" aria-label="要看哪些能力" className="chips" style={{ marginBottom: 12 }}>
-        <span className="muted" style={{ fontSize: 14, marginRight: 4 }}>顯示</span>
-        {[["cat", "五大類別"], ...RULES.categories.map((c) => [c.name, `${c.name}（${c.abilities.length}）`])].map(([k, label]) => (
-          <button key={k} type="button" role="radio" className="chip" aria-checked={scope === k} onClick={() => chooseScope(k)}>{label}</button>
-        ))}
-      </div>
-      <div role="radiogroup" aria-label="排序方式" className="chips" style={{ marginBottom: 12 }}>
-        <span className="muted" style={{ fontSize: 14, marginRight: 4 }}>排序</span>
-        {sorts.map(([k, label]) => (
-          <button key={k} type="button" role="radio" className="chip" aria-checked={key === k} onClick={() => chooseSort(k)}>{label}</button>
-        ))}
-        <button type="button" className="btn btn-line btn-sm" style={{ marginLeft: 4 }} onClick={() => setDir(dir === "asc" ? "desc" : "asc")}
-          aria-label={`目前${dir === "asc" ? "由小到大" : "由大到小"}，點一下反過來`}>{dirLabel}</button>
-      </div>
-      <div role="radiogroup" aria-label="格子裡顯示什麼" className="chips" style={{ marginBottom: 12 }}>
-        <span className="muted" style={{ fontSize: 14, marginRight: 4 }}>格子顯示</span>
-        <button type="button" role="radio" className="chip" aria-checked={cell === "score"} onClick={() => setCell("score")}>分數</button>
-        <button type="button" role="radio" className="chip" aria-checked={cell === "rank"} onClick={() => setCell("rank")}>隊內名次</button>
+        </div>
+        <details>
+          <summary className="fold">擅長的位置：{filter.length ? filter.join("、") : "全部"}</summary>
+          <div className="stack" style={{ gap: 8, paddingTop: 4 }}>
+            {groupByLine(POSITIONS).map(({ line, positions }) => (
+              <div key={line.name} role="group" aria-label={line.name} className="chips">
+                <span style={{ width: 40, fontSize: 14, fontWeight: 700, color: line.color }}>{line.name}</span>
+                {positions.map((pos) => {
+                  const on = filter.includes(pos);
+                  return (
+                    <button key={pos} type="button" className="chip" aria-pressed={on} style={on ? { borderColor: line.color, background: line.color, color: "var(--bg)", fontWeight: 700 } : undefined}
+                      onClick={() => setFilter(on ? filter.filter((x) => x !== pos) : [...filter, pos])}>{pos}</button>
+                  );
+                })}
+              </div>
+            ))}
+            {filter.length > 0 && <button type="button" className="btn btn-text btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => setFilter([])}>清除篩選</button>}
+          </div>
+        </details>
       </div>
 
       {rows.length === 0 ? (
-        <p className="panel muted" style={{ padding: 16, margin: 0 }}>沒有符合篩選條件的球員。點上面的位置可以取消篩選。</p>
+        <p className="panel muted" style={{ margin: 0 }}>沒有符合篩選條件的球員。點上面的位置可以取消篩選。</p>
       ) : (
         <>
           <div className="tbl" style={{ ["--n" as string]: cols.length, ["--scw" as string]: `${cols.length * 44 + (cols.length - 1) * 4}px` } as CSSProperties}>
@@ -151,10 +201,7 @@ function Overview() {
                 <button key={p.id} type="button" className="prow" onClick={() => router.push(`/t/${teamId}/players/${p.id}`)}
                   aria-label={`打開${p.name}的球員報告，平均 ${fmt(p.avg)}`}>
                   <span className="c-num">
-                    <span style={podium
-                      ? { display: "inline-block", minWidth: 34, padding: "1px 6px", borderRadius: 99, textAlign: "center", fontWeight: 700,
-                          background: ["var(--acc)", "var(--blue)", "var(--main)"][rk - 1], color: "var(--bg)" }
-                      : { fontVariantNumeric: "tabular-nums", ...(rankMode ? { fontWeight: 700, color: "var(--muted)" } : { color: "var(--faint)" }) }}>
+                    <span className="num" style={{ color: podium ? "var(--text)" : "var(--faint)" }}>
                       {rankMode ? `#${rk}` : p.jersey_number || "—"}
                     </span>
                   </span>
@@ -201,7 +248,7 @@ function Overview() {
         </section>
       )}
 
-      <section aria-labelledby="poscount-h" className="panel" style={{ marginTop: 24, padding: "16px 24px" }}>
+      <section aria-labelledby="poscount-h" className="panel" style={{ marginTop: 24,  }}>
         <h2 id="poscount-h" style={{ margin: "0 0 12px", fontSize: 20 }}>各位置自評擅長人數</h2>
         {groupByLine(POSITIONS).map(({ line, positions }) => (
           <div key={line.name}>
@@ -243,14 +290,14 @@ function Compare() {
   const bName = mode === "player" ? Bp.name : mode === "pos" ? `${curPos} 平均` : "全隊平均";
   const avgLike = mode !== "player";
   const top = mode === "pos-empty" ? [] : diffs(A.scores!, bScores, RULES).slice(0, 5);
-  const diffStyle = (d: number): CSSProperties => ({ textAlign: "right", color: d > 0 ? "var(--ok)" : d < 0 ? "var(--acc)" : "var(--faint)" });
-  const bColor = mode === "player" ? "var(--acc)" : "var(--faint)";
+  const diffStyle = (d: number): CSSProperties => ({ textAlign: "right", color: d > 0 ? "var(--ok)" : d < 0 ? "var(--red)" : "var(--faint)" });
+  const bColor = mode === "player" ? "var(--vs)" : "var(--faint)";
 
   return (
     <>
       <div className="panel pad">
         <p style={{ margin: "0 0 8px", fontWeight: 700 }}><span style={{ display: "inline-block", width: 12, height: 12, borderRadius: 3, background: "var(--main)", marginRight: 8 }} />球員 A</p>
-        <div className="chips">{P.map((p) => <button key={p.id} type="button" className="chip" aria-pressed={p.id === A.id} onClick={() => setA(p.id)}>{p.name}</button>)}</div>
+        <Select aria-label="球員 A" style={{ maxWidth: 280 }} value={A.id} onChange={(e) => setA(e.target.value)}>{P.map((p) => <option key={p.id} value={p.id}>{p.jersey_number ? `${p.jersey_number}　${p.name}` : p.name}</option>)}</Select>
         <p style={{ margin: "16px 0 8px", fontWeight: 700 }}>和誰比</p>
         <div role="radiogroup" aria-label="和誰比" className="seg">
           <Glide />
@@ -261,8 +308,8 @@ function Compare() {
         </div>
         {mode === "player" && (
           <>
-            <p style={{ margin: "16px 0 8px", fontWeight: 700 }}><span style={{ display: "inline-block", width: 12, height: 12, borderRadius: 3, background: "var(--acc)", marginRight: 8 }} />球員 B</p>
-            <div className="chips">{P.map((p) => <button key={p.id} type="button" className="chip" aria-pressed={p.id === Bp.id} onClick={() => setB(p.id)}>{p.name}</button>)}</div>
+            <p style={{ margin: "16px 0 8px", fontWeight: 700 }}><span style={{ display: "inline-block", width: 12, height: 12, borderRadius: 3, background: "var(--vs)", marginRight: 8 }} />球員 B</p>
+            <Select aria-label="球員 B" style={{ maxWidth: 280 }} value={Bp.id} onChange={(e) => setB(e.target.value)}>{P.map((p) => <option key={p.id} value={p.id} disabled={p.id === A.id}>{p.jersey_number ? `${p.jersey_number}　${p.name}` : p.name}</option>)}</Select>
           </>
         )}
         {against === "pos" && (
@@ -275,19 +322,19 @@ function Compare() {
         )}
       </div>
       <div style={{ marginTop: 16, display: "flex", flexWrap: "wrap", gap: 16 }}>
-        <figure className="panel" style={{ flex: "3 1 340px", minWidth: 0, margin: 0, padding: 16 }}>
+        <figure className="panel" style={{ flex: "3 1 340px", minWidth: 0, margin: 0,  }}>
           <figcaption style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 14, marginBottom: 8 }}>
             <LegendLine color="var(--main)">{A.name}</LegendLine>
             {mode !== "pos-empty" && <LegendLine color={bColor} dashed={avgLike}>{bName}{group ? `（${group.n} 人）` : ""}</LegendLine>}
           </figcaption>
           <Radar abilities={ABILITIES} label={`${A.name} 和 ${bName} 的 21 項能力雷達圖`} series={[
-            ...(mode === "pos-empty" ? [] : [{ values: ABILITIES.map((x) => bScores[x.key] ?? 0), color: bColor, fill: avgLike ? "none" : "rgba(245,158,11,.16)", dashed: avgLike, width: 0.7, name: bName }]),
-            { values: ABILITIES.map((x) => A.scores![x.key] ?? 0), color: "var(--main)", fill: "rgba(96,165,250,.18)", name: A.name },
+            ...(mode === "pos-empty" ? [] : [{ values: ABILITIES.map((x) => bScores[x.key] ?? 0), color: bColor, fill: avgLike ? "none" : "rgba(245,169,75,.16)", dashed: avgLike, width: 0.7, name: bName }]),
+            { values: ABILITIES.map((x) => A.scores![x.key] ?? 0), color: "var(--main)", fill: "rgba(59,130,246,.22)", name: A.name },
           ]} />
         </figure>
         <div style={{ flex: "2 1 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
           {mode === "pos-empty" ? (
-            <p className="panel muted" style={{ margin: 0, padding: "12px 16px" }}>
+            <p className="panel muted" style={{ margin: 0,  }}>
               {curPos ? `除了 ${A.name}，沒有其他人自評擅長 ${curPos}。換一個位置試試。` : "還沒有人填擅長位置。"}
             </p>
           ) : (
@@ -296,7 +343,7 @@ function Compare() {
                 <Kpi label={A.name} value={<AnimatedNumber value={A.avg} />} sub={<>平均能力（<AnimatedNumber value={A.avg - bAvg} signed />）</>} />
                 <Kpi label={bName} value={<AnimatedNumber value={bAvg} />} sub={group ? `平均能力，${group.n} 人` : "平均能力"} />
               </div>
-              <div className="panel" style={{ padding: "12px 16px" }}>
+              <div className="panel" >
                 <p style={{ margin: "0 0 4px", fontWeight: 700 }}>差距最大的 5 項能力</p>
                 <div className="ab faint" style={{ gridTemplateColumns: "1fr 40px 48px 52px", borderTop: 0, fontSize: 13 }}><span>能力</span><span style={{ textAlign: "right" }}>A</span><span style={{ textAlign: "right" }}>{avgLike ? "平均" : "B"}</span><span style={{ textAlign: "right" }}>差距</span></div>
                 {top.map((d, i) => (
@@ -306,7 +353,7 @@ function Compare() {
                   </div>
                 ))}
               </div>
-              <div className="panel" style={{ padding: "12px 16px" }}>
+              <div className="panel" >
                 <p style={{ margin: "0 0 4px", fontWeight: 700 }}>類別分數</p>
                 <div className="ab faint" style={{ gridTemplateColumns: "1fr 48px 52px 56px", borderTop: 0, fontSize: 13 }}><span>類別</span><span style={{ textAlign: "right" }}>A</span><span style={{ textAlign: "right" }}>{avgLike ? "平均" : "B"}</span><span style={{ textAlign: "right" }}>差距</span></div>
                 {CATEGORY_NAMES.map((c) => {

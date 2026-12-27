@@ -13,6 +13,7 @@ import { useTeamView } from "@/lib/team";
 import type { PlayerView } from "@/lib/teamview";
 import { fromChoice, PositionPicker, toChoice, WeakFootPicker, type PosChoice } from "@/components/position-picker";
 import { ErrorBox, Radar } from "@/components/ui";
+import { Glide } from "@/components/glide";
 
 const SCALE = ["很弱", "偏弱", "普通", "不錯", "很強"];
 type Draft = { scores: Scores; pos: PosChoice; weak: "" | "left" | "right"; nick: string; msg: string; step: number; savedAt: string };
@@ -25,7 +26,7 @@ export default function FormPage() {
     const pending = !!(v.me.claim_player_id || v.me.claim_new_name);
     return (
       <div className="panel pad" style={{ maxWidth: 640 }}>
-        <h1 style={{ margin: "0 0 4px", fontSize: 26 }}>能力表</h1>
+        <h1 style={{ margin: "0 0 4px", fontSize: 24 }}>能力表</h1>
         <p className="muted" style={{ margin: "0 0 12px" }}>
           {pending ? "你的認領還在等球隊管理員確認。確認後就可以填能力表了。" : "要先連到名單上的自己，才能填能力表。"}
         </p>
@@ -36,7 +37,7 @@ export default function FormPage() {
   if (v.archived) {
     return (
       <div className="panel pad" style={{ maxWidth: 640 }}>
-        <h1 style={{ margin: "0 0 4px", fontSize: 26 }}>能力表</h1>
+        <h1 style={{ margin: "0 0 4px", fontSize: 24 }}>能力表</h1>
         <p className="muted" style={{ margin: 0 }}>這是舊賽季，不能再填能力表。請到最新的賽季填；這一季的能力表都還在，可以在球員報告的「進步」分頁看。</p>
       </div>
     );
@@ -109,8 +110,8 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
 
   if (done) {
     return (
-      <div className="panel" style={{ padding: 24, maxWidth: 640, borderTop: "3px solid var(--main)" }}>
-        <h1 style={{ margin: "0 0 4px", fontSize: 28 }}>送出了，謝謝！</h1>
+      <div className="panel" style={{ maxWidth: 640, borderTop: "3px solid var(--main)" }}>
+        <h1 style={{ margin: "0 0 4px", fontSize: 24 }}>送出了，謝謝！</h1>
         <p className="muted" style={{ margin: "0 0 16px" }}>隊友現在看得到你的能力雷達圖和擅長位置。之後有進步，隨時可以回來重填（舊的紀錄會保留）。</p>
         <div className="chips">
           <Link className="btn btn-main" href={`/t/${teamId}/players/${p.id}`}>看我的球員報告</Link>
@@ -123,7 +124,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
   const cat = RULES.categories[d.step];
   return (
     <div ref={top} style={{ scrollMarginTop: 16 }}>
-      <h1 style={{ margin: "0 0 4px", fontSize: 28 }}>{p.scores ? "重新填能力表" : "能力表"}</h1>
+      <h1 style={{ margin: "0 0 4px", fontSize: 24 }}>{p.scores ? "重新填能力表" : "能力表"}</h1>
       <p className="muted" style={{ margin: "0 0 12px" }}>
         {v.data.team.name}{v.data.team.season ? `（${v.data.team.season}）` : ""}・照你現在的程度誠實填，沒有對錯。每一步都會自動存在這台裝置。
       </p>
@@ -134,7 +135,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
         </p>
       )}
 
-      <div style={{ position: "sticky", top: 0, zIndex: 5, background: "var(--bg)", padding: "8px 0 12px" }}>
+      <div style={{ position: "sticky", top: "var(--bar-top)", zIndex: 5, background: "var(--bg)", padding: "8px 0 12px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 6, gap: 8 }}>
           <span><b>第 {d.step + 1} / {steps.length} 步</b>：{steps[d.step]}</span>
           <span className="faint num">{answered} / {ABILITIES.length} 項</span>
@@ -149,7 +150,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
             return (
               <button key={s} type="button" className="chip" aria-current={i === d.step ? "step" : undefined} onClick={() => go(i)}
                 style={i === d.step ? { borderColor: "var(--main)", background: "var(--dark)", color: "#fff", fontWeight: 700, minHeight: 32 }
-                  : { minHeight: 32, ...(full ? { borderColor: "#60A5FA66", color: "var(--blue)" } : {}) }}>
+                  : { minHeight: 32, ...(full ? { borderColor: "var(--main)", color: "var(--blue)" } : {}) }}>
                 {full ? "✓ " : ""}{s}
               </button>
             );
@@ -169,6 +170,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
                     <span className="faint" style={{ fontSize: 13 }}>{d.scores[a.key] ? SCALE[d.scores[a.key] - 1] : "還沒選"}</span>
                   </div>
                   <div className="scale">
+                    <Glide />
                     {[1, 2, 3, 4, 5].map((n) => (
                       <button key={n} type="button" role="radio" aria-checked={d.scores[a.key] === n} aria-label={`${a.label} ${n} 分（${SCALE[n - 1]}）`}
                         onClick={() => update({ scores: { ...d.scores, [a.key]: n } })}>{n}</button>
@@ -212,11 +214,11 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
               : <button type="button" className="btn btn-main" style={{ flex: 1 }} onClick={submit} disabled={busy}>{busy ? "送出中…" : "送出能力表"}</button>}
           </div>
         </section>
-        <figure className="panel" style={{ flex: "1 1 240px", minWidth: 0, maxWidth: 420, margin: 0, padding: 16 }}>
+        <figure className="panel" style={{ flex: "1 1 240px", minWidth: 0, maxWidth: 420, margin: 0,  }}>
           <figcaption className="faint" style={{ fontSize: 13, marginBottom: 4 }}>你的雷達圖（灰色虛線是全隊平均）</figcaption>
           <Radar abilities={ABILITIES} showLabels={false} label="目前填的能力雷達圖" series={[
             ...(v.rated.length ? [{ values: ABILITIES.map((a) => v.teamScores[a.key] ?? 0), color: "var(--faint)", dashed: true, width: 0.6 }] : []),
-            { values: radarValues, color: "var(--main)", fill: "rgba(96,165,250,.18)" },
+            { values: radarValues, color: "var(--main)", fill: "rgba(59,130,246,.22)" },
           ]} />
         </figure>
       </div>

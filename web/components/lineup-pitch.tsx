@@ -4,7 +4,7 @@
 import type { CSSProperties, DragEvent } from "react";
 import type { Formation, Slot } from "@/lib/lineup";
 
-export const PITCH_BG = "#0F2A1E";
+export const PITCH_BG = "#0E1A14";
 const STRIPE = "#13331F";
 const LINE = "#3E5C4C";
 const GOOD = "#4ADE80", BAD = "#F87171", REC = "#60A5FA", EMPTY = "#64748B";

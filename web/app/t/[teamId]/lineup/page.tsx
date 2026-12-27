@@ -259,7 +259,7 @@ export default function LineupPage() {
       {guard}{guarded.dialog}
       {cameFrom && <BackButton fallback={`/t/${teamId}/matches`} />}
       <header style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "baseline", justifyContent: "space-between" }}>
-        <h1 className="hide-sm" style={{ margin: 0, fontSize: 30 }}>組隊</h1>
+        <h1 className="hide-sm" style={{ margin: 0, fontSize: 24 }}>組隊</h1>
         <button type="button" className="btn btn-line btn-sm" onClick={() => guarded.run(() => freshLineup())}>開新陣容</button>
       </header>
 

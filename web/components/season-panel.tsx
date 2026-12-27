@@ -100,7 +100,7 @@ function Ranking() {
                 <span role="cell">{name(r.playerId)}</span>
                 <span role="cell" className="num faint" style={{ textAlign: "right" }}>{r.from.toFixed(2)}</span>
                 <span role="cell" className="num" style={{ textAlign: "right" }}>{r.to.toFixed(2)}</span>
-                <span role="cell" className="num" style={{ textAlign: "right", color: kind === "up" ? "var(--ok)" : kind === "down" ? "var(--acc)" : "var(--faint)" }}>
+                <span role="cell" className="num" style={{ textAlign: "right", color: kind === "up" ? "var(--ok)" : kind === "down" ? "var(--red)" : "var(--faint)" }}>
                   <span aria-hidden="true">{kind === "up" ? "▲" : kind === "down" ? "▼" : "＝"} </span>{r.delta > 0 ? "+" : ""}{r.delta.toFixed(2)}
                 </span>
               </div>
@@ -198,7 +198,7 @@ function NewSeason() {
             <label className="check"><input type="checkbox" checked={discord} onChange={(e) => setDiscord(e.target.checked)} /> 也推到 Discord（要先在「球隊設定」設好 Webhook）</label>
           </>
         )}
-        <div className="panel" style={{ padding: "12px 16px", background: "var(--panel-2)" }}>
+        <div className="box" style={{ padding: "12px 16px", background: "var(--panel-2)" }}>
           <p style={{ margin: 0, fontWeight: 700 }}>按下去會發生什麼</p>
           <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 14 }}>
             <li>建立「{seasonName || "新賽季"}」，產生新的 Team ID</li>

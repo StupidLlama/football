@@ -18,7 +18,7 @@ function Contact() {
   return (
     <div style={{ maxWidth: 560, margin: "0 auto", padding: "24px 20px 48px" }}>
       <Link className="btn btn-line btn-sm" href="/teams">返回</Link>
-      <h1 style={{ margin: "16px 0 4px", fontSize: 30 }}>聯絡我們</h1>
+      <h1 style={{ margin: "16px 0 4px", fontSize: 24 }}>聯絡我們</h1>
       <p className="muted" style={{ margin: "0 0 20px" }}>
         網站壞掉、有建議，或想查詢、刪除你的個資，都可以從這裡告訴網站管理員。回覆會出現在 <Link href="/feedback">我的回饋</Link>。
       </p>

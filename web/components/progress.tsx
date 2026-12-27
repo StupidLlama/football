@@ -15,7 +15,7 @@ import { dateLabel, ErrorBox, Kpi, LegendLine, Radar } from "@/components/ui";
 import { Select } from "./select";
 
 const AVG = { key: "avg", name: "平均能力", color: "var(--text)" };
-const OLD = "var(--acc)", NEW = "var(--ok)";
+const OLD = "var(--vs)", NEW = "var(--main)";
 
 export function ProgressPanel({ teamId, playerId, name, extra }: { teamId: string; playerId: string; name: string; extra?: ReactNode }) {
   const [res, setRes] = useState<ProgressResult | null>(null);
@@ -55,7 +55,7 @@ export function ProgressPanel({ teamId, playerId, name, extra }: { teamId: strin
 }
 
 const ARROW: Record<Delta["kind"], string> = { up: "▲", down: "▼", same: "＝" };
-const COLOR: Record<Delta["kind"], string> = { up: "var(--ok)", down: "var(--acc)", same: "var(--faint)" };
+const COLOR: Record<Delta["kind"], string> = { up: "var(--ok)", down: "var(--red)", same: "var(--faint)" };
 
 function Body({ progress, name }: { progress: Progress; name: string }) {
   const ch = latestChange(progress, RULES)!;
@@ -70,7 +70,7 @@ function Body({ progress, name }: { progress: Progress; name: string }) {
         <Kpi label="填過能力表的賽季" value={<><AnimatedNumber value={tp.length} digits={0} /> 季</>} sub={`共 ${progress.seasons.length} 個賽季`} />
       </div>
 
-      <section className="panel" style={{ padding: "12px 16px" }} aria-labelledby="pg-cat">
+      <section className="panel"  aria-labelledby="pg-cat">
         <h2 id="pg-cat" style={{ margin: "0 0 8px", fontSize: 18 }}>各類別 vs 上一季</h2>
         <div className="chips" style={{ gap: 8 }}>
           {RULES.categories.map((c) => {
@@ -102,7 +102,7 @@ function Trend({ progress, name }: { progress: Progress; name: string }) {
   const toggle = (k: string) => setOn((cur) => (cur.includes(k) ? (cur.length > 1 ? cur.filter((x) => x !== k) : cur) : [...cur, k]));
   const short = tp.map((p) => progress.seasons.find((s) => s.teamId === p.teamId)?.season ?? p.label);
   return (
-    <figure className="panel" style={{ margin: 0, padding: 16 }}>
+    <figure className="panel" style={{ margin: 0,  }}>
       <figcaption style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
         <span style={{ fontWeight: 700, fontSize: 18 }}>賽季趨勢</span>
         <span className="chips" role="group" aria-label="顯示哪些線">
@@ -136,7 +136,7 @@ function TwoSeasons({ progress, name }: { progress: Progress; name: string }) {
     </label>
   );
   return (
-    <section className="panel" style={{ padding: 16 }} aria-labelledby="pg-two">
+    <section className="panel"  aria-labelledby="pg-two">
       <h2 id="pg-two" style={{ margin: "0 0 8px", fontSize: 18 }}>兩季比較</h2>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
         {picker("pg-a", "之前", a, setA, OLD)}
@@ -149,7 +149,7 @@ function TwoSeasons({ progress, name }: { progress: Progress; name: string }) {
           </figcaption>
           <Radar abilities={ABILITIES} label={`${name} 兩季的能力雷達圖：${A.label} 和 ${B.label}`} series={[
             { values: ABILITIES.map((x) => A.scores[x.key] ?? 0), color: OLD, dashed: true, width: 0.7, name: "之前" },
-            { values: ABILITIES.map((x) => B.scores[x.key] ?? 0), color: NEW, fill: "rgba(45,212,191,.2)", name: "之後" },
+            { values: ABILITIES.map((x) => B.scores[x.key] ?? 0), color: NEW, fill: "rgba(59,130,246,.22)", name: "之後" },
           ]} />
         </figure>
         <div style={{ flex: "2 1 260px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
@@ -158,7 +158,7 @@ function TwoSeasons({ progress, name }: { progress: Progress; name: string }) {
             <Kpi label="之後平均" value={<AnimatedNumber value={B.avg} />} sub={<>變化 <AnimatedNumber value={B.avg - A.avg} signed /></>} />
           </div>
           <ChangeList title="進步最多" rows={ch.up} color="var(--ok)" empty="沒有進步的項目" />
-          <ChangeList title="退步最多" rows={ch.down} color="var(--acc)" empty="沒有退步的項目" />
+          <ChangeList title="退步最多" rows={ch.down} color="var(--red)" empty="沒有退步的項目" />
           {ch.same > 0 && <p className="faint" style={{ margin: 0, fontSize: 13 }}>另外 {ch.same} 項沒有變。</p>}
         </div>
       </div>
@@ -170,7 +170,7 @@ function TwoSeasons({ progress, name }: { progress: Progress; name: string }) {
 function Seasons({ progress }: { progress: Progress }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <section className="panel" style={{ padding: "12px 16px" }} aria-labelledby="pg-list">
+    <section className="panel"  aria-labelledby="pg-list">
       <h2 id="pg-list" style={{ margin: "0 0 4px", fontSize: 18 }}>每一季</h2>
       <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {progress.seasons.slice().reverse().map((s, i) => (
