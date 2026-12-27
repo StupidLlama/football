@@ -8,7 +8,7 @@ import { pitchLines, type Size, type XY } from "@/lib/pitch";
 import type { Paints } from "@/lib/team-color";
 import { PITCH_BG } from "./lineup-pitch";
 
-const PAD = 5, DARK = "#0B1220";
+const PAD = 5, DARK = "#0A0B0D";
 /** 高過這個（公尺）才算在空中：腳邊彈一下不算。 */
 export const IN_AIR = 1;
 

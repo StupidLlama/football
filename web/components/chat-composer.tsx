@@ -1,6 +1,6 @@
 "use client";
 // 發文／回覆的輸入框。主貼文：球員只能發「一般」，球隊管理員可以選類型、附正式陣容；回覆一律「一般」、沒有附件。
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { useLeave, useLeaveGuard } from "./back-button";
 import { postMessage, type LineupRow, type MessageKind } from "@/lib/api";
 import { message } from "@/lib/status";
@@ -41,10 +41,17 @@ export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onC
     }
   };
 
+  // 電腦：Enter 送出、Shift＋Enter 換行。手機沒有滑鼠，Enter 還是換行；選字中的 Enter 不算
+  const keys = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229 || !window.matchMedia("(hover: hover)").matches) return;
+    e.preventDefault();
+    if (!busy) void submit();
+  };
+
   if (archived) return isReply ? null : <p className="panel faint pad" style={{ margin: 0 }}>這是舊賽季，只能看、不能發文。</p>;
 
   return (
-    <div className={isReply ? "stack" : "panel pad stack"} style={{ gap: 8 }}>
+    <div className="stack" style={{ gap: 10 }}>
       {dialog}{guard}
       {error && <ErrorBox text={error} />}
       {!isReply && isCoach && (
@@ -55,7 +62,7 @@ export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onC
           ))}
         </div>
       )}
-      <textarea className="field" value={body} onChange={(e) => setBody(e.target.value)} maxLength={MAX}
+      <textarea className="field" value={body} onChange={(e) => setBody(e.target.value)} maxLength={MAX} onKeyDown={keys}
         placeholder={isReply ? "回覆…" : "想跟隊友說什麼？"} autoFocus={autoFocus} rows={isReply ? 2 : 3} />
       {!isReply && isCoach && lineups.length > 0 && (
         <label className="label" style={{ fontSize: 13 }}>附上正式陣容（選填）
@@ -66,7 +73,7 @@ export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onC
         </label>
       )}
       <div className="chips">
-        <button type="button" className="btn btn-main btn-sm" disabled={busy || !body.trim()} onClick={submit}>
+        <button type="button" className={isReply ? "btn btn-main btn-sm" : "btn btn-main"} disabled={busy || !body.trim()} onClick={submit}>
           {busy ? "送出中…" : isReply ? "回覆" : "發文"}
         </button>
         {onCancel && <button type="button" className="btn btn-line btn-sm" onClick={leave}>取消</button>}

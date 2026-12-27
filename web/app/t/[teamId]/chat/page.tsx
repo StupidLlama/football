@@ -84,9 +84,13 @@ export default function ChatPage() {
 
   const { pinned, others } = splitPinned(threadsOf(messages));
   const myId = v.me.user_id;
+  const speaker = (id: string) => ({
+    name: v.nameOf(id), coach: v.data.members.some((m) => m.user_id === id && m.role === "coach"),
+    badge: v.players.find((p) => p.accountId === id)?.badge ?? null,
+  });
 
   return (
-    <section className="stack fade-up" style={{ gap: 16 }}>
+    <section className="page-stack">
       <h1 className="hide-sm" style={{ margin: 0, fontSize: 24 }}>聊天室</h1>
       {/* 斷線一下不要把整頁（和打到一半的字）換掉 */}
       {error && <ErrorBox text={error} onRetry={load} />}
@@ -94,14 +98,16 @@ export default function ChatPage() {
       <ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={lineups} onPosted={load} />
 
       {pinned.length > 0 && (
-        <div className="stack" style={{ gap: 12 }}>
-          <p className="faint" style={{ margin: 0, fontSize: 13 }}>置頂（{pinned.length}）</p>
+        <div className="sec">
+          <h2>置頂</h2>
+          <div className="cm-list">
           {pinned.map((t) => (
             <ChatMessage key={t.post.id} thread={t} teamId={teamId} myUserId={myId} isCoach={v.isCoach}
-              nameOf={v.nameOf} lineups={lineups} now={now} onChanged={load}
+              speaker={speaker} lineups={lineups} now={now} onChanged={load}
               open={open.has(t.post.id)} onToggleOpen={() => toggle(t.post.id)}
               reply={<ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={[]} parentId={t.post.id} onPosted={load} />} />
           ))}
+          </div>
         </div>
       )}
 
@@ -109,10 +115,10 @@ export default function ChatPage() {
         <p className="faint">還沒有人發言，第一句話留給你。</p>
       )}
 
-      <div className="stack" style={{ gap: 12 }}>
+      <div className="cm-list">
         {others.map((t) => (
           <ChatMessage key={t.post.id} thread={t} teamId={teamId} myUserId={myId} isCoach={v.isCoach}
-            nameOf={v.nameOf} lineups={lineups} now={now} onChanged={load}
+            speaker={speaker} lineups={lineups} now={now} onChanged={load}
             open={open.has(t.post.id)} onToggleOpen={() => toggle(t.post.id)}
             reply={<ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={[]} parentId={t.post.id} onPosted={load} />} />
         ))}

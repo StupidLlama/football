@@ -7,12 +7,15 @@ import { deleteMessage, editMessage, setPinned, type LineupRow, type Message } f
 import { canDeleteMessage, canEditMessage, kindLabel, relativeTime, type Thread } from "@/lib/chat";
 import { message as statusMessage } from "@/lib/status";
 import { ConfirmButton } from "./confirm-button";
-import { ErrorBox, useToast } from "./ui";
+import { Avatar, CaptainBadge, ErrorBox, RoleBadge, useToast } from "./ui";
+import { Icon } from "./icons";
+import type { Badge } from "@/lib/roster";
 
-const KIND_STYLE = { note: { background: "rgba(96,165,250,.16)", color: "var(--blue)" }, tactic: { background: "rgba(245,165,36,.18)", color: "#FFD38A" } } as const;
+/** 發言的人：名字和標籤（管理員、隊長、副隊長）。 */
+export type Speaker = { name: string; coach: boolean; badge: Badge };
 
-function Row({ m, teamId, myUserId, isCoach, nameOf, lineups, now, onChanged, isReply }: {
-  m: Message; teamId: string; myUserId: string; isCoach: boolean; nameOf: (userId: string) => string;
+function Row({ m, teamId, myUserId, isCoach, speaker, lineups, now, onChanged, isReply }: {
+  m: Message; teamId: string; myUserId: string; isCoach: boolean; speaker: (userId: string) => Speaker;
   lineups: LineupRow[]; now: Date; onChanged: () => void; isReply: boolean;
 }) {
   const say = useToast();
@@ -24,7 +27,8 @@ function Row({ m, teamId, myUserId, isCoach, nameOf, lineups, now, onChanged, is
   const { leave, dialog } = useLeave(editing && body !== m.body, cancelEdit);
   const guard = useLeaveGuard(editing && body !== m.body);
 
-  const author = m.author_id ? nameOf(m.author_id) : "（已離開的成員）";
+  const who = m.author_id ? speaker(m.author_id) : { name: "（已離開的成員）", coach: false, badge: null };
+  const mine = m.author_id === myUserId;
   const lineup = m.lineup_id ? lineups.find((l) => l.id === m.lineup_id) ?? null : null;
   const label = kindLabel(m.kind);
 
@@ -51,12 +55,15 @@ function Row({ m, teamId, myUserId, isCoach, nameOf, lineups, now, onChanged, is
   }
 
   return (
-    <div className="stack" style={{ gap: 6 }}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline" }}>
-        <b style={{ fontSize: isReply ? 14 : 16 }}>{author}</b>
-        {label && <span className="tag" style={{ ...KIND_STYLE[m.kind as "note" | "tactic"], border: "none" }}>{label}</span>}
-        {m.pinned_at && !isReply && <span className="tag" style={{ border: "1px solid var(--acc)", color: "var(--acc)" }}>已置頂</span>}
+    <div className={mine ? "cm me" : "cm"}>
+      {!mine && <Avatar size={isReply ? 32 : 40} />}
+      <div className="cm-body">
+      <div className="cm-top">
+        <b>{mine ? "你" : who.name}</b>
+        {who.coach && <RoleBadge coach />}<CaptainBadge badge={who.badge} />
         <span className="faint" style={{ fontSize: 13 }}>{relativeTime(m.created_at, now)}{m.edited_at ? "（已編輯）" : ""}</span>
+        {label && <span className="tag">{label}</span>}
+        {m.pinned_at && !isReply && <span className="pin-tag"><Icon name="pin" size={14} width={2} />置頂</span>}
       </div>
 
       {error && <ErrorBox text={error} />}
@@ -70,42 +77,44 @@ function Row({ m, teamId, myUserId, isCoach, nameOf, lineups, now, onChanged, is
           </div>
         </div>
       ) : (
-        <p style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{m.body}</p>
+        <p className="cm-text">{m.body}</p>
       )}
 
       {lineup && !editing && (
         <Link className="pill" href={`/t/${teamId}/lineup?open=${lineup.id}`} style={{ alignSelf: "flex-start" }}>
-          ▦ {lineup.name || "（未命名）"} · {lineup.size} 人制 {lineup.formation}
+          <Icon name="lineup" size={16} />{lineup.name || "（未命名）"} · {lineup.size} 人制 {lineup.formation}
         </Link>
       )}
 
       {!editing && (
-        <div className="chips">
+        <div className="cm-acts">
           {canEditMessage(m, myUserId) && <button type="button" className="btn btn-text btn-sm" onClick={() => setEditing(true)}>編輯</button>}
-          {canDeleteMessage(m, myUserId, isCoach) && <ConfirmButton label="刪除" confirm="確定刪除？" className="btn btn-text btn-sm" onConfirm={onDelete} />}
+          {canDeleteMessage(m, myUserId, isCoach) && <ConfirmButton label="刪除" confirm="刪除" title={isReply ? "刪除這則回覆？" : "刪除這則訊息？"} className="btn btn-text btn-sm" onConfirm={onDelete}
+            detail={<><span className="cm-text">「{m.body.length > 80 ? `${m.body.slice(0, 80)}…` : m.body}」</span><br />刪掉就救不回來{isReply ? "。" : "，回覆會留著。"}</>} />}
           {isCoach && !isReply && <button type="button" className="btn btn-text btn-sm" onClick={togglePin}>{m.pinned_at ? "取消置頂" : "置頂"}</button>}
         </div>
       )}
+      </div>
     </div>
   );
 }
 
-export function ChatMessage({ thread, teamId, myUserId, isCoach, nameOf, lineups, now, onChanged, open, onToggleOpen, reply }: {
-  thread: Thread; teamId: string; myUserId: string; isCoach: boolean; nameOf: (userId: string) => string;
+export function ChatMessage({ thread, teamId, myUserId, isCoach, speaker, lineups, now, onChanged, open, onToggleOpen, reply }: {
+  thread: Thread; teamId: string; myUserId: string; isCoach: boolean; speaker: (userId: string) => Speaker;
   lineups: LineupRow[]; now: Date; onChanged: () => void; open: boolean; onToggleOpen: () => void;
   reply: ReactNode;
 }) {
   const { post, replies } = thread;
   return (
-    <article className="panel pad stack" style={{ gap: 10 }}>
-      <Row m={post} teamId={teamId} myUserId={myUserId} isCoach={isCoach} nameOf={nameOf} lineups={lineups} now={now} onChanged={onChanged} isReply={false} />
-      <button type="button" className="btn btn-text btn-sm" style={{ alignSelf: "flex-start" }} onClick={onToggleOpen}>
+    <article className="cm-thread">
+      <Row m={post} teamId={teamId} myUserId={myUserId} isCoach={isCoach} speaker={speaker} lineups={lineups} now={now} onChanged={onChanged} isReply={false} />
+      <button type="button" className="btn btn-text btn-sm cm-more" aria-expanded={open} onClick={onToggleOpen}>
         {open ? "收起回覆" : replies.length > 0 ? `${replies.length} 則回覆` : "回覆"}
       </button>
       {open && (
-        <div className="stack" style={{ gap: 10, marginLeft: 16, paddingLeft: 12, borderLeft: "1px solid var(--line)" }}>
+        <div className="cm-replies">
           {replies.map((r) => (
-            <Row key={r.id} m={r} teamId={teamId} myUserId={myUserId} isCoach={isCoach} nameOf={nameOf} lineups={lineups} now={now} onChanged={onChanged} isReply />
+            <Row key={r.id} m={r} teamId={teamId} myUserId={myUserId} isCoach={isCoach} speaker={speaker} lineups={lineups} now={now} onChanged={onChanged} isReply />
           ))}
           {reply}
         </div>

@@ -205,6 +205,16 @@ export function carryOver(picks: Picks, to: Formation): Picks {
   return Object.fromEntries(to.slots.map((s) => [s.code, picks[s.code] ?? null]));
 }
 
+/**
+ * 換陣型：先發還是原本那些人。位置名稱一樣的留在原位，其他人找最適合的空位；原本空著的還是空著。
+ * 人比位置多（11 人換成 8 人）時留下最適合的。
+ */
+export function refit(picks: Picks, players: LineupPlayer[], to: Formation, rules: LineupRules): Picks {
+  const on = new Set(Object.values(picks).filter((id): id is string => !!id));
+  const starters = players.filter((p) => on.has(p.id));
+  return picksOf(autoLineup(starters, to, rules, cleanLocked(carryOver(picks, to), starters, to)));
+}
+
 /** 「人數不夠」的提示文字；人數夠回傳 null。 */
 export function shortageText(lu: Lineup): string | null {
   if (!lu.empty.length) return null;

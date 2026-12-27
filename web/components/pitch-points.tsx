@@ -123,7 +123,7 @@ export function PitchPoints({ video, aspect, clicks, setClicks, size, setSize, f
                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setChosen(l.id); } }}
                  transform={`translate(${x} ${size.width - y})`}>
                 <circle r={3.4} fill="transparent" />
-                <circle r={cur ? 2.2 : l.main || ok ? 1.5 : 1} fill={cur ? "#3B82F6" : ok ? "#4ADE80" : "#0B1220"}
+                <circle r={cur ? 2.2 : l.main || ok ? 1.5 : 1} fill={cur ? "#3B82F6" : ok ? "#4ADE80" : "#0A0B0D"}
                         stroke={cur ? "#FFFFFF" : ok ? "#4ADE80" : "#B6C2D6"} strokeWidth="0.45" />
               </g>
             );

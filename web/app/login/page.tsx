@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { homeFor } from "@/lib/nav";
 import { configured, supabase } from "@/lib/supabase";
 import { ErrorBox } from "@/components/ui";
+import { Icon } from "@/components/icons";
 
 // Supabase 的英文錯誤 → 中文
 function authMessage(m: string): string {
@@ -64,8 +65,8 @@ export default function LoginPage() {
 
   return (
     <div style={{ maxWidth: 420, margin: "0 auto", padding: "24px 20px 48px" }}>
-      <Link className="btn btn-line" href="/" style={{ borderColor: "transparent", marginLeft: -16 }}>回首頁</Link>
-      <h1 style={{ margin: "16px 0 4px", fontSize: 34 }}>{mode === "login" ? "登入" : "用 Email 註冊"}</h1>
+      <Link className="btn btn-line btn-sm" href="/"><Icon name="back" size={16} />回首頁</Link>
+      <h1 style={{ margin: "32px 0 4px", fontSize: 28 }}>{mode === "login" ? "登入" : "用 Email 註冊"}</h1>
       <p className="muted" style={{ margin: "0 0 24px" }}>
         {mode === "login" ? "第一次用 Google 登入會自動建立帳號。" : "註冊後到信箱點確認連結，就可以登入。"}
       </p>
@@ -74,7 +75,7 @@ export default function LoginPage() {
       {info && <p className="status ok" role="status">{info}</p>}
 
       <button type="button" className="btn btn-wide" onClick={google} disabled={busy || !configured}
-        style={{ minHeight: 52, border: 0, background: "var(--text)", color: "var(--bg)", fontSize: 18, fontWeight: 700 }}>
+        style={{ minHeight: 52, background: "var(--text)", color: "var(--ink)", fontSize: 16, fontWeight: 700 }}>
         用 Google 登入
       </button>
       <div className="faint" style={{ display: "flex", alignItems: "center", gap: 12, margin: "24px 0", fontSize: 13 }}>
@@ -88,13 +89,12 @@ export default function LoginPage() {
           <input className="field" type="password" required minLength={mode === "signup" ? 8 : undefined}
             autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
-        <button type="submit" className="btn btn-line" disabled={busy || !configured}
-          style={{ minHeight: 48, borderColor: "var(--main)", color: "var(--blue)", fontWeight: 700 }}>
+        <button type="submit" className="btn btn-main" disabled={busy || !configured} style={{ minHeight: 48 }}>
           {busy ? "處理中…" : mode === "login" ? "用 Email 登入" : "註冊"}
         </button>
       </form>
       <p className="faint" style={{ marginTop: 24, fontSize: 14 }}>
-        登入後會請你看過並同意 <Link href="/privacy">隱私權政策</Link> 和 <Link href="/terms">服務條款</Link>。
+        登入後會請你看過並同意 <Link className="law" href="/privacy">隱私權政策</Link> 和 <Link className="law" href="/terms">服務條款</Link>。
       </p>
       <p className="faint" style={{ marginTop: 8, fontSize: 14 }}>
         {mode === "login" ? "還沒有帳號？" : "已經有帳號？"}

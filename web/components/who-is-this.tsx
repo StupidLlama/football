@@ -11,7 +11,7 @@ export function CloseUp({ video, dot, tick }: { video: RefObject<HTMLVideoElemen
   useEffect(() => {
     const el = video.current, c = canvas.current?.getContext("2d");
     if (!el || !c) return;
-    c.fillStyle = "#0B1220";
+    c.fillStyle = "#0A0B0D";
     c.fillRect(0, 0, W * 2, H * 2);
     if (!dot || !el.videoWidth) return;
     const h = dot.h * el.videoHeight * 1.7, w = (h * W) / H;

@@ -12,6 +12,8 @@ import { DATA_REGION, POLICY_VERSION } from "@/lib/policies";
 import { RequireLogin } from "@/components/guard";
 import { useLeaveGuard } from "@/components/back-button";
 import { ConfirmButton } from "@/components/confirm-button";
+import { Icon } from "@/components/icons";
+import { Pop } from "@/components/pop";
 import { InstallGuideLink } from "@/components/install-guide";
 import { dateLabel, ErrorBox, Footer, RoleBadge, Soon, useToast } from "@/components/ui";
 import { Glide } from "@/components/glide";
@@ -48,13 +50,13 @@ function Settings() {
   }
 
   return (
-    <div style={{ maxWidth: 720, margin: "0 auto", padding: "16px 20px 48px" }}>
-      <Link className="btn btn-line btn-sm" href={back}>返回</Link>
-      <h1 style={{ margin: "16px 0 24px", fontSize: 24 }}>設定</h1>
+    <div className="page-stack" style={{ maxWidth: 720, margin: "0 auto", padding: "16px 20px 48px" }}>
+      <Link className="btn btn-line btn-sm" href={back} style={{ alignSelf: "flex-start" }}><Icon name="back" size={16} />返回</Link>
+      <h1 style={{ margin: 0, fontSize: 24 }}>設定</h1>
       {error && <ErrorBox text={error} />}
 
-      <section aria-labelledby="s-profile" className="panel" >
-        <h2 id="s-profile" style={{ margin: "0 0 12px", fontSize: 20 }}>個人資料</h2>
+      <section aria-labelledby="s-profile" className="sec">
+        <h2 id="s-profile">個人資料</h2>
         {guard}
         <form onSubmit={saveName}>
           <label className="label">顯示名稱（隊友在成員名單看到的名字；連到名單後會改顯示名單上的名字）
@@ -69,24 +71,25 @@ function Settings() {
         {auth.profile?.is_admin && <div className="row"><span className="faint" style={{ width: 96, flex: "none" }}>身分</span><span className="accent" style={{ flex: 1 }}>網站管理員</span></div>}
       </section>
 
-      <section aria-labelledby="s-teams" className="panel" style={{ marginTop: 16,  }}>
-        <h2 id="s-teams" style={{ margin: "0 0 4px", fontSize: 20 }}>我的球隊</h2>
+      <section aria-labelledby="s-teams" className="sec">
+        <h2 id="s-teams">我的球隊</h2>
         {(auth.teams ?? []).length === 0 && <p className="faint">還沒有加入任何球隊。</p>}
         {(auth.teams ?? []).map(({ team, membership }) => (
           <div key={team.id} className="row" style={{ flexWrap: "wrap" }}>
             <span style={{ flex: "1 1 160px", minWidth: 0 }}><Link className="linkname" href={`/t/${team.id}`}>{team.name}</Link><br /><span className="faint" style={{ fontSize: 14 }}>{team.season}</span></span>
             <RoleBadge coach={membership.role === "coach"} />
-            <ConfirmButton label="離開" confirm="確定離開？" onConfirm={() => leave(team.id, team.name)} />
+            <ConfirmButton label="離開" title={`離開${team.name}？`} confirm="離開" onConfirm={() => leave(team.id, team.name)}
+              detail={<>{team.season ? `${team.season}。` : ""}你會看不到這一隊的任何資料。名單上的名字和能力表會留著；要回來的話，用 Team ID 重新加入、再認領一次。</>} />
           </div>
         ))}
-        <Link className="btn btn-line" href="/join" style={{ marginTop: 12 }}>加入另一隊</Link>
+        <Link className="btn btn-line" href="/join" style={{ alignSelf: "flex-start" }}>加入另一隊</Link>
       </section>
 
       <MyCareer />
 
-      <section aria-labelledby="s-look" className="panel" style={{ marginTop: 16,  }}>
-        <h2 id="s-look" style={{ margin: "0 0 12px", fontSize: 20 }}>顯示</h2>
-        <p className="muted" style={{ margin: "0 0 8px", fontSize: 14 }}>文字大小（只影響這台裝置）</p>
+      <section aria-labelledby="s-look" className="sec">
+        <h2 id="s-look">顯示</h2>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>文字大小（只影響這台裝置）</p>
         <div role="radiogroup" aria-label="文字大小" className="seg">
           <Glide />
           {TEXT_SIZES.map((s) => (
@@ -94,16 +97,16 @@ function Settings() {
               onClick={() => { setSize(s.key); setTextSize(s.key); }}>{s.label}</button>
           ))}
         </div>
-        <p className="muted" style={{ margin: "16px 0 8px", fontSize: 14 }}>主題</p>
-        <div className="chips"><span className="chip" aria-checked="true" role="radio">深色</span><span className="chip" style={{ opacity: .6 }}>淺色 <Soon /></span></div>
-        <p className="muted" style={{ margin: "16px 0 8px", fontSize: 14 }}>加到手機主畫面，打開就像 App 一樣</p>
-        <InstallGuideLink className="btn btn-line btn-sm" />
+        <p className="muted" style={{ margin: "8px 0 0", fontSize: 14 }}>主題</p>
+        <p style={{ margin: 0 }}>深色<span className="faint">（淺色 <Soon />）</span></p>
+        <p className="muted" style={{ margin: "8px 0 0", fontSize: 14 }}>加到手機主畫面，打開就像 App 一樣</p>
+        <div className="acts"><InstallGuideLink className="btn btn-line btn-sm" /></div>
       </section>
 
       {auth.profile?.is_admin && <AdminCreateTeam onCreated={() => auth.reload()} />}
-      <section aria-labelledby="s-fb" className="panel" style={{ marginTop: 16,  }}>
-        <h2 id="s-fb" style={{ margin: "0 0 4px", fontSize: 20 }}>意見回饋</h2>
-        <p className="faint" style={{ margin: "0 0 12px", fontSize: 14 }}>每一頁右下角的「回饋」按鈕可以回報問題、提建議；網站管理員的回覆會出現在「我的回饋」。</p>
+      <section aria-labelledby="s-fb" className="sec">
+        <h2 id="s-fb">意見回饋</h2>
+        <p className="faint" style={{ margin: 0, fontSize: 14 }}>每一頁右下角的「回饋」按鈕可以回報問題、提建議；網站管理員的回覆會出現在「我的回饋」。</p>
         <div className="chips">
           <Link className="btn btn-line btn-sm" href="/feedback">我的回饋</Link>
           {auth.profile?.is_admin && <Link className="btn btn-main btn-sm" href="/feedback?tab=admin">回饋管理（網站管理員）</Link>}
@@ -149,9 +152,9 @@ function MyCareer() {
   }
 
   return (
-    <section id="s-career" aria-labelledby="s-career-h" className="panel" style={{ marginTop: 16, scrollMarginTop: 16 }}>
-      <h2 id="s-career-h" style={{ margin: "0 0 4px", fontSize: 20 }}>我的生涯</h2>
-      <p className="muted" style={{ margin: "0 0 8px", fontSize: 14 }}>
+    <section id="s-career" aria-labelledby="s-career-h" className="sec" style={{ scrollMarginTop: 16 }}>
+      <h2 id="s-career-h">我的生涯</h2>
+      <p className="muted" style={{ margin: 0, fontSize: 14 }}>
         打開的球隊會串成你的生涯，出現在你球員報告的「生涯」分頁：你<b>現在所有球隊</b>的隊友都看得到那幾隊的能力表、背號和擅長位置。
         關掉的球隊只有你自己看得到。隨時可以改。
       </p>
@@ -205,10 +208,10 @@ function AdminCreateTeam({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <section aria-labelledby="s-admin" className="panel" style={{ marginTop: 16, borderColor: "#F59E0B66" }}>
+    <section aria-labelledby="s-admin" className="sec">
       {guard}
-      <h2 id="s-admin" className="accent" style={{ margin: "0 0 4px", fontSize: 20 }}>網站管理員：建立隊伍</h2>
-      <p className="faint" style={{ margin: "0 0 12px", fontSize: 14 }}>建立後會給你 Team ID 和第一組管理員碼（7 天有效）。你不會自動加入這一隊。</p>
+      <h2 id="s-admin" className="accent">網站管理員：建立隊伍</h2>
+      <p className="faint" style={{ margin: 0, fontSize: 14 }}>建立後會給你 Team ID 和第一組管理員碼（7 天有效）。你不會自動加入這一隊。</p>
       {error && <ErrorBox text={error} />}
       {result && (
         <div role="status" className="status ok">
@@ -241,7 +244,7 @@ function PrivacyAndAccount() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [typed, setTyped] = useState("");
-  const [askDelete, setAskDelete] = useState(false);
+  const [askDelete, setAskDelete] = useState<HTMLElement | null>(null);
   const p = auth.profile;
   const coachTeams = (auth.teams ?? []).filter((t) => t.membership.role === "coach").map((t) => t.team.name);
 
@@ -268,8 +271,8 @@ function PrivacyAndAccount() {
   }
 
   return (
-    <section aria-labelledby="s-privacy" className="panel" style={{ marginTop: 16,  }}>
-      <h2 id="s-privacy" style={{ margin: "0 0 4px", fontSize: 20 }}>隱私與帳號</h2>
+    <section aria-labelledby="s-privacy" className="sec">
+      <h2 id="s-privacy">隱私與帳號</h2>
       {error && <ErrorBox text={error} />}
       <div className="row"><span className="faint" style={{ width: 112, flex: "none" }}>同意的政策</span>
         <span style={{ flex: 1, minWidth: 0 }}>版本 {p?.policy_version ?? "—"}（{dateLabel(p?.policy_accepted_at)} 同意）
@@ -293,19 +296,24 @@ function PrivacyAndAccount() {
       <div className="row" style={{ flexWrap: "wrap" }}>
         <span style={{ flex: "1 1 200px", minWidth: 0 }}><span style={{ display: "block" }}>刪除我的帳號</span>
           <span className="faint" style={{ fontSize: 14 }}>帳號、所有球隊的成員身分、你的能力自評和自我介紹都會刪除，無法復原。名單上的名字會留著，由球隊管理員決定要不要刪。</span></span>
-        {!askDelete && <button type="button" className="btn btn-danger btn-sm" onClick={() => setAskDelete(true)}>刪除帳號</button>}
+        <button type="button" className="btn btn-danger btn-sm" aria-haspopup="dialog" onClick={(e) => { setTyped(""); setAskDelete(e.currentTarget); }}>刪除帳號</button>
       </div>
       {askDelete && (
-        <div className="status err" role="alertdialog" aria-label="確認刪除帳號">
-          {coachTeams.length > 0 && <p style={{ margin: "0 0 8px" }}>你是 {coachTeams.join("、")} 的球隊管理員。刪除後如果那一隊沒有其他管理員，要請網站管理員處理。</p>}
-          <label className="label" style={{ color: "#FECDD3" }}>確定的話，請輸入「刪除」兩個字
-            <input className="field" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
-          </label>
-          <div className="chips" style={{ marginTop: 8 }}>
-            <button type="button" className="btn btn-danger" disabled={typed.trim() !== "刪除" || busy} onClick={remove}>{busy ? "刪除中…" : "永久刪除我的帳號"}</button>
-            <button type="button" className="btn btn-line" onClick={() => { setAskDelete(false); setTyped(""); }}>取消</button>
+        <Pop from={askDelete} onClose={() => setAskDelete(null)} labelledBy="del-acc">{(close) => (
+          <div className="stack" style={{ gap: 14 }}>
+            <h2 id="del-acc" style={{ margin: 0, fontSize: 20 }}>刪除你的帳號？</h2>
+            <p className="muted" style={{ margin: 0 }}>{auth.email}。帳號、所有球隊的成員身分、你的能力自評和自我介紹都會刪除，救不回來。</p>
+            {coachTeams.length > 0 && <p className="accent" style={{ margin: 0 }}>你是 {coachTeams.join("、")} 的球隊管理員。刪除後如果那一隊沒有其他管理員，要請網站管理員處理。</p>}
+            {error && <ErrorBox text={error} />}
+            <label className="label">確定的話，請輸入「刪除」兩個字
+              <input className="field" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+            </label>
+            <div className="pop-acts">
+              <button type="button" className="btn btn-line" disabled={busy} onClick={() => close()}>取消</button>
+              <button type="button" className="btn btn-danger-fill" disabled={typed.trim() !== "刪除" || busy} onClick={remove}>{busy ? "刪除中…" : "永久刪除"}</button>
+            </div>
           </div>
-        </div>
+        )}</Pop>
       )}
       <div className="row"><span style={{ flex: 1 }}>登出這台裝置</span>
         <button type="button" className="btn btn-line btn-sm" onClick={async () => { await auth.signOut(); router.replace("/"); }}>登出</button></div>
