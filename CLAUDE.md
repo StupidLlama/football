@@ -75,20 +75,23 @@ docs/V3_1_2_SETUP.md       v3.1.2 上線步驟（0019、人像小圖、政策重
 docs/V3_2_SETUP.md         v3.2 上線步驟（影片＋即時球場圖、點場地、新的編號方法；沒有 migration）
 docs/SECURITY.md           金鑰保管、換金鑰、個資外洩處理順序
 docs/SECURITY_REVIEW.md    v2.10 資安檢查報告（OWASP 對照、分級、修了什麼、以後每版要做的）
+docs/MISTAKES.md           犯過的錯（開工前先看）
 docs/HANDOFF.md            交接說明：上一版做了什麼、下一版要做什麼、環境的坑（新工作階段先讀它）
 ```
 
-## UI 風格（v2.11 起：C「戰情室」）
+## UI 風格（v3.3 起：新外觀）
 
-- 示範稿：使用者的 Design 畫布「Potato 視覺改版示範」的 C 那一排；參考網站 FotMob、Sofascore。
-- 顏色：背景 #0B1220、區塊 #111A2B（**不加框線**）、分隔線 #1F2B42、主按鈕藍 #3B82F6、強調藍 #60A5FA、提醒橘 #F59E0B；圖表兩個系列藍 #60A5FA／橘 #F59E0B，全隊平均灰色虛線。位置三線顏色進攻紅 #F87171、中場綠 #4ADE80、防守黃 #FACC15；擅長綠、不擅長紅虛線、數據推薦藍 ★。
-- 字體（都用 `next/font`，打包在自己網站上，CSP 不用改）：標題 h1–h3 霞鶩文楷 TC、內文思源黑體、數字 Barlow Semi Condensed（`.num`、KPI）、Logo 的「Potato」Kaushan Script。
-- 少卡片：KPI 一律放在 `.kpis` 裡（合成一條、細線分格）；列表用分隔線，不要每列一張卡。圓角 10／16。
+- 樣式都在 `web/app/globals.css`，不用 Tailwind、shadcn。顏色、圓角、動畫秒數只用檔案最上面的變數，頁面裡不寫死色碼（球隊顏色、位置三線顏色例外）。取新的 class 名字前先 `grep`（曾經跟影片分析頁撞名）。
+- 顏色：接近黑的底、藍色主色 `--main`；**`--acc` 萊姆綠 = 重要顏色**，只給隊長／管理員標籤、還沒處理的提醒、選取中的人；`--vs` 橘 = 比較時的另一邊。勝綠、和灰、負紅。
+- 字體只有思源黑體；只有 Logo 的「Potato」是草寫（Kaushan Script）。
+- 層次：一塊裡只有一個最大的東西（首頁的對手 36px），同一組的東西靠近、不同組拉開；邊緣對齊；按鈕左右的空間 = 上下的兩倍，有圖示的那邊少一點；按鈕不加底線。任何寬度都不能左右捲動。
+- 共用元件（不要自己再做一份）：`Icon`（線條圖示）、`Glide`（選項列裡滑動的框，放在 `.seg`／`.tabs` 裡面）、`Select`（下拉選單，選單跟框一樣寬）、`Pop`（跳出視窗；`hold` = 關掉前先問）、`ConfirmButton`（刪除：跳出視窗，寫清楚要刪什麼）、`skeleton.tsx`（先出現灰色的版面，內容再淡入）、`SecretCode`（管理員碼，藏起來和打開一樣寬）、`claims.tsx`（同意後有 7 秒可以復原，時間到才送出）。
+- 組隊：球場在 `components/lineup-pitch.tsx`（人是 HTML 圖層不是 SVG，拖拉才不會卡；上面的字變了球場不能動）。選場上的人只幫場上的位置上色，選替補也是幫場上的位置上色。**多出來的陣型只放 `lib/more-formations.ts`**，不要放進 `config/formations.toml`：影片分析用那個檔案猜陣型。
+- 影片的部分（球隊顏色、白球、GK／R／AR 標籤、虛線圈、`.live-wrap`）不跟著這裡的顏色改。
 - Logo：`components/ui.tsx` 的 `Logo`（`text` = 加「FOOTBALL ANALYSIS Potato」字樣）；球的圖是 `web/public/logo.png`（使用者提供的透明 PNG），favicon 是同一顆球裁緊的 `app/icon.png`（96×96，v3.2.2 起）。不畫手繪／插畫風元素。
 - **加到手機主畫面（v2.11.2）**：`app/manifest.ts`（產生 `/manifest.webmanifest`）、圖示 `public/icon-192.png`／`icon-512.png`／`icon-maskable-512.png`、iPhone 圖示 `app/apple-icon.png`（都從使用者的 Logo 原檔做，深色底）。教學視窗 `components/install-guide.tsx`（步驟和判斷在 `lib/install-guide.ts`）：側邊欄和設定頁有按鈕；第一次用手機登入自動跳一次（`fap.installGuideSeen`），有「有新功能」或瀏覽器提醒要跳時先讓它們。不做離線（v3.3 有一個只用來播 Drive 影片的 service worker）。
 - **側邊欄自己捲動（v2.11.3）**：`.sidebar` 固定 `100dvh` 高、`overflow-y: auto`、`overscroll-behavior: contain`；手機抽屜打開時 `shell.tsx` 會鎖住 `body` 捲動。側邊欄加東西不用擔心太長。
-- 樣式都在 `web/app/globals.css`；不用 Tailwind、shadcn。舊網站（Streamlit）已退役，`infra/charts/style.py` 不用跟著改。
-- **動畫**：圖表用 `components/anim.tsx` 的 `useTween`，捲到才播用 Motion 的 `useInView(ref, { once: true })`（`Bar`、`Radar` 的寫法）；其他動畫用 Motion（`motion/react`）。整站包在 `app/providers.tsx` 的 `<MotionConfig reducedMotion="user">` 裡，**Motion 只動 transform（x、y、scale、rotate）**，這樣「減少動態效果」才會關掉（`cx`、`cy` 這類屬性動畫不會被關）。CSS 動畫一樣要加進 `@media (prefers-reduced-motion: reduce)`。
+- **動畫**：按下去 160ms、換選項 240ms、移動位置 280ms；只動 transform／translate／scale／opacity／clip-path，不動大小和位置，選到的框不能變大變小。圖表用 `components/anim.tsx` 的 `useTween`，捲到才播用 Motion 的 `useInView(ref, { once: true })`（`Bar`、`Radar` 的寫法）；其他動畫用 Motion（`motion/react`）。整站包在 `app/providers.tsx` 的 `<MotionConfig reducedMotion="user">` 裡，**Motion 只動 transform（x、y、scale、rotate）**，這樣「減少動態效果」才會關掉（`cx`、`cy` 這類屬性動畫不會被關）。CSS 動畫一樣要加進 `@media (prefers-reduced-motion: reduce)`。
 
 ## 常用指令（Windows，用 `py`，不是 `python`）
 
@@ -237,6 +240,7 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 
 ## 下一步（2026-12-26）
 
+- **v3.3 新外觀（`v3.3-ui` 分支，從 `v3.3` 的 `6193cb3` 分出來，還沒合併）**：每一頁換成示範稿的樣子和動畫，沒有 migration、沒有改政策。等 Evan 用電腦和 iPhone 試過、說可以，再合併進 `v3.3` 一起上線。之後再做：自己上傳照片（要儲存空間、migration、改政策）、進球者（要 migration）。
 - v3.2.2（小修）：已上線（2026-12-27）。瀏覽器分頁圖示換成馬鈴薯足球 `web/app/icon.png`，沒有 migration。
 - **v3.2 已上線（2026-12-26 合併到 main，沒有 migration，下一個還是 0022）**：影片＋即時球場圖、球場圖上寫名字、主審和邊審、選隊伍的球衣顏色、新的編號方法（三支平均 HOTA 51.7%、每場要修約 4,167 次、偵測率 89.8%）。使用者要打標籤 `v3.2`。**下一版 v3.3：在網站上傳影片、用雲端 GPU 分析**（`v3.3` 分支進行中，使用者 12-25 選的；SPEC 原本的 v3.3 事件偵測往後排），見 `docs/HANDOFF.md`。之後：全隊熱區圖。
 
