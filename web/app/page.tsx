@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { homeFor } from "@/lib/nav";
+import { afterLogin } from "@/lib/after-login";
 import { configured } from "@/lib/supabase";
 import { BroadcastHero } from "@/components/broadcast-hero";
 import { Loading } from "@/components/skeleton";
@@ -18,7 +18,7 @@ export default function Home() {
   useEffect(() => { setDeleted(new URLSearchParams(window.location.search).get("deleted") === "1"); }, []);
 
   useEffect(() => {
-    if (session && teams) router.replace(homeFor(teams));
+    if (session && teams) router.replace(afterLogin(teams));
   }, [session, teams, router]);
 
   if (!configured) return <SetupMissing />;

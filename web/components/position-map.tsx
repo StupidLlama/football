@@ -2,7 +2,7 @@
 // 左右邊路（LB/RB 這種）兩邊各畫一個；資料庫左右存在一起，所以兩邊一起亮。
 // 擅長＝該位置的活動範圍框（三線顏色）、名稱寫在框的正中間；不擅長＝灰色虛線框＋「✕ 名稱」；其他位置＝暗點、沒有框。
 import { lineOf, MAP_SPOTS as SPOTS, MAP_ZONES } from "@/lib/positions";
-import { PITCH_BG } from "./lineup-pitch";
+import { Turf } from "./turf";
 
 const half = (pos: string, i: number) => (pos.includes("/") ? pos.split("/")[i] : pos);
 
@@ -10,12 +10,7 @@ export function PositionMap({ good, bad }: { good: string[]; bad: string[] }) {
   const label = `位置圖。擅長：${good.join("、") || "沒有填"}；不擅長：${bad.join("、") || "沒有填"}。框是該位置的活動範圍`;
   return (
     <svg viewBox="0 0 105 68" role="img" aria-label={label} style={{ width: "100%", height: "auto", display: "block", borderRadius: 6 }}>
-      <rect width="105" height="68" fill={PITCH_BG} />
-      <g fill="none" stroke="rgba(233,237,243,.28)" strokeWidth="0.4">
-        <rect x="1" y="1" width="103" height="66" /><path d="M52.5 1V67" /><circle cx="52.5" cy="34" r="9" />
-        <rect x="1" y="14" width="16" height="40" /><rect x="88" y="14" width="16" height="40" />
-        <rect x="1" y="25" width="5.5" height="18" /><rect x="98.5" y="25" width="5.5" height="18" />
-      </g>
+      <Turf length={103} width={66} pad={1} transform="translate(1 1)" />
       {Object.entries(MAP_ZONES).flatMap(([pos, zones]) => {
         const on = good.includes(pos), off = bad.includes(pos);
         if (!on && !off) return [];

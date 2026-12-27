@@ -5,10 +5,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import type { Formation, Slot } from "@/lib/lineup";
 import { crowded } from "@/lib/more-formations";
+import { GRASS, turfMarkup } from "@/lib/turf";
 import { Icon } from "./icons";
+import { Turf } from "./turf";
 
-export const PITCH_BG = "#0E1A14";
-const LINE = "#23402F", STRIP = "#101215";
+const STRIP = "#101215";
 const L = 105, W = 68;
 
 /** 這個人放在這個位置：擅長、還可以、不擅長。 */
@@ -54,21 +55,10 @@ const benchRows = (n: number, tall: boolean) => Math.max(1, Math.ceil(n / (tall 
 function Ground({ tall, bench }: { tall: boolean; bench: number | null }) {
   const rows = bench === null ? 0 : benchRows(bench, tall);
   const w = tall ? W : L, h = tall ? 98 : W, strip = tall ? 100 : 71, total = rows ? strip + (tall ? 2 + rows * 19 : 1 + rows * 16) : h;
-  const line = { fill: "none", stroke: LINE, strokeWidth: 0.4 };
   return (
     <svg viewBox={`0 0 ${w} ${total}`} aria-hidden="true" style={{ display: "block", width: "100%" }}>
-      <rect width={w} height={h} rx={1} fill={PITCH_BG} />
-      {tall ? (
-        <g {...line}>
-          <rect x={1} y={1} width={66} height={96} /><line x1={1} y1={49} x2={67} y2={49} /><circle cx={34} cy={49} r={8.7} />
-          <rect x={13.8} y={1} width={40.3} height={15.2} /><rect x={13.8} y={81.8} width={40.3} height={15.2} />
-        </g>
-      ) : (
-        <g {...line}>
-          <rect x={1} y={1} width={103} height={66} /><line x1={52.5} y1={1} x2={52.5} y2={67} /><circle cx={52.5} cy={34} r={9.15} />
-          <rect x={1} y={13.8} width={16.5} height={40.3} /><rect x={87.5} y={13.8} width={16.5} height={40.3} />
-        </g>
-      )}
+      <clipPath id={`turf-${tall ? "t" : "w"}`}><rect width={w} height={h} rx={1} /></clipPath>
+      <g clipPath={`url(#turf-${tall ? "t" : "w"})`}>{tall ? <Turf length={96} width={66} pad={1} transform="translate(1 97) rotate(-90)" /> : <Turf length={103} width={66} pad={1} transform="translate(1 1)" />}</g>
       {rows > 0 && <rect y={strip} width={w} height={total - strip} rx={1} fill={STRIP} />}
     </svg>
   );
@@ -287,16 +277,14 @@ export function pitchSvgMarkup(formation: Formation, at: Record<string, Printed 
   for (const slot of formation.slots) {
     const m = at[slot.code] ?? null, [mx, my] = onField(slot, true), x = mx * u, y = my * u, r = 4 * u;
     const color = m ? "#3B82F6" : "#646B77";
-    men += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${m ? `${color}40` : "none"}" stroke="${color}" stroke-width="4"${m ? "" : ' stroke-dasharray="10 8"'} />`
-      + text(x, y + (m?.number ? 13 : 9), m?.number ? 37 : 25, m ? "#FFFFFF" : "#A9B0BA", m?.number ?? slot.code, true)
+    men += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${m ? color : GRASS}" stroke="${m ? "#0A0B0D" : color}" stroke-width="4"${m ? "" : ' stroke-dasharray="10 8"'} />`
+      + text(x, y + (m?.number ? 13 : 9), m?.number ? 37 : 25, m ? "#0A0B0D" : "#A9B0BA", m?.number ?? slot.code, true)
       + (m?.name ? text(x, y + r + 38, 27, "#ECEEF1", cut(m.name)) : m ? "" : text(x, y + r + 38, 25, "#A9B0BA", "缺人"));
   }
-  const box = (x: number, y: number, w: number, h: number) => `<rect x="${x * u}" y="${y * u}" width="${w * u}" height="${h * u}" />`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${EXPORT_W}" height="${EXPORT_H}" viewBox="0 0 ${EXPORT_W} ${EXPORT_H}" font-family="'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif">`
     + `<rect width="${EXPORT_W}" height="${EXPORT_H}" fill="#0A0B0D" />`
     + text(EXPORT_W / 2, 66, 42, "#ECEEF1", title, true) + text(EXPORT_W / 2, 108, 26, "#A9B0BA", title === formation.name ? `${formation.size} 人制` : `${formation.size} 人制 ${formation.name}`)
-    + `<g transform="translate(${px.toFixed(1)}, ${py})"><rect width="${pw}" height="${ph}" rx="8" fill="${PITCH_BG}" />`
-    + `<g fill="none" stroke="${LINE}" stroke-width="4">${box(1, 1, 66, 96)}${box(1, 49, 66, 0)}${box(13.8, 1, 40.3, 15.2)}${box(13.8, 81.8, 40.3, 15.2)}<circle cx="${34 * u}" cy="${49 * u}" r="${8.7 * u}" /></g>`
+    + `<g transform="translate(${px.toFixed(1)}, ${py})"><g transform="scale(${u}) translate(1 97) rotate(-90)">${turfMarkup(96, 66, 1)}</g>`
     + men + `</g>` + text(EXPORT_W / 2, EXPORT_H - 26, 22, "#A9B0BA", "Football Analysis Potato") + `</svg>`;
 }
 

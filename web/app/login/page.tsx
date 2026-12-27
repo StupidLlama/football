@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";
-import { homeFor } from "@/lib/nav";
+import { afterLogin } from "@/lib/after-login";
 import { configured, supabase } from "@/lib/supabase";
 import { ErrorBox } from "@/components/ui";
 import { Icon } from "@/components/icons";
@@ -31,7 +31,7 @@ export default function LoginPage() {
   const [info, setInfo] = useState("");
 
   useEffect(() => {
-    if (session && teams) router.replace(homeFor(teams));
+    if (session && teams) router.replace(afterLogin(teams));
   }, [session, teams, router]);
 
   async function google() {

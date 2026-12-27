@@ -3,7 +3,7 @@ import {
   CHANNEL, CHUNK, DRIVE_FOLDER, answerText, authUrl, backoff, contentRange, enoughTime, folderQuery, nextOffset, onlyVideos, spaceProblem, videoQuery, withConsent,
   type DriveAnswer, type DriveGrant, type MatchFile, type Stored,
 } from "./drive.ts";
-import { driveAccount, setDriveAccount } from "./drive-account.ts";
+import { accountHint, setDriveAccount, setSiteGoogle } from "./drive-account.ts";
 
 export const GOOGLE_CLIENT_ID = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "").trim();
 /** 還沒設定 Google 用戶端編號時，網站不顯示上傳。 */
@@ -20,7 +20,7 @@ let last: DriveGrant | null = null;   // 上一次的允許：還沒過期就不
 /** 現在還能用的權杖（至少剩 1 分鐘）；沒有就是空字串，不會跳視窗。 */
 export const freshToken = (): string => (last && last.until - Date.now() > 60_000 ? last.token : "");
 /** 換一個 Google 帳號：下次會先讓使用者選。 */
-export function switchDrive(): void { last = null; setDriveAccount(""); }
+export function switchDrive(): void { last = null; setDriveAccount(""); setSiteGoogle(""); }
 /** 記住這次用的是哪個帳號；問不到就算了，下次再選一次而已。 */
 async function rememberAccount(token: string): Promise<void> {
   try { setDriveAccount((await api<{ user?: { emailAddress?: string } }>(token, `${API}/about?fields=user(emailAddress)`)).user?.emailAddress ?? ""); }
@@ -36,7 +36,7 @@ export const forgetDrive = () => { last = null; };
 export function askDrive(signal: AbortSignal): Promise<DriveGrant> {
   if (enoughTime(last)) return Promise.resolve(last);
   const state = crypto.randomUUID();
-  const popup = window.open(authUrl(GOOGLE_CLIENT_ID, window.location.origin, state, driveAccount()), "_blank", "popup,width=520,height=680");
+  const popup = window.open(authUrl(GOOGLE_CLIENT_ID, window.location.origin, state, accountHint()), "_blank", "popup,width=520,height=680");
   if (!popup) return Promise.reject(new DriveError("瀏覽器擋住了 Google 的視窗，請允許這個網站跳出視窗再試一次。"));
   return new Promise((resolve, reject) => {
     const channel = new BroadcastChannel(CHANNEL);

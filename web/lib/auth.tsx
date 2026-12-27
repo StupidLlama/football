@@ -2,7 +2,7 @@
 // 登入狀態：誰登入了、個人資料、加入了哪些球隊。整個網站共用（放在 app/layout.tsx 的 Providers 裡）。
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { forgetDriveHere } from "./drive-account";
+import { forgetDriveHere, setSiteGoogle } from "./drive-account";
 import { configured, supabase } from "./supabase";
 import { getMyTeams, getProfile, type MyTeam, type Profile } from "./api";
 
@@ -36,6 +36,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = db.auth.onAuthStateChange((_event, s) => { setSession(s); setReady(true); });
     return () => data.subscription.unsubscribe();
   }, []);
+
+  const googleEmail = session?.user.app_metadata?.provider === "google" ? session.user.email ?? "" : "";
+  useEffect(() => { setSiteGoogle(googleEmail); }, [googleEmail]);
 
   const reload = useCallback(async () => {
     if (!userId) { setProfile(null); setTeams(null); return; }

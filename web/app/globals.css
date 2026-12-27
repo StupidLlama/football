@@ -577,8 +577,28 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .statrow dd { margin: 2px 0 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
 
 /* v2.11.1 未登入首頁的轉播動畫（components/broadcast-hero.tsx）：左上角比分條、進球橫幅 */
-.tv { position: relative; border-radius: 4px; overflow: hidden; background: #0A1F14; }
-.tv svg { display: block; width: 100%; height: auto; }
+.tv { position: relative; container-type: inline-size; }
+/* 平的球場圖斜著放，像一張紙躺在桌上；上下多出來的空白收掉 */
+.tv-sheet { perspective: 150cqw; margin: -8cqw 0 -6cqw; pointer-events: none; }
+.tv-sheet > svg { transform: rotateX(38deg) rotateZ(-2deg) scale(.88); box-shadow: 0 2cqw 5cqw rgba(0, 0, 0, .55); }
+/* 影片分析的球場圖：比分條放在邊線外面的草地上，不擋球員 */
+.map-face { position: relative; container-type: inline-size; }
+.map-face .tv-bug { left: .8cqw; top: .7cqw; font-size: clamp(9px, 2.1cqw, 14px); border-radius: 3px; box-shadow: none; pointer-events: none; }
+.map-face .tv-bug span { padding: 0 .55em; line-height: 1.6; font-size: 1em; }
+.map-face .tv-score { min-width: 0; }
+.map-face .tv-team i { width: .7em; height: .7em; margin-right: .4em; border-radius: 50%; }
+/* 放大鏡：滑鼠旁邊的大畫面，和影片上被放大的那一小塊 */
+.zoom-lens, .zoom-area { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity var(--dur) var(--ease); }
+.zoom-lens { z-index: 3; border-radius: 6px; box-shadow: 0 0 0 1.5px #fff, 0 8px 24px rgba(0, 0, 0, .6); }
+.zoom-area { z-index: 2; border: 1.5px solid #fff; border-radius: 3px; }
+.zoom-lens.on, .zoom-area.on { opacity: 1; }
+/* 播到 AI 沒把握的地方：影片上面滑出一條提醒，不擋下面的播放鍵 */
+.unsure { position: absolute; z-index: 4; left: 8px; right: 8px; top: 8px; width: fit-content; max-width: calc(100% - 16px); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 8px 8px 8px 14px; border-radius: 6px;
+  background: #23272E; color: #fff; font-size: 14px; line-height: 1.45; box-shadow: 0 4px 16px rgba(0, 0, 0, .5); animation: unsure-in var(--move) var(--ease); }
+@keyframes unsure-in { from { opacity: 0; transform: translateY(-10px); } }
+.hover-only { display: none; }
+@media (hover: hover) { .hover-only { display: inline-flex; } }
+.unsure::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); flex: none; }
 .tv-bug { position: absolute; left: 12px; top: 12px; display: flex; align-items: stretch; font-size: 15px; font-weight: 700; border-radius: 6px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
 .tv-bug span { padding: 4px 9px; display: flex; align-items: center; }
 .tv-team { background: var(--bg); color: var(--text); font-size: 13px; }
@@ -762,7 +782,7 @@ button.lp { cursor: pointer; }
 .lp.cr { --g: calc(.85 * var(--u)); }
 .lp .in { position: absolute; inset: 0; transition: transform 200ms var(--ease); }
 .lp .disc, .lp .halo { position: absolute; box-sizing: border-box; border-radius: 50%; inset: calc(1.5 * var(--u)); }
-.lp .disc { display: grid; place-items: center; border: max(1.5px, calc(.45 * var(--u))) solid var(--main); background: rgba(59, 130, 246, .22); color: #fff;
+.lp .disc { display: grid; place-items: center; border: max(1.5px, calc(.35 * var(--u))) solid #0A0B0D; background: #60A5FA; color: #0A0B0D;
   font-size: calc(2.9 * var(--u)); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
   transition: background-color var(--travel) var(--ease), border-color var(--travel) var(--ease), transform var(--dur) var(--ease); }
 .turf.tall .lp .disc { font-size: max(12px, calc(3.2 * var(--u))); }
@@ -772,32 +792,30 @@ button.lp { cursor: pointer; }
 .lp .nm { top: var(--nm); font-size: var(--fn); color: var(--text); }
 .lp .nt { top: calc(var(--nm) + 1.02 * var(--fn) + var(--g) - .11 * var(--fa)); font-size: var(--fa); color: var(--faint); }
 .lp .lk { position: absolute; right: calc(.2 * var(--u)); top: calc(.2 * var(--u)); width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--fill-2); color: var(--text); }
-.lp.off .disc { border-color: #8B929C; background: rgba(169, 176, 186, .14); }
-.lp.gap .disc { border-style: dashed; border-color: var(--edge); background: transparent; }
+.lp.off .disc { background: #8B929C; }
+.lp.gap .disc { border-style: dashed; border-color: #8B929C; background: #0A0B0D; }
 .lp.gap .nm { color: var(--faint); }
-.lp.good .disc { border-color: #4ADE80; background: rgba(74, 222, 128, .3); }
-.lp.ok .disc { border-color: #8B929C; background: rgba(169, 176, 186, .14); }
-.lp.bad .disc { border-color: #F87171; background: rgba(248, 113, 113, .24); }
+.lp.good .disc { background: #4ADE80; }
+.lp.ok .disc { background: #8B929C; }
+.lp.bad .disc { background: #F87171; }
 .lp.odd .disc { border-color: #F87171; }
-.lp.n-red .disc { border-style: dashed; border-color: var(--red); color: #F59AA8; }
+/* 還不確定會來的人畫成空心虛線圈，跟影片分析的「不確定」同一種畫法；選了人要上色時就讓顏色蓋過去 */
+.lp.n-red:not(.good, .ok, .bad) .disc { border-style: dashed; border-color: var(--red); background: #0A0B0D; color: #F59AA8; }
 .lp.n-red .nt { color: #F59AA8; }
-.lp.n-acc .disc { border-style: dashed; }
+.lp.n-acc:not(.good, .ok, .bad) .disc { border-style: dashed; border-color: #60A5FA; background: #0A0B0D; color: #60A5FA; }
+.lp.off.n-acc:not(.good, .ok, .bad) .disc { border-color: #8B929C; color: var(--text); }
 .lp.n-acc .nt { color: var(--acc); }
-.lp.sel .disc { background: var(--main); border-color: var(--acc); }
+.lp.sel .disc { border-color: var(--acc); }
 .lp:focus-visible { outline: none; }
 .lp:focus-visible .disc { outline: 2px solid var(--acc); outline-offset: 2px; }
 .lp.src { z-index: 9; }
 .lp[data-lift] { z-index: 10; cursor: grabbing; }
 .lp[data-lift] .in { transition: none; }
-.lp[data-lift] .disc { transform: scale(1.18); background: var(--main); box-shadow: 0 calc(1.2 * var(--u)) calc(3 * var(--u)) rgba(0, 0, 0, .65); }
+.lp[data-lift] .disc { transform: scale(1.18); box-shadow: 0 calc(1.2 * var(--u)) calc(3 * var(--u)) rgba(0, 0, 0, .65); }
 .lp[data-hold] { transition: none; z-index: 5; }
 .lp[data-aim] .disc { border-color: var(--acc); }
 @media (hover: hover) {
-  button.lp:hover .disc { background: rgba(59, 130, 246, .45); }
-  button.lp.off:hover .disc, button.lp.ok:hover .disc, button.lp.gap:hover .disc { background: rgba(169, 176, 186, .3); }
-  button.lp.good:hover .disc { background: rgba(74, 222, 128, .5); }
-  button.lp.bad:hover .disc { background: rgba(248, 113, 113, .42); }
-  button.lp.sel:hover .disc { background: var(--main); }
+  button.lp:hover .disc { filter: brightness(1.14); }
 }
 /* 小選單：從那個人的圈圈長出來，關掉時縮回去 */
 .lp-menu { position: absolute; z-index: 8; left: clamp(98px, var(--x), calc(100% - 98px)); width: 196px; padding: 4px; border-radius: 6px; background: #2B3038; box-shadow: 0 8px 24px rgba(0, 0, 0, .6);

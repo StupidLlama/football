@@ -4,9 +4,9 @@
 import type { ReactNode } from "react";
 import type { BallAt } from "@/lib/ball";
 import type { Dot, Team } from "@/lib/livemap";
-import { pitchLines, type Size, type XY } from "@/lib/pitch";
+import type { Size, XY } from "@/lib/pitch";
 import type { Paints } from "@/lib/team-color";
-import { PITCH_BG } from "./lineup-pitch";
+import { Turf } from "./turf";
 
 const PAD = 5, DARK = "#0A0B0D";
 /** 高過這個（公尺）才算在空中：腳邊彈一下不算。 */
@@ -16,14 +16,11 @@ export const linePath = (pts: XY[], y: (v: number) => number) => pts.map(([a, b]
 
 /** 球場的框：給校正的小圖和即時圖共用。 */
 export function PitchBase({ size, children, label }: { size: Size; children: ReactNode; label: string }) {
-  const W = size.width, flip = (v: number) => W - v;
+  const W = size.width;
   return (
     <svg viewBox={`${-PAD} ${-PAD} ${size.length + 2 * PAD} ${W + 2 * PAD}`} role="group" aria-label={label}
          style={{ width: "100%", height: "auto", display: "block", borderRadius: 6 }}>
-      <rect x={-PAD} y={-PAD} width={size.length + 2 * PAD} height={W + 2 * PAD} fill={PITCH_BG} />
-      <g fill="none" stroke="rgba(233,237,243,.4)" strokeWidth="0.35">
-        {pitchLines(size, 200).map((l, i) => <path key={i} d={linePath(l, flip)} />)}
-      </g>
+      <Turf length={size.length} width={W} pad={PAD} />
       {children}
     </svg>
   );
