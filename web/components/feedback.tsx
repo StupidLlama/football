@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { deviceLabel, feedbackBadge, pagePath } from "@/lib/feedback";
 import { message } from "@/lib/status";
 import { LATEST } from "@/lib/updates";
-import { useLeaveGuard } from "./back-button";
+import { useLeave, useLeaveGuard } from "./back-button";
 import { Icon } from "./icons";
 import { ErrorBox } from "./ui";
 import { Glide } from "./glide";
@@ -30,7 +30,7 @@ function useDevice(): string {
   return d;
 }
 
-export function FeedbackForm({ page, onSent, autoFocus = false }: { page: string; onSent?: () => void; autoFocus?: boolean }) {
+export function FeedbackForm({ page, onSent, onDirty, autoFocus = false }: { page: string; onSent?: () => void; onDirty?: (dirty: boolean) => void; autoFocus?: boolean }) {
   const [category, setCategory] = useState("bug");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,6 +39,8 @@ export function FeedbackForm({ page, onSent, autoFocus = false }: { page: string
   const device = useDevice();
   // 寫了一半要離開（點連結、重新整理）先確認
   const guard = useLeaveGuard(body.trim() !== "" && !busy);
+  const dirty = body.trim() !== "";
+  useEffect(() => { onDirty?.(dirty); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
@@ -115,6 +117,8 @@ export function FeedbackFab() {
   const typing = useTyping();
   const [from, setFrom] = useState<HTMLElement | null>(null);
   const [page, setPage] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const { leave, dialog } = useLeave(dirty, () => { setFrom(null); setDirty(false); });   // 寫了一半按到旁邊：先問
 
   if (!auth.ready || !auth.userId || hiddenOn(path)) return null;
   return (
@@ -126,15 +130,16 @@ export function FeedbackFab() {
         </button>
       )}
       {from && (
-        <Pop from={from} onClose={() => setFrom(null)} labelledBy="fb-h" width={520}>
+        <Pop from={from} onClose={() => { setFrom(null); setDirty(false); }} labelledBy="fb-h" width={520} hold={dirty ? leave : null}>
           {(close) => (
             <div className="stack" style={{ gap: 14 }}>
+              {dialog}
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <h2 id="fb-h" style={{ margin: 0, fontSize: 22, flex: 1 }}>意見回饋</h2>
-                <button type="button" className="btn btn-ico" onClick={() => close()} aria-label="關閉"><Icon name="close" /></button>
+                <button type="button" className="btn btn-ico" onClick={dirty ? leave : () => close()} aria-label="關閉"><Icon name="close" /></button>
               </div>
               <p className="muted" style={{ margin: 0 }}>網站哪裡怪怪的、想要什麼功能，都可以直接告訴網站管理員。</p>
-              <FeedbackForm page={page} autoFocus />
+              <FeedbackForm page={page} autoFocus onDirty={setDirty} />
             </div>
           )}
         </Pop>

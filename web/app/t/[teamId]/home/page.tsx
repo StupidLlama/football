@@ -84,8 +84,8 @@ export default function TeamHome() {
   const noLeague = !v.data.team.league_name;
   const nextGame = splitGames(v.data.matches, now).upcoming[0];
   const rec = record(results);
-  // 全隊出席率：已經結束的比賽和練習加在一起（請假不算進分母，跟個人的算法一樣）
-  const rate = teamRates(v.players.map((p) => p.id), v.data.matches, v.data.attendance, v.data.practices, v.data.practiceAttendance, now)
+  // 出席率：已經結束的比賽和練習加在一起，請假不算進分母。全隊的只有球隊管理員看得到，球員看到的是自己的
+  const rate = teamRates(v.isCoach ? v.players.map((p) => p.id) : v.me.player_id ? [v.me.player_id] : [], v.data.matches, v.data.attendance, v.data.practices, v.data.practiceAttendance, now)
     .reduce((s, r) => ({ got: s.got + r.match.attended + r.practice.attended, due: s.due + r.match.counted + r.practice.counted }), { got: 0, due: 0 });
   const base = `/t/${teamId}`;
 
@@ -108,8 +108,8 @@ export default function TeamHome() {
 
       {(results.length > 0 || rate.due > 0) && (
         <div className="kpis four">
-          <Kpi label="勝-和-負" value={<span className="wdl"><span className="w">{rec.w}</span><i>-</i><span className="d">{rec.d}</span><i>-</i><span className="l">{rec.l}</span></span>} />
-          <Kpi label="全隊出席率" value={rate.due ? `${Math.round((rate.got / rate.due) * 100)}%` : "—"} />
+          <Kpi label="勝-和-負" value={<span className="wdl"><span className="w">{rec.w}</span><i>-</i><span className="d">{rec.d}</span><i>-</i><span className="l">{rec.l}</span></span>} sub={`積分 ${rec.points}`} />
+          <Kpi label={v.isCoach ? "全隊出席率" : "我的出席率"} value={rate.due ? `${Math.round((rate.got / rate.due) * 100)}%` : "—"} />
           <Kpi label="進球" value={rec.gf} />
           <Kpi label="失球" value={rec.ga} />
         </div>

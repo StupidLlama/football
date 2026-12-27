@@ -96,6 +96,7 @@ export function Pitch({ formation, men, bench = true, picked = null, editable = 
   const last = useRef<string | null>(null);                  // 關掉時還要顯示原本那個人，才縮得回去
   const skipClick = useRef(false);
   const byMouse = useRef(false);
+  const byKey = useRef<string | null>(null);                 // 用鍵盤打開的：選單出現後把焦點移進去
 
   const off = men.filter((m) => m.slot === null);
   const at = new Map<string, XY>();
@@ -129,6 +130,13 @@ export function Pitch({ formation, men, bench = true, picked = null, editable = 
   const shownMan = shown ? men.find((m) => m.key === shown) : null;
   const [mx, my] = shown ? at.get(shown)! : [0, 0];
   const side = !shownMan?.slot ? (tall ? "up" : "up") : tall ? (my < 30 ? "dn" : "up") : mx > 78 ? "lf" : "rt";
+
+  const toMan = (key: string) => lay.current?.querySelector<HTMLElement>(`.lp[data-key="${CSS.escape(key)}"]`)?.focus();
+  useEffect(() => {
+    if (!open || byKey.current !== open) return;
+    byKey.current = null;
+    lay.current?.querySelector<HTMLElement>(".lp-menu.on a, .lp-menu.on button")?.focus();
+  }, [open]);
 
   // ---------- 拖曳 ----------
   type Drag = { el: HTMLElement; id: number; x: number; y: number; on: boolean; all: HTMLElement[]; c: { x: number; y: number; w: number }[]; a: { x: number; y: number; w: number }; to: HTMLElement | null };
@@ -214,15 +222,17 @@ export function Pitch({ formation, men, bench = true, picked = null, editable = 
     const touch = !byMouse.current || e.detail === 0;
     if (touch && !isEmptyKey(key) && (!picked || !editable)) { if (hover === key) closeMenu(); else { aimed.current = key; setHover(key); } }
     else if (touch) closeMenu();
+    byKey.current = e.detail === 0 ? key : null;
     onTap?.(key, touch);
   };
 
   const w = tall ? W : L;
   return (
-    <div className={tall ? "turf tall" : "turf"} role="group" aria-label={label ?? `${formation.name} 陣容圖`}>
+    <div className={`turf${tall ? " tall" : ""}${editable ? " edit" : ""}`} role="group" aria-label={label ?? `${formation.name} 陣容圖`}>
       <Ground tall={tall} bench={bench ? off.length : null} />
       {bench && <p className="turf-side" style={{ top: `calc(${tall ? 101 : 71.8} * var(--u))` }}>場邊替補{off.length ? `（${off.length}）` : "：沒有人"}</p>}
-      <div ref={lay} className="lay" style={{ "--w": w } as CSSProperties} onPointerOver={over} onPointerLeave={(e) => { if (e.pointerType === "mouse") later(null, 260); }}
+      <div ref={lay} className="lay" style={{ "--w": w } as CSSProperties} onPointerOver={over}
+        onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); closeMenu(); toMan(open); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") later(null, 260); }}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} 
         onLostPointerCapture={(e) => { if (e.target === drag.current?.el) up(e); /* 手指一開始抓著的是圈圈，換成抓整個人時也會收到一次，不能當成放開 */ }}>
         {men.map((m) => {
@@ -243,7 +253,7 @@ export function Pitch({ formation, men, bench = true, picked = null, editable = 
           );
           const data = { "data-key": m.key, "data-slot": m.slot ?? undefined, "data-locked": m.locked || undefined, "data-fixed": m.locked || empty || undefined };
           return onTap || menu
-            ? <button key={m.key} type="button" className={cls} style={style} {...data} aria-label={say} aria-pressed={editable && !empty ? m.key === picked : undefined}
+            ? <button key={m.key} type="button" className={cls} style={style} {...data} aria-label={say} aria-pressed={editable && !empty ? m.key === picked : undefined} aria-expanded={menu && !empty ? m.key === open : undefined}
                 onClick={(e) => tap(e, m.key)}>{body}</button>
             : <div key={m.key} className={cls} style={style} {...data} role="img" aria-label={say}>{body}</div>;
         })}

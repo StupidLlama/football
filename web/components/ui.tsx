@@ -238,9 +238,9 @@ export function Radar({ abilities, series, max = 5, label, showLabels = true }: 
     <svg ref={svgRef} viewBox="0 0 100 100" role="img" aria-label={label}
       style={showLabels ? { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" } : { width: "100%", height: "auto", display: "block" }}>
       {[5, 4, 3, 2].filter((l) => l <= max).map((l) => (
-        <polygon key={l} points={ring(l)} fill="none" stroke="var(--line)" strokeWidth={0.3} />
+        <polygon key={l} points={ring(l)} fill="none" stroke="var(--line-2)" strokeWidth={0.3} />
       ))}
-      <path d={spokes} stroke="var(--line)" strokeWidth={0.3} />
+      <path d={spokes} stroke="var(--line-2)" strokeWidth={0.3} />
       {hover !== null && (() => { const [x, y] = axis(hover, 40); return <line x1={50} y1={50} x2={x} y2={y} stroke="var(--main)" strokeWidth={0.5} />; })()}
       {series.map((s, i) => <RadarShape key={i} s={s} max={max} delay={i * 90} seen={seen} />)}
       {hover !== null && named.map((s, i) => {

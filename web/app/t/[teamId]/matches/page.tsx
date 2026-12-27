@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { matchFromFixture, type AttendanceAnswer } from "@/lib/api";
-import { answerOf, importableFixtures, isLocked, resultOf, scoreLabel, splitGames } from "@/lib/matches";
+import { answerOf, countsFor, importableFixtures, isLocked, resultOf, scoreLabel, splitGames } from "@/lib/matches";
 import { useTeamView } from "@/lib/team";
 import { useAnswer } from "@/components/attendance-buttons";
 import { MatchForm } from "@/components/match-form";
@@ -90,13 +90,14 @@ export default function MatchesPage() {
       <div key={tab} className="list fade">
         {list.map((m) => {
           const mine = myId ? answerOf(v.data.attendance, m.id, myId) : null;
-          const d = new Date(m.kickoff), res = resultOf(m), open = tab === "upcoming" && !!myId && !v.archived && !isLocked(m, now);
+          const d = new Date(m.kickoff), res = resultOf(m), c = countsFor(v.data.attendance, m.id, v.players.length), open = tab === "upcoming" && !!myId && !v.archived && !isLocked(m, now);
           const video = tab === "done" ? videoLabel(latestVideo(v.data.videos, m.id)) : "";
           const row = (
             <Link className="rowb" href={`/t/${teamId}/matches/${m.id}`} draggable={false}>
               <span className="when"><b>{pad(d.getMonth() + 1)}/{pad(d.getDate())}</b>週{WEEK[d.getDay()]} {pad(d.getHours())}:{pad(d.getMinutes())}</span>
               <span className="grow"><b style={{ fontSize: 17 }}>vs {m.opponent}</b>
-                <span className="faint" style={{ fontSize: 14 }}>{[m.location, m.jersey && `球衣 ${m.jersey}`, `${m.size} 人制`, video].filter(Boolean).join(" · ")}</span></span>
+                <span className="faint" style={{ fontSize: 14 }}>{[m.location, m.jersey && `球衣 ${m.jersey}`, `${m.size} 人制`, video].filter(Boolean).join(" · ")}</span>
+                <span className="faint" style={{ fontSize: 14 }}>出席 {c.in} · 請假 {c.out}<span className="hide-sm" style={{ color: "inherit" }}> · {tab === "done" ? "沒回覆" : "未回覆"} {c.pending}</span></span></span>
               {tab === "upcoming" && myId && (
                 <span className="muted" style={{ display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap", fontSize: 15 }}>
                   {!mine && <span className="dot" />}{mine === "in" ? "你：出席" : mine === "out" ? "你：請假" : "還沒回覆"}

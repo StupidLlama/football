@@ -119,16 +119,18 @@ function Redeem({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/** 隊長（副隊長）換人：先拿掉原本那位的標記，再存新的；第二步沒成功就還給他。 */
+/** 隊長（副隊長）換人：先拿掉原本那位的標記，再存新的；第二步沒成功就還給他，還不回去就說清楚。 */
 async function withBadge(holder: { id: string; name: string; jersey_number: string | null; badge: Badge } | null, save: () => Promise<RpcResult>): Promise<RpcResult> {
   if (!holder) return save();
-  const set = (badge: Badge) => editPlayer(holder.id, holder.name, holder.jersey_number ?? "", badge);
+  const set = async (badge: Badge): Promise<RpcResult> => {
+    try { return await editPlayer(holder.id, holder.name, holder.jersey_number ?? "", badge); } catch { return { status: "network" }; }
+  };
   const first = await set(null);
   if (first.status !== "ok") return first;
   let r: RpcResult;
-  try { r = await save(); } catch (e) { await set(holder.badge); throw e; }
-  if (r.status !== "ok") await set(holder.badge);
-  return r;
+  try { r = await save(); } catch { r = { status: "network" }; }
+  if (r.status === "ok" || (await set(holder.badge)).status === "ok") return r;
+  return { status: "invalid", detail: `沒有存成功，而且「${holder.name}」的${BADGE_LABEL[holder.badge!]}標記已經拿掉了，請再設定一次` };
 }
 
 // 球員名單：新增球員、改姓名／背號／角色。同隊的背號不能重複（瀏覽器先擋，資料庫再擋一次）；選新的隊長會換掉原本那位。
@@ -157,7 +159,7 @@ function Roster() {
             <span role="cell">
               <span className="cm-top"><b>{p.name}</b>
                 {p.accountId && v.data.members.some((m) => m.user_id === p.accountId && m.role === "coach") && <RoleBadge coach />}<CaptainBadge badge={p.badge} /></span>
-              <span className="faint" style={{ display: "block", fontSize: 13 }}>{p.accountId ? "已連到帳號" : "還沒有帳號"}</span>
+              <span className="faint" style={{ display: "block", fontSize: 13 }}>{p.accountId ? `帳號：${v.data.profiles.find((x) => x.user_id === p.accountId)?.display_name?.trim() || "（還沒取名字）"}` : "還沒有帳號"}</span>
             </span>
             <span role="cell"><button type="button" className="btn btn-ico" aria-label={`編輯 ${p.name}`} aria-haspopup="dialog" onClick={(e) => open(p.id, e.currentTarget)}><Icon name="edit" /></button></span>
           </div>
@@ -166,8 +168,14 @@ function Roster() {
       {editing?.id === "new" && (
         <PlayerForm rows={rows} from={editing.from} onCancel={() => setEditing(null)}
           onSave={async (input) => {
-            const r = await withBadge(badgeHolder(rows, input), () => addPlayer(v.data.team.id, input.name.trim(), input.jersey, input.badge));
+            // 要換掉現在的隊長：先把人加進來，再換標記；換標記失敗時新球員還是在名單上
+            const holder = badgeHolder(rows, input), who = input.name.trim();
+            const r = await addPlayer(v.data.team.id, who, input.jersey, holder ? null : input.badge);
             if (r.status !== "ok") return message(r);
+            if (holder && r.id) {
+              const next = await withBadge(holder, () => editPlayer(r.id!, who, input.jersey, input.badge));
+              if (next.status !== "ok") { setEditing(null); void v.reload(); say(`已新增「${who}」，但沒有設成${BADGE_LABEL[input.badge!]}：${message(next)}`); return null; }
+            }
             setEditing(null); void v.reload(); say(`已新增「${input.name.trim()}」`); return null;
           }} />
       )}
@@ -260,8 +268,7 @@ function Progress() {
   const done = v.players.filter((p) => p.scores);
   const todo = v.players.filter((p) => !p.scores);
   const unlinked = v.data.members.filter((m) => !m.player_id);
-  const cols = "minmax(0, 1fr) 84px 112px 84px";
-
+  
   async function removeName(id: string, name: string) {
     setError("");
     const r = await v.optimistic(`player:${id}`, removeFromRoster(id), () => actions.deleteUnlinkedPlayer(id));
@@ -278,7 +285,7 @@ function Progress() {
   return (
     <section className="sec">
       <div className="kpis three">
-        <div className="kpi"><div className="faint" style={{ fontSize: 14 }}>已填能力表</div><div className="v num">{done.length} / {v.players.length}</div><div className="faint" style={{ fontSize: 13 }}>名單上的人</div></div>
+        <div className="kpi"><div className="faint" style={{ fontSize: 14 }}>已填能力表</div><div className="v num">{done.length}/{v.players.length}</div><div className="faint" style={{ fontSize: 13 }}>名單上的人</div></div>
         <div className="kpi"><div className="faint" style={{ fontSize: 14 }}>還沒填</div><div className="v num">{todo.length}</div><div className="faint" style={{ fontSize: 13 }}>其中 {todo.filter((p) => !p.accountId).length} 人還沒有帳號</div></div>
         <div className="kpi"><div className="faint" style={{ fontSize: 14 }}>還沒連到名單</div><div className="v num">{unlinked.length}</div><div className="faint" style={{ fontSize: 13 }}>{v.claims.length} 個認領等你確認</div></div>
       </div>
@@ -290,11 +297,11 @@ function Progress() {
       )}
       {error && <ErrorBox text={error} />}
       <div className="tbl" role="table" aria-label="能力表進度">
-        <div className="tr head" role="row" style={{ gridTemplateColumns: cols }}>
+        <div className="tr head prog" role="row">
           <span role="columnheader">球員</span><span role="columnheader">帳號</span><span role="columnheader">能力表</span><span role="columnheader"><span className="sr-only">動作</span></span>
         </div>
         {[...todo, ...done].map((p) => (
-          <div key={p.id} className="tr" role="row" style={{ gridTemplateColumns: cols }}>
+          <div key={p.id} className="tr prog" role="row">
             <span role="cell">{p.name}{p.jersey_number && <span className="faint num" style={{ marginLeft: 6, fontSize: 13 }}>#{p.jersey_number}</span>}</span>
             <span role="cell" className={p.accountId ? "" : "faint"} style={{ fontSize: 14 }}>{p.accountId ? "已連結" : "還沒有"}</span>
             <span role="cell" style={{ fontSize: 14, color: p.scores ? "var(--ok)" : "var(--acc)" }}>{p.scores ? `✓ ${dateLabel(p.submittedAt)}` : "還沒填"}</span>

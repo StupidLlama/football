@@ -143,7 +143,7 @@ export default function LineupPage() {
     setCurrentId(row.id); setName(row.name); setKind(row.kind); setSize(row.size as 11 | 8); setFormationName(row.formation);
     setMatchId(row.match_id);
     setAttending(row.match_id ? attendingIdsFor(row.match_id) : new Set(row.attending));
-    setLocked(new Set(row.locked)); setPicks(Object.fromEntries(f.slots.map((x) => [x.code, row.picks[x.code] && byId.has(row.picks[x.code]!) ? row.picks[x.code] : null]))); setPicked(null);
+    setLocked(new Set(row.locked.filter((c) => row.picks[c] && byId.has(row.picks[c]!)))); setPicks(Object.fromEntries(f.slots.map((x) => [x.code, row.picks[x.code] && byId.has(row.picks[x.code]!) ? row.picks[x.code] : null]))); setPicked(null);
   };
 
   /** 換成綁定（或解除綁定）一場比賽：賽制跟著比賽改、名單換成那場的出席登記，排走的人被踢出去的位置清空。 */
@@ -180,6 +180,9 @@ export default function LineupPage() {
     });
     setPicks((p) => Object.fromEntries(Object.entries(p).map(([c, pid]) => [c, pid === id && attending.has(id) ? null : pid])));
   };
+
+  // 鎖定的位置沒有人了：鎖也一起拿掉，不然下一個站進去的人會莫名其妙被鎖住
+  useEffect(() => { setLocked((l) => ([...l].every((c) => picks[c]) ? l : new Set([...l].filter((c) => picks[c])))); }, [picks]);
 
   const lineup: Lineup | null = useMemo(() => {
     // 存檔以後才請假的先發：留在圖上標出來，但不算分
@@ -303,12 +306,12 @@ export default function LineupPage() {
       {cameFrom && <BackButton fallback={`/t/${teamId}/matches`} />}
       <header className="sec-head">
         <h1 className="hide-sm" style={{ margin: 0, fontSize: 24 }}>組隊</h1>
-        <div className="acts">
-          {!v.archived && (<button type="button" className="btn btn-line" onClick={() => applyAuto()} disabled={!canEdit}>自動排人</button>)}
-          {!v.archived && (<button type="button" className="btn btn-main" onClick={save} disabled={saving || !canEdit}>{saving ? "存檔中…" : "存檔"}</button>)}
-          <button type="button" className="btn btn-line" disabled={!canEdit}
+        {canEdit && <div className="acts">
+          <button type="button" className="btn btn-line" onClick={() => applyAuto()}>自動排人</button>
+          <button type="button" className="btn btn-main" onClick={save} disabled={saving}>{saving ? "存檔中…" : "存檔"}</button>
+          <button type="button" className="btn btn-line"
             onClick={(e) => { if (!currentRow || dirty) say("先存檔才能分享"); else setSharing(e.currentTarget); }}>分享</button>
-        </div>
+        </div>}
       </header>
 
       <div className="stack" style={{ gap: 12 }}>
@@ -340,10 +343,10 @@ export default function LineupPage() {
             ))}
           </div>
         </div>
-        {boundMatch && <p className="faint" style={{ margin: 0, fontSize: 13 }}>賽制跟著這場比賽（{boundMatch.size} 人制），要改的話：把上面改成「不綁定」，或去比賽詳情改賽制。</p>}
+        {canEdit && boundMatch && <p className="faint" style={{ margin: 0, fontSize: 13 }}>賽制跟著這場比賽（{boundMatch.size} 人制），要改的話：把上面改成「不綁定」，或去比賽詳情改賽制。</p>}
 
         <div className="turf-say" role="status">
-          <span>{state}{state && warn ? "・" : ""}<span className={away.length || empty ? "accent" : "faint"}>{warn}</span></span>
+          <span>{state}{state && dirty && <button type="button" className="say-btn" onClick={() => guarded.run(() => (currentRow ? loadRow(currentRow) : freshLineup()))}>重新開始</button>}{state && warn ? "・" : ""}<span className={away.length || empty ? "accent" : "faint"}>{warn}</span></span>
           {!canEdit ? <span className="faint">{v.archived ? "舊賽季只能看。" : "這是別人的陣容，你只能看。"}</span>
             : pickedMan ? <span className="key-row"><span>已選 {pickedMan.name}，點要換的人</span><span><i className="good" />擅長</span><span><i />還可以</span><span><i className="bad" />不擅長</span></span>
             : <span className="faint">拖到另一個人身上換位置，或點兩個人。</span>}
@@ -406,12 +409,12 @@ export default function LineupPage() {
               <div className="stack" style={{ gap: 12 }}>
                 <h2 id="pick-title" style={{ margin: 0, fontSize: 20 }}>誰踢 {choosingSlot.code}？</h2>
                 <p className="faint" style={{ margin: 0, fontSize: 14 }}>場邊的人在前面，最適合的排最上面。</p>
-                <div className="pick-list">
+                <div className="sub-list">
                   {candidates(attendingPlayers, choosingSlot, LINEUP_RULES).filter((c) => c.id !== now)
                     .sort((a, b) => Number(slotOf.has(a.id)) - Number(slotOf.has(b.id))).map((c) => {
                     const from = slotOf.get(c.id), stuck = !!from && locked.has(from);
                     return (
-                      <button key={c.id} type="button" className="pick-row" disabled={stuck}
+                      <button key={c.id} type="button" className="sub-row" disabled={stuck}
                         onClick={() => close(() => { setPicks((p) => assign(p, choosingSlot.code, c.id).picks); say(from ? "已換位置" : `${c.name} 上場`); })}>
                         <span>{byId.get(c.id)?.jersey_number ? `${byId.get(c.id)?.jersey_number} ` : ""}{c.name}<small>{reason(c)}</small></span>
                         <span className="faint">{stuck ? "已鎖定" : from ? `跟 ${from} 互換` : "場邊"}</span>
