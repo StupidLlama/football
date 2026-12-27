@@ -82,6 +82,7 @@ article.panel { border-top: 1px solid var(--line); padding-left: 0 !important; p
 .field { min-height: 48px; padding: 0 12px; border-radius: 4px; border: 1px solid var(--edge); background: #070809;
   color: var(--text); font-size: 16px; width: 100%; transition: border-color var(--travel) var(--ease); }
 @media (hover: hover) { .field:hover:not(:disabled) { border-color: #8B929C; } }
+.robot-check { min-height: 65px; }
 .field::placeholder { color: #7E8691; }
 .field:disabled { opacity: .55; cursor: not-allowed; }
 .field[type="date"], .field[type="time"], .field[type="datetime-local"] { -webkit-appearance: none; appearance: none; min-width: 0; }

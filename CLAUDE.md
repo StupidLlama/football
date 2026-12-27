@@ -73,6 +73,7 @@ docs/V3_1_SETUP.md         v3.1 上線步驟（0017、Colab GPU 追蹤、SoccerT
 docs/V3_1_1_SETUP.md       v3.1.1 上線步驟（0018、片段合併、網站修正工具）
 docs/V3_1_2_SETUP.md       v3.1.2 上線步驟（0019、人像小圖、政策重新同意）
 docs/V3_2_SETUP.md         v3.2 上線步驟（影片＋即時球場圖、點場地、新的編號方法；沒有 migration）
+docs/V3_3_2_SETUP.md       v3.3.2 上線步驟（Gmail 寄信、Cloudflare 機器人檢查、寄信上限、信的內容；順序不能換）
 docs/SECURITY.md           金鑰保管、換金鑰、個資外洩處理順序
 docs/SECURITY_REVIEW.md    v2.10 資安檢查報告（OWASP 對照、分級、修了什麼、以後每版要做的）
 docs/MISTAKES.md           犯過的錯（開工前先看）
@@ -90,6 +91,7 @@ docs/HANDOFF.md            交接說明：上一版做了什麼、下一版要�
 - **三個地方用同一個球場**（Evan 2026-12-28）：草地和白線只在 `web/lib/turf.ts`（`components/turf.tsx` 的 `Turf`、`ScoreBug`），球員圓圈、球、傳球線在 `components/live-pitch.tsx`；未登入首頁直接用 `LivePitch`，只是斜著放（`.tv-sheet`），影片分析和組隊從正上方看。只有顏色可以不一樣，不要再各畫一份。空心虛線圈 = 還不確定。
 - 影片分析：滑鼠停在影片上會放大（`components/magnifier.tsx`，只在瀏覽器畫，不存）；播到 AI 沒把握的地方會提醒球隊管理員（`lib/unsure.ts`）；球場圖角落的時間是**影片時間**，不是比賽時間。
 - 登入：沒登入就打開的網址先記在這個分頁（`lib/after-login.ts`），登入後回到那一頁。Google Drive 的允許跟登入網站是兩件事：用 Google 登入的人會先建議同一個帳號（`accountHint`），用 Email 登入的人自己選任何一個 Google 帳號。
+- **寄信和忘記密碼（v3.3.2）**：錯誤翻譯和連結格式在 `lib/auth-text.ts`，機器人檢查 `components/robot-check.tsx`（Cloudflare Turnstile，沒設定 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 就不出現）。會寄信或用密碼登入的呼叫都要帶 `captchaToken`，一個只能用一次（`tests/test_v332_email.py` 會檢查）。信裡的連結是 `/reset-password#t=…`、`/confirm-email#t=…`：放在 `#` 後面、按了才用掉；信的內容在 `supabase/templates/`，改了要自己貼到 Supabase。忘記密碼的回覆不能透露有沒有這個帳號（`resetReply`）。`EMAIL_WAIT_SECONDS` 要跟 Supabase 的設定一樣。
 - 影片的部分（球隊顏色、白球、GK／R／AR 標籤、虛線圈、`.live-wrap`）不跟著這裡的顏色改。
 - Logo：`components/ui.tsx` 的 `Logo`（`text` = 加「FOOTBALL ANALYSIS Potato」字樣）；球的圖是 `web/public/logo.png`（使用者提供的透明 PNG），favicon 是同一顆球裁緊的 `app/icon.png`（96×96，v3.2.2 起）。不畫手繪／插畫風元素。
 - **加到手機主畫面（v2.11.2）**：`app/manifest.ts`（產生 `/manifest.webmanifest`）、圖示 `public/icon-192.png`／`icon-512.png`／`icon-maskable-512.png`、iPhone 圖示 `app/apple-icon.png`（都從使用者的 Logo 原檔做，深色底）。教學視窗 `components/install-guide.tsx`（步驟和判斷在 `lib/install-guide.ts`）：側邊欄和設定頁有按鈕；第一次用手機登入自動跳一次（`fap.installGuideSeen`），有「有新功能」或瀏覽器提醒要跳時先讓它們。不做離線（v3.3 有一個只用來播 Drive 影片的 service worker）。
@@ -245,6 +247,7 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 
 ## 下一步（2026-12-26）
 
+- **v3.3.2 寄信、忘記密碼、機器人檢查（`v3.3.2` 分支，從 `v3.3.1` 的 `034f0a6` 分出來，還沒合併）**：沒有 migration，政策有改（Gmail、Cloudflare），跟 v3.3 一起上線大家只要重新同意一次。上線後照 `docs/V3_3_2_SETUP.md` 的順序設定；**先上線、再打開 Supabase 的機器人檢查**，反過來 Email 登入會壞掉。
 - **v3.3 新外觀（`v3.3.1` 分支，從 `v3.3` 的 `6193cb3` 分出來，還沒合併）**：每一頁換成示範稿的樣子和動畫，沒有 migration、沒有改政策。等 Evan 用電腦和 iPhone 試過、說可以，再合併進 `v3.3` 一起上線。之後再做：自己上傳照片（要儲存空間、migration、改政策）、進球者（要 migration）。
 - v3.2.2（小修）：已上線（2026-12-27）。瀏覽器分頁圖示換成馬鈴薯足球 `web/app/icon.png`，沒有 migration。
 - **v3.2 已上線（2026-12-26 合併到 main，沒有 migration，下一個還是 0022）**：影片＋即時球場圖、球場圖上寫名字、主審和邊審、選隊伍的球衣顏色、新的編號方法（三支平均 HOTA 51.7%、每場要修約 4,167 次、偵測率 89.8%）。使用者要打標籤 `v3.2`。**下一版 v3.3：在網站上傳影片、用雲端 GPU 分析**（`v3.3` 分支進行中，使用者 12-25 選的；SPEC 原本的 v3.3 事件偵測往後排），見 `docs/HANDOFF.md`。之後：全隊熱區圖。
