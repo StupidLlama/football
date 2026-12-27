@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { CHANNEL } from "../lib/drive.ts";
 import { accountHint, forgetDriveHere, setDriveAccount, setSiteGoogle } from "../lib/drive-account.ts";
 import { afterLogin, forgetNext, rememberNext } from "../lib/after-login.ts";
 
@@ -33,4 +35,23 @@ test("放影片先建議哪個 Google 帳號：上次用的 → 登入網站的 
   assert.equal(accountHint(), "team@example.com");
   forgetDriveHere(); setSiteGoogle("");
   assert.equal(accountHint(), "");
+});
+
+test("登出要忘掉還沒過期的 Drive 允許（共用的電腦）", async () => {
+  const { askDrive, forgetDrive, freshToken } = await import("../lib/drive-client.ts");
+  let url = "";
+  (globalThis as unknown as { window: unknown }).window = { location: { origin: "http://localhost:3000" }, open: (u: string) => { url = u; return {}; } };
+  const real = globalThis.fetch;
+  globalThis.fetch = (async () => new Response("{}")) as typeof fetch;      // 不要真的連到 Google
+  try {
+    const wait = askDrive(new AbortController().signal);
+    const other = new BroadcastChannel(CHANNEL);
+    other.postMessage({ state: new URL(url).searchParams.get("state"), token: "abc", error: null, seconds: 3600 });
+    await wait;
+    other.close();
+    assert.equal(freshToken(), "abc");
+    forgetDrive();
+    assert.equal(freshToken(), "");
+  } finally { globalThis.fetch = real; }
+  assert.match(readFileSync(new URL("../lib/auth.tsx", import.meta.url), "utf8"), /const signOut[\s\S]*?forgetDrive\(\);[\s\S]*?auth\.signOut/);
 });

@@ -13,7 +13,7 @@ export function Magnifier({ video }: { video: RefObject<HTMLVideoElement | null>
     const draw = () => {
       raf = 0;
       if (!at) return;
-      if ((dirty || el.currentTime !== seen) && el.videoWidth) {
+      if ((dirty || el.currentTime !== seen) && el.videoWidth && !el.seeking) {
         dirty = false; seen = el.currentTime;
         const k = el.videoWidth / frame.clientWidth, w = (W / ZOOM) * k, h = (H / ZOOM) * k;
         c.fillStyle = "#0A0B0D"; c.fillRect(0, 0, box.width, box.height);

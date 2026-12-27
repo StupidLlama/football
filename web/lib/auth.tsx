@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { forgetDriveHere, setSiteGoogle } from "./drive-account";
+import { forgetDrive } from "./drive-client";
 import { configured, supabase } from "./supabase";
 import { getMyTeams, getProfile, type MyTeam, type Profile } from "./api";
 
@@ -55,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => { reload(); }, [reload]);
 
   const signOut = useCallback(async () => {
+    forgetDrive();             // 還沒過期的 Drive 允許也要忘掉，不然下一個人不用重新整理就能用
     forgetDriveHere();         // 共用的電腦：下一個人不會看到我的 Google 帳號和影片檔名
     await supabase().auth.signOut();
     setSession(null); setProfile(null); setTeams(null);
