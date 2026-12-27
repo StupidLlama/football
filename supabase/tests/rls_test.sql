@@ -1846,6 +1846,36 @@ set local role authenticated;
 select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000331'), 'closed', '總開關關掉');
 reset role;
 
+-- 0023：網站管理員（00f）沒有每隊的限制，也不扣那一隊的額度；別人的規則不變
+insert into public.matches (id, team_id, opponent, kickoff) values
+  ('80000000-0000-0000-0000-000000000332', '10000000-0000-0000-0000-000000000210', '雲端三', now() - interval '1 day');
+update public.cloud_settings set enabled = true, team_per_day = 0, team_tries = 0, team_month_s = 0 where id;
+set local role authenticated;
+select pg_temp.expect((public.get_cloud_quota('10000000-0000-0000-0000-000000000210') ->> 'unlimited')::boolean::int, 0, '球隊管理員還是有額度');
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000331'), 'too_many', '球隊管理員還是會被擋');
+select pg_temp.login('00000000-0000-0000-0000-00000000000f');
+select pg_temp.expect((public.get_cloud_quota('10000000-0000-0000-0000-000000000210') ->> 'unlimited')::boolean::int, 1, '網站管理員沒有額度限制');
+select set_config('test.job', public.start_cloud_job('80000000-0000-0000-0000-000000000331')::text, true);
+select pg_temp.st(current_setting('test.job')::jsonb, 'ok', '網站管理員：次數、時間用完也能開始');
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000332'), 'ok', '網站管理員：可以同時跑兩場');
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000331'), 'busy', '同一場還是不能重複開始');
+select pg_temp.st(public.report_video_job(current_setting('test.job')::jsonb ->> 'token', 'processing', 1, p_seconds => 6000), 'ok', '知道長度');
+select pg_temp.st(public.report_video_job(current_setting('test.job')::jsonb ->> 'token', 'done', p_grade => 'ok', p_seconds => 6000), 'ok', '超過球隊額度也跑得完');
+reset role;
+update public.cloud_settings set team_per_day = 2, team_tries = 4, team_month_s = 9000 where id;
+set local role authenticated;
+select pg_temp.expect((public.get_cloud_quota('10000000-0000-0000-0000-000000000210') ->> 'seconds_left')::numeric::int, 9000, '不扣那一隊的時間');
+select pg_temp.expect((public.get_cloud_quota('10000000-0000-0000-0000-000000000210') ->> 'runs_left')::int, 2, '不扣那一隊的次數');
+reset role;
+update public.cloud_settings set site_month_s = 7200 + 6000 where id;       -- 剛剛那支 6000 秒要算在整個網站裡
+set local role authenticated;
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000331'), 'too_many', '整個網站的上限，網站管理員也要遵守');
+reset role;
+update public.cloud_settings set site_month_s = 10000 * 3600, enabled = false where id;
+set local role authenticated;
+select pg_temp.st(public.start_cloud_job('80000000-0000-0000-0000-000000000331'), 'closed', '總開關，網站管理員也要遵守');
+reset role;
+
 -- 5. 整個資料庫的總檢查（以後新增的表、函式也會被抓到）
 select pg_temp.expect((select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace
                         and c.relkind = 'r' and not c.relrowsecurity), 0, '沒開 RLS 的表');

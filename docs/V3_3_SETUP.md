@@ -142,6 +142,7 @@ py -m modal deploy infra/cloud/service.py
 
 - 沒開始就取消、分析失敗、影片不合格：不算在一天 2 支裡（但一天最多按 6 次開始）。跑到一半取消：要算。
 - 比賽刪掉、開新賽季，額度不會變回來。
+- 網站管理員沒有每隊的限制：0022 之後再跑 [`supabase/migrations/0023_admin_no_limits.sql`](../supabase/migrations/0023_admin_no_limits.sql)（全部貼上 → Run，再跑一次 `rls_test.sql`）。整個網站每月的上限還是要看。
 - 影片比剩下的額度長：網站會先說、不讓上傳；瀏覽器讀不出長度的話，雲端知道長度時就停下來。
 
 要改數字或緊急關掉（在 SQL Editor，馬上有效）：

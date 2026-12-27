@@ -21,3 +21,10 @@ test("不能開始的原因；讀不到額度、不知道影片長度就不擋",
   assert.equal(quotaProblem(q({ seconds_left: 3000 }), 3001), "這支影片 51 分鐘，這個月的雲端額度只剩 50 分鐘。");
   assert.equal(quotaProblem(q({ seconds_left: 3000 }), 3000), null);
 });
+
+test("網站管理員沒有每隊的限制，但整個網站用完還是要停（0023）", () => {
+  const boss = q({ unlimited: true, runs_left: 0, seconds_left: 0 });
+  assert.equal(quotaProblem(boss, 99999), null);
+  assert.match(quotaText(boss), /沒有次數和時間限制/);
+  assert.match(quotaProblem({ ...boss, open: false }, null)!, /網站這個月/);
+});
