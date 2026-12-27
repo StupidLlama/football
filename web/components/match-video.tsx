@@ -159,6 +159,9 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
           <ConfirmButton label="取消分析" confirm="確定取消？" onConfirm={cancel} className="btn btn-line btn-sm" />
         </div>
       )}
+      {manage && active && cloud && !inCloud && video?.status === "queued" && (
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>這一次選的是自己用 Colab 分析。想改用雲端：先按「取消分析」，再選影片。</p>
+      )}
       {manage && active && !token && !inCloud && video?.status === "queued" && (
         <p className="faint" style={{ margin: 0, fontSize: 13 }}>連線碼只會顯示一次。不見了就按「產生新連線碼」，舊的會失效。</p>
       )}

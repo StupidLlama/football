@@ -203,15 +203,15 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
       )}
       {(step === "pick" || step === "stopped") && (
         <div className="chips" style={{ alignItems: "center" }}>
-          <label className={`btn file-btn ${file || kept || video?.status === "done" ? "btn-line btn-sm" : "btn-main"}`}>
-            {file || kept || video?.status === "done" ? "換一支影片" : "選這場的影片"}
+          <label className={`btn file-btn ${file || kept ? "btn-line btn-sm" : "btn-main"}`}>
+            {file || kept ? "換一支影片" : cloud && video?.status === "done" ? "選影片，用雲端重新分析" : "選這場的影片"}
             <input type="file" accept="video/*,.mkv" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} />
           </label>
-          {cloud && !file && !kept && video?.status !== "done" && <button type="button" className="btn btn-text btn-sm" onClick={() => void look()}>在別台電腦上傳過了？從我的 Google Drive 找</button>}
+          {cloud && !file && !kept && <button type="button" className="btn btn-text btn-sm" onClick={() => void look()}>在別台電腦上傳過了？從我的 Google Drive 找</button>}
           {file && <span style={{ overflowWrap: "anywhere" }}>{file.name}</span>}
         </div>
       )}
-      {cloud && !file && !kept && step === "pick" && video?.status !== "done" && (
+      {cloud && !file && !kept && step === "pick" && (
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>選好之後會先上傳到你自己的 Google Drive，上傳完就自己開始分析。</p>
       )}
       {file && step === "pick" && (
