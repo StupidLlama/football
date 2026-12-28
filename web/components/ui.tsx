@@ -327,14 +327,24 @@ export function LegendLine({ color, dashed = false, children }: { color: string;
 
 // ---------- 雙腳（慣用腳 / 弱腳）----------
 export function Feet({ weakSide, label }: { weakSide: "" | "left" | "right"; label: string }) {
-  const strong = weakSide === "left" ? "right" : weakSide === "right" ? "left" : "";
   return (
-    <svg width="120" height="80" viewBox="0 0 120 80" role="img" aria-label={label} style={{ flex: "none" }}>
-      <path d="M30 8c9 0 14 10 14 24s-3 26-6 34-14 10-17 2-5-20-5-34S21 8 30 8z" fill={strong === "left" ? "var(--main)" : "var(--line)"} stroke="var(--text)" strokeWidth="1.5" />
-      <path d="M90 8c-9 0-14 10-14 24s3 26 6 34 14 10 17 2 5-20 5-34S99 8 90 8z" fill={strong === "right" ? "var(--main)" : "var(--line)"} stroke="var(--text)" strokeWidth="1.5" />
-      <text x="30" y="78" fontSize="10" fill="var(--faint)" textAnchor="middle">左</text>
-      <text x="90" y="78" fontSize="10" fill="var(--faint)" textAnchor="middle">右</text>
-    </svg>
+    <div className="feet" role="img" aria-label={label}>
+      {(["left", "right"] as const).map((side) => {
+        const kind = !weakSide ? "" : weakSide === side ? "weak" : "strong";
+        return (
+          <div key={side} className={`foot ${kind}`}>
+            {/* 足球鞋的鞋底（畫的是左腳，右腳左右翻過來）：前掌五顆釘、腳跟四顆 */}
+            <svg viewBox="0 0 46 94" aria-hidden="true">
+              <path className="sole" d="M26 2C37 2 43 13 43 27c0 12-6 18-7 28-1 8 2 14 1 22-1 10-7 15-14 15S9 87 9 78c0-9 2-15-1-25C5 44 2 37 3 27 4 13 14 2 26 2Z" />
+              <g className="studs">
+                {[[27, 11], [13, 22], [34, 26], [13, 37], [31, 41], [16, 69], [30, 69], [16, 82], [29, 82]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="3.2" />)}
+              </g>
+            </svg>
+            <span><b>{side === "left" ? "左腳" : "右腳"}</b>{kind && <small>{kind === "strong" ? "慣用" : "弱腳"}</small>}</span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

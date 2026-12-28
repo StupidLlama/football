@@ -345,6 +345,19 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 /* v2.9 意見回饋：右下角浮動按鈕。正在打字時藏起來（components/feedback.tsx），內容底部多留空間不被蓋住 */
 .fb-fab { position: fixed; right: 16px; bottom: calc(16px + var(--bar-bottom)); z-index: 40; min-height: 44px;
   padding: 0 18px 0 14px !important; background: #23272E !important; box-shadow: 0 4px 16px rgba(0, 0, 0, .5); }
+/* 球員報告的慣用腳：兩個鞋底，慣用腳藍色、弱腳灰色 */
+.feet { display: flex; gap: 24px; flex: none; }
+.foot { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--muted); }
+.foot svg { display: block; width: 36px; height: 74px; }
+.foot:last-child svg { transform: scaleX(-1); }
+.foot .sole { fill: #343A44; }
+.foot .studs { fill: #6B7380; }
+.foot > span { display: flex; flex-direction: column; align-items: center; font-size: 14px; line-height: 1.35; }
+.foot small { font-size: 12px; }
+.foot.strong .sole { fill: var(--main); }
+.foot.strong .studs { fill: var(--dark); }
+.foot.strong b { color: var(--text); }
+.foot.strong small { color: var(--blue); }
 .footer { margin-top: 48px; font-size: 13px; color: var(--faint); }
 .switch { all: unset; box-sizing: border-box; width: 52px; height: 30px; border-radius: 15px; position: relative; cursor: pointer; flex: none; }
 
