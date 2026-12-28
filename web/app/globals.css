@@ -684,6 +684,12 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .split-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 24px 0 14px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .split-main::-webkit-scrollbar { display: none; }
 .split-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+/* 只有圖示的按鈕：滑鼠停著（或用鍵盤選到）時下面浮出名字 */
+.ico-tip { position: relative; width: 44px; min-height: 44px; padding: 0 !important; }
+.ico-tip::after { content: attr(data-say); position: absolute; z-index: 3; top: calc(100% + 6px); left: 50%; padding: 3px 9px; border-radius: 4px; background: #2F3846; color: #fff; font-size: 13px; font-weight: 400; line-height: 1.5; white-space: nowrap; pointer-events: none;
+  opacity: 0; transform: translate(-50%, -4px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.ico-tip:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+@media (hover: hover) { .ico-tip:hover::after { opacity: 1; transform: translate(-50%, 0); } }
 .split-form { width: 100%; max-width: 400px; margin: auto; padding: 24px 0 8px; }
 .split-form h1 { margin: 0 0 4px; font-size: 32px; text-align: center; outline: none; }
 .split-intro { margin: 0 0 24px; text-align: center; }
