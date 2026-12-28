@@ -20,6 +20,8 @@ const MIN_GRASS = 0.05;     // 腳邊至少這麼多是草地，不然不知道�
 const LIFT = 2;             // 陰影裡的草地也偏暗，補亮的倍數
 const MAX_LIFT = 2.6;
 const BRIGHT = 0.72;        // 最亮的顏色補到這裡就停；本來就亮的球衣不動
+const EDGE = 8 / 64;        // 小圖左右兩邊這麼寬的地方一定不是這個人，看得到草地長什麼樣
+const NEAR = 42;            // 跟淡草地差多少（RGB 距離）以內也算草地
 const MIN_PICS = 3;         // 一隊至少幾張小圖才算得準
 
 const toLight = (v: number) => (v / 255) ** 2.2;
@@ -39,14 +41,29 @@ export function isGrass(r: number, g: number, b: number): boolean {
   return g === hi && d > 0 && d / hi > 60 / 255;
 }
 
-function pick(p: Pixels, box: typeof TORSO, grass: boolean): { colors: RGB[]; share: number } {
+/** v3.4：褪色、反光的淡草地（132831：飽和度只有一成）isGrass 認不出來 → 拿小圖兩邊的顏色當這片草地的樣子。
+ *  不是這種草地（平常的綠、跑道、看台）就 null，照原本的方法。 */
+export function paleGround(p: Pixels): RGB | null {
+  const side: RGB[] = [];
+  for (let y = Math.round(FEET.y0 * p.height); y < Math.round(FEET.y1 * p.height); y++) for (let x = 0; x < p.width; x++) {
+    if (x >= EDGE * p.width && x < (1 - EDGE) * p.width) continue;
+    const i = (y * p.width + x) * 4;
+    side.push([p.data[i], p.data[i + 1], p.data[i + 2]]);
+  }
+  const [r, g, b] = medianOf(side);
+  return !isGrass(r, g, b) && g > r + 3 && g > b + 3 ? [r, g, b] : null;
+}
+
+type Is = (r: number, g: number, b: number) => boolean;
+
+function pick(p: Pixels, box: typeof TORSO, grass: boolean, is: Is): { colors: RGB[]; share: number } {
   const colors: RGB[] = [];
   let all = 0;
   for (let y = Math.round(box.y0 * p.height); y < Math.round(box.y1 * p.height); y++) {
     for (let x = Math.round(box.x0 * p.width); x < Math.round(box.x1 * p.width); x++) {
       const i = (y * p.width + x) * 4, r = p.data[i], g = p.data[i + 1], b = p.data[i + 2];
       all++;
-      if (isGrass(r, g, b) === grass) colors.push([toLight(r), toLight(g), toLight(b)]);
+      if (is(r, g, b) === grass) colors.push([toLight(r), toLight(g), toLight(b)]);
     }
   }
   return { colors, share: all ? colors.length / all : 0 };
@@ -54,9 +71,11 @@ function pick(p: Pixels, box: typeof TORSO, grass: boolean): { colors: RGB[]; sh
 
 /** 一張小圖 → 扣掉光線之後的球衣顏色（線性光）；看不到球衣或草地就回傳 null。 */
 export function shirtLight(p: Pixels): RGB | null {
-  const shirt = pick(p, TORSO, false), grass = pick(p, FEET, true);
+  const pale = paleGround(p), is: Is = pale ? (r, g, b) => isGrass(r, g, b) || Math.hypot(r - pale[0], g - pale[1], b - pale[2]) < NEAR : isGrass;
+  const shirt = pick(p, TORSO, false, is), grass = pick(p, FEET, true, is);
   if (shirt.share < MIN_SHIRT || grass.share < MIN_GRASS) return null;
   const s = medianOf(shirt.colors), g = medianOf(grass.colors);
+  if (pale) return s;      // 草地本來就淡：不知道光線偏多少，看到什麼就是什麼（硬扣的話藍球衣會變綠）
   // 草地偏藍 → 光偏藍，把藍扣掉；只扣不加（有些草皮、轉播本來就沒什麼藍色，加了白球衣會變紫）。
   const red = clamp(GRASS[0] / GRASS[1] / (g[0] / g[1]), 0.67, 1.8);
   const blue = clamp(GRASS[2] / GRASS[1] / (Math.max(g[2], 1e-4) / g[1]), 0.5, 1);

@@ -78,3 +78,36 @@ def test_eyes_see_a_small_white_dot_that_moves():
         finder.look(i * 0.1, img, [(0.5, 0.5, 0.01, 0.1)])
     spots = finder.done()
     assert len(spots) == 11 and all(abs(s.x * 2048 - (200 + 30 * round(s.t * 10))) < 2 and abs(s.y * 540 - 300) < 2 for s in spots)
+
+
+# ---------- v3.4 人堆裡再找一次（第 7 步） ----------
+
+def _net(t, x, y, conf):
+    return Spot(round(t, 2), x, y, 0.0, 0.0, conf)            # 自己訓練的模型：只有位置，沒有大小
+
+
+def _crowd(faint_conf=0.05, keep=1):
+    """球飛 1.2 秒 → 在人堆裡 1.6 秒，模型沒什麼把握 → 再飛出去。"""
+    line = [(0.2 + 0.1 * i / 50, 0.6) for i in range(51)]
+    sure = [_net(1 + i * STEP, *line[i], 0.6) for i in range(15)] + [_net(1 + i * STEP, *line[i], 0.6) for i in range(35, 51)]
+    return sure, [_net(1 + i * STEP, *line[i], faint_conf) for i in range(15, 35, keep)]
+
+
+def test_the_ball_in_a_crowd_is_filled_only_when_the_path_connects():
+    sure, faint = _crowd()
+    noise = [_net(1 + i * STEP, 0.7, 0.4, 0.09) for i in range(15, 35)]          # 遠處更亮的襪子：來不及跑過去再跑回來
+    rules = BallRules(sure=0.1)
+    out = find_ball(sure + faint + noise, _people(6), ASPECT, rules)
+    assert len(out) >= len(sure) + 0.9 * len(faint) and all(d.x < 0.35 for d in out)
+    assert len(find_ball(sure + noise, _people(6), ASPECT, rules)) == len(sure)
+    few = [s for i, s in enumerate(faint) if i % 5 == 0]                         # 只有零星幾格：湊不出一條路，就說看不到
+    assert len(find_ball(sure + few + noise, _people(6), ASPECT, rules)) == len(sure)
+
+
+def test_faint_marks_never_make_a_ball_on_their_own():
+    _, faint = _crowd()
+    assert find_ball(faint, _people(6), ASPECT, BallRules(sure=0.1)) == []
+
+
+def test_faint_search_is_off_until_measured():
+    assert load_ball()[1].sure == 0.0

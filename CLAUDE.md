@@ -249,9 +249,14 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.3 上傳前的同意（Evan 2026-12-26）**：上傳、開始分析（雲端和 Colab）前一定要勾 `components/consent-tick.tsx`（字在 `lib/drive.ts` 的 `CONSENT_TEXT`）。同意跟著影片：Drive 的 `appProperties.potatoConsent`（ISO 時間，`withConsent`／`markConsent`）；沒有的影片不能自動開始。`/api/analyse` 開始分析要 `consent: true`（`readBegin`），測試連線和 `collect` 不用。不要拿掉，改字要一起改隱私權政策和條款。
 - **v3.3 雲端額度（0022、0023）**：網站管理員沒有每隊的限制（0023 的 `cloud_runs.by_admin`，不扣球隊額度），總開關和整個網站的上限還是要看。規則只在資料庫的 `start_cloud_job`（網站的 `quotaProblem` 只是先說），數字和總開關在 `cloud_settings` 那一列；用量在 `cloud_runs`（觸發器 `cloud_run_track` 跟著 `match_videos` 更新，沒有外鍵、不能從 `match_videos` 重算）。`/api/analyse` 不能改回 `create_video_job`（那個沒有額度，是給 Colab 用的）。上次用的 Google 帳號存在 `lib/drive-account.ts`，不要放進 `drive-client.ts`（那裡不准碰 localStorage，怕把權杖存進去）。
 - **v3.3 先改畫面再存**：一按就該有反應的動作用 `useTeamView().optimistic(key, change, send)`（`lib/team.tsx`），`change` 寫在 `lib/optimistic.ts`（純計算、可以套用兩次結果一樣）；`send` 不是 `ok` 會自動還原，呼叫的地方要說明原因。已經確定的小修改用 `patch`，不要為了一個小地方 `reload()`。讀取中用 `components/skeleton.tsx`。聊天室 `getMessages` 分批讀：置頂、最近有回覆的舊貼文一定要在裡面。`TeamProvider` 在 `RequireLogin` 外面，自己檢查有沒有同意政策，不要拿掉。
+- **v3.4 影片時間 ≠ 分析時間**：有些 mp4 開頭有空白，瀏覽器算進播放時間、OpenCV 不算。`match-map.tsx` 裡的 `time`、`length` 都是分析時間，跟 `<video>` 說話時一律用 `lib/film-time.ts` 換算，不要直接用 `el.currentTime`。
+- **v3.4 一隊最多 11 個人**：`web/lib/squads.ts`（`findFlips` 編號中途跳到對手身上那幾秒換隊；`findExtras` 多出來的人變灰、問球隊管理員）。寫過名字、標過位置、按過「是球員」（`marks` 的 `PLAYER`）的不動；每個都像球員就不硬猜。只改畫面，不改資料庫。改門檻要拿 118577 的標準答案看「真的球員被改成不確定」有沒有變多。
+- **v3.4 看影片的工具**在 `components/film-tools.tsx`（`Lens` 放大鏡、`BallView` 球的特寫、`Divider` 分隔線）；看不到球時不要用直線慢慢滑（`ballAt` 的 `near`）。`[ball] net_faint` 是人堆裡再找一次，量過才打開（`analysis/ball_focus.py`）。
 - **v3.3 雲端分析（2026-12-28 上線）**：流程在 `infra/cloud/job.py`（不 import modal，可以本機測）、`drive.py`（Drive 下載／存回）、`service.py`（Modal）；網站伺服器 `web/app/api/analyse/route.ts`、格式檢查 `web/lib/cloud.ts`。`MODAL_*` 只能在這個 route 用、不能加 `NEXT_PUBLIC_`；Google 權杖只經過、不存、不寫進紀錄；錯誤訊息和紀錄不放檔名。`run_job.run` 的 `budget` = 最多跑幾秒。Vercel 沒有 `MODAL_*` 和 `NEXT_PUBLIC_GOOGLE_CLIENT_ID` 時，網站不顯示上傳；要關掉功能就拿掉它們，或把 `cloud_settings.enabled` 改成 false。
 
 ## 下一步（2026-12-28）
+
+- **v3.4 進行中（`v3.4` 分支，Evan 2026-12-29 同意照順序做）**：第 1～4 項和「球不要先跑」做好了，等 Evan 試；人堆裡找球要先用筆電顯卡量。沒有 migration。做到哪在 `docs/HANDOFF.md` 第 5 節。
 
 - **v3.3 已上線（2026-12-28 合併到 main @ `95e8a28`）**：雲端 GPU 分析、球／守門員／傳球線／熱區圖、新外觀（`v3.3.1`）、忘記密碼（`v3.3.2`）、左右位置分開。0022、0023 已在 Supabase 執行，**下一個 migration 是 0024**；`POLICY_VERSION = 2026-12-28`（大家要重新同意）。使用者要打標籤 `v3.3`。Google 同意畫面（正式版）、Vercel 雲端分析的 4 個設定、機器人檢查和寄信都在 12-28 設定好；正式網站的「測試連線」也通過，第一支真的分析（132831）也跑完了。還沒用真的 iPhone 試過。下一版 v3.4 = 對時間、球衣顏色、分隊、球場圖介面、在人堆裡找球（計畫，等 Evan 同意；事件偵測改成 v3.5），見 `docs/HANDOFF.md`。之後再做：自己上傳照片（要儲存空間、migration、改政策）、進球者（migration）。
 - v3.2.2（小修）：已上線（2026-12-27）。瀏覽器分頁圖示換成馬鈴薯足球 `web/app/icon.png`，沒有 migration。

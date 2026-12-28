@@ -57,6 +57,13 @@ export function pitchLines(s: Size, step = 2): XY[][] {
   ];
 }
 
+/** 每 every 公尺一條的格線（不含邊線），跟 pitchLines 一樣切成小段。從左邊、靠鏡頭的那一邊開始數。 */
+export function gridLines(s: Size, every = 10, step = 2): XY[][] {
+  const line = (n: number, at: (k: number) => XY) => Array.from({ length: Math.ceil(n / step) + 1 }, (_, i) => at(Math.min(n, i * step)));
+  const marks = (n: number) => Array.from({ length: Math.ceil(n / every) - 1 }, (_, i) => (i + 1) * every);
+  return [...marks(s.length).map((x) => line(s.width, (y) => [x, y])), ...marks(s.width).map((y) => line(s.length, (x) => [x, y]))];
+}
+
 // ---------- 鏡頭模型 ----------
 
 type V3 = [number, number, number];

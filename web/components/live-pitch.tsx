@@ -26,6 +26,19 @@ export function PitchBase({ size, children, label }: { size: Size; children: Rea
   );
 }
 
+const TENS = (n: number) => Array.from({ length: Math.ceil(n / 10) - 1 }, (_, i) => (i + 1) * 10);
+function Grid({ size: { length: L, width: W } }: { size: Size }) {
+  return (
+    <g pointerEvents="none" aria-hidden>
+      <path d={TENS(L).map((x) => `M${x} 0V${W}`).join("") + TENS(W).map((y) => `M0 ${W - y}H${L}`).join("")} fill="none" stroke="#FFFFFF" strokeOpacity={0.2} strokeWidth={0.18} />
+      <g className="num" fontSize={2.3} fill="#FFFFFF" fillOpacity={0.6}>
+        {TENS(L).map((x) => <text key={`x${x}`} x={x} y={W + 3.2} textAnchor="middle">{x}</text>)}
+        {TENS(W).map((y) => <text key={`y${y}`} x={-1} y={W - y} textAnchor="end" dominantBaseline="central">{y}</text>)}
+      </g>
+    </g>
+  );
+}
+
 /** 一次傳球：從誰的位置到誰的位置。air = 飛在空中（畫虛線）。 */
 export type PassLine = { key: string; from: XY; to: XY; team: Team; air: boolean };
 
@@ -37,17 +50,20 @@ function shorten([ax, ay]: XY, [bx, by]: XY, cut = 2.8): [XY, XY] | null {
   return [[ax + x, ay + y], [bx - x, by - y]];
 }
 
-export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, passes, paints, soft = false }: {
+export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, passes, paints, soft = false, grid = false }: {
   size: Size; dots: Dot[]; labelOf: (d: Dot) => string; isNamed: (no: number) => boolean; selected: number | null; onSelect: (no: number | null) => void;
   ball: BallAt | null; trail: XY[][]; passes: PassLine[]; paints: Paints;
   /** 傳球的箭頭用半透明的白色（跟球的軌跡一樣），不用球隊的顏色：登入、選球隊、首頁的動畫 */
   soft?: boolean;
+  /** 每 10 公尺一條格線，邊上寫幾公尺（v3.4，Evan 2026-12-29） */
+  grid?: boolean;
 }) {
   const y = (v: number) => size.width - v;
   const rank = (d: Dot) => (d.no === selected ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
   const high = ball !== null && ball.z >= IN_AIR, big = ball ? 1 + Math.min(1.8, Math.max(0, ball.z) * 0.16) : 1;
   return (
     <PitchBase size={size} label="這一刻每個人和球在球場上的位置，下面是靠鏡頭的那一邊">
+      {grid && <Grid size={size} />}
       <g fill="none" strokeLinecap="round" pointerEvents="none">
         {passes.map((p, i) => {
           const line = shorten(p.from, p.to);
@@ -78,7 +94,9 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
       {ball && (
         <g transform={`translate(${ball.at[0].toFixed(2)} ${y(ball.at[1]).toFixed(2)})`} pointerEvents="none">
           {high && <circle r={big + 0.9} fill="none" stroke="#FFFFFF" strokeWidth={0.5} />}
-          <circle r={big} fill="#FFFFFF" stroke={DARK} strokeWidth="0.3" />
+          {ball.how === "near" || ball.how === "guess"
+            ? <circle r={1.1} fill={DARK} fillOpacity={0.6} stroke="#FFFFFF" strokeWidth={0.4} strokeDasharray="0.8 0.6" />
+            : <circle r={big} fill="#FFFFFF" stroke={DARK} strokeWidth="0.3" />}
           {high && <text className="num" y={-big - 1.9} textAnchor="middle" fontSize="3" fontWeight="600" fill="#FFFFFF" stroke={DARK} strokeWidth="0.7" paintOrder="stroke">{Math.round(ball.z)} m</text>}
         </g>
       )}

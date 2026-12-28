@@ -7,7 +7,7 @@ import { footAt, splitNumber, type Path } from "./livemap.ts";
 import { rayAt, toPitch, type Camera, type XY } from "./pitch.ts";
 import type { VideoTrack } from "./video.ts";
 
-export type BallAt = { at: XY; z: number; how: "seen" | "feet" | "guess"; px?: { u: number; v: number } };      // px = 在影片畫面上的位置（真的看到才有）
+export type BallAt = { at: XY; z: number; how: "seen" | "feet" | "near" | "guess"; no?: number; px?: { u: number; v: number } };      // px = 在影片畫面上的位置（真的看到才有）
 /** 一次碰球：誰、什麼時候、在哪裡。air = 這一腳踢出去以後最高飛幾公尺（地滾球 0）。 */
 export type Touch = { no: number; from: number; to: number; at: XY; air: number };
 type Spot = { t: number; u: number; v: number };
@@ -23,6 +23,7 @@ const BREAK = 0.4;        // 幾秒沒看到球 → 分成兩段
 const TURN = 0.45;        // 方向或速度變多少（0–2，0 = 完全一樣）→ 有人碰到，或落地彈起來
 const REACH = 0.45;       // 球離一個人幾個身高以內，才可能是他碰的
 const HOLD = 4;           // 前後都在同一個人旁邊、中間幾秒沒看到 → 球在他腳下
+const KICK = 14;          // 看不到球時，猜它一秒滾幾公尺：晚一點才離開腳下，不要慢慢滑過去
 const PIXEL = 0.0006;     // 球的位置平常差多少（弧度，全景大約 1 個像素）
 const NEAR_FOOT = 1;      // 碰球的地方離他的腳平常差幾公尺
 const CLEARLY = 12;       // 拋物線要比地滾球好這麼多才算飛起來（卡方差）
@@ -222,7 +223,9 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
   return { flights, touches, seen: lit };
 }
 
-/** 第 t 秒球在哪、多高。看不到時：前後都在同一個人旁邊 → 在他腳下；很快就接上 → 中間用直線補；都不是就 null。 */
+/** 第 t 秒球在哪、多高。看不到時：前後都在同一個人旁邊 → 在他腳下（feet）；
+ *  很快就接上 → 先留在最後碰到的人腳下（near，大概在他那裡），照平常的球速來得及到下一個看得到的地方時才出發（guess）；都不是就 null。
+ *  v3.4 以前是整段慢慢滑過去，球還在 A 腳下，圖上就已經往 B 走了（Evan 2026-12-29：球跑在影片前面）。 */
 export function ballAt(play: BallPlay, t: number, feet: (no: number, t: number) => XY | null): BallAt | null {
   const { flights } = play;
   let lo = 0, hi = flights.length;
@@ -234,10 +237,16 @@ export function ballAt(play: BallPlay, t: number, feet: (no: number, t: number) 
   }
   if (!a || !b) return null;
   const gap = b.from - a.to, hold = a.end && b.start && a.end.no === b.start.no ? a.end.no : null;
-  if (hold !== null && gap <= HOLD) { const at = feet(hold, t); if (at) return { at, z: RADIUS, how: "feet" }; }
+  if (hold !== null && gap <= HOLD) { const at = feet(hold, t); if (at) return { at, z: RADIUS, how: "feet", no: hold }; }
   if (gap > 1.5) return null;
   const p = a.pos(a.to), q = b.pos(b.from), w = (t - a.to) / gap;
   if (Math.hypot(q[0] - p[0], q[1] - p[1]) > FASTEST * gap + 3) return null;
+  const from = a.end && feet(a.end.no, t);
+  if (from) {
+    const need = Math.min(gap, Math.hypot(q[0] - from[0], q[1] - from[1]) / KICK), late = need > 0 ? Math.max(0, 1 - (b.from - t) / need) : 0;
+    if (late === 0) return { at: from, z: RADIUS, how: "near", no: a.end!.no };
+    return { at: [from[0] + (q[0] - from[0]) * late, from[1] + (q[1] - from[1]) * late], z: RADIUS + (q[2] - RADIUS) * late, how: "guess" };
+  }
   return { at: [p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w], z: p[2] + (q[2] - p[2]) * w, how: "guess" };
 }
 

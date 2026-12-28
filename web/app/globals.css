@@ -516,6 +516,32 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .who:disabled { cursor: not-allowed; opacity: .55; }
 .live-view { display: grid; gap: 14px; }
 .live-view > *, .points-side > * { min-width: 0; }
+/* v3.4 影片旁邊的工具：球的特寫、可以拖的放大鏡、影片和球場圖中間的分隔線（--film = 影片多寬） */
+.film { display: grid; gap: 8px; }
+.film-row { display: grid; gap: 8px; }
+.film-row > *, .film-bar > * { min-width: 0; }
+.film-bar { display: flex; flex-direction: column; gap: 8px 16px; }
+.film-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.film-keys button { all: unset; box-sizing: border-box; min-height: 40px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 6px; color: var(--faint); font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.film-keys button:last-child { display: none; }      /* 手機上球場圖本來就是全寬 */
+.film-keys button.on { color: var(--text); background: var(--fill-2); }
+.film-keys button:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+@media (hover: hover) { .film-keys button:hover { color: var(--text); } }
+.ball-view { position: relative; margin: 0; height: 132px; overflow: hidden; border-radius: 6px; background: #000; }
+.ball-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ball-view figcaption { position: absolute; left: 8px; bottom: 6px; padding: 2px 8px; border-radius: 4px; background: rgba(10, 11, 13, .72); color: #fff; font-size: 13px; }
+.lens { position: absolute; z-index: 4; translate: -50% -50%; width: clamp(150px, 27%, 240px); border-radius: 6px; overflow: hidden; background: #000; box-shadow: 0 0 0 2px #fff, 0 8px 24px rgba(0, 0, 0, .6); cursor: grab; touch-action: none; }
+.lens:active { cursor: grabbing; }
+.lens:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }
+.lens canvas { display: block; width: 100%; height: 100%; }
+.lens-keys { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 0 2px; background: rgba(10, 11, 13, .72); color: #fff; font-size: 13px; }
+.lens-keys > button:not(.btn) { all: unset; box-sizing: border-box; width: 36px; height: 36px; display: grid; place-items: center; font-size: 20px; cursor: pointer; }
+.lens-keys > button:not(.btn):disabled { opacity: .35; cursor: default; }
+.lens-keys > button:focus-visible { outline: 2px solid var(--acc); outline-offset: -3px; }
+.divider { display: none; place-items: center; height: 14px; cursor: row-resize; touch-action: none; }
+.divider i { width: 56px; height: 4px; border-radius: 2px; background: var(--line-2); transition: background var(--dur) var(--ease); }
+.divider:hover i, .divider:active i { background: var(--blue); }
+.divider:focus-visible { outline: 2px solid var(--acc); outline-offset: 0; border-radius: 4px; }
 .live-map { display: grid; gap: 8px; }
 .live-map > * { min-width: 0; }
 /* v3.3 影片和球場圖同時看得到（不用全螢幕）：
@@ -533,10 +559,18 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
   .live-wrap .play-main { width: 44px; height: 44px; }
   .live-wrap .play-jump { width: 40px; height: 40px; }
   .live-view { gap: 10px; }
-  .live-view:not(.side) { --map-w: max(330px, min(68cqw, (100dvh - 100cqw / var(--ar) - 84px) * var(--pr))); }
+  .live-view:not(.side) { --map-w: max(330px, min(100cqw - 290px, (100dvh - var(--film) / var(--ar) - 104px) * var(--pr))); }
+  .live-view:not(.side) .film-row { grid-template-columns: var(--film) minmax(0, 1fr); }
+  .live-view:not(.side) .ball-view { height: 100%; }
   .live-view:not(.side) .live-map { grid-template-columns: var(--map-w) minmax(0, 1fr); gap: 16px; align-items: start; }
   .live-view:not(.side) .live-side { max-height: calc(var(--map-w) / var(--pr)); overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; }
-  .live-view.side { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 10px 14px; }
+  .live-view.side { grid-template-columns: var(--film) 14px minmax(0, 1fr); align-items: start; gap: 10px 4px; }
+  .live-view.side .divider { width: 14px; height: 100%; min-height: 160px; cursor: col-resize; }
+  .live-view.side .divider i { width: 4px; height: 56px; }
+  .film-bar { flex-flow: row wrap; align-items: center; }
+  .film-bar .play-bar { flex: 1 1 400px; }
+  .divider { display: grid; }
+  .film-keys button:last-child { display: inline-flex; }
   .live-view.side .live-map { display: contents; }
   .live-view.side .live-side { grid-column: 1 / -1; }
 }

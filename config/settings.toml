@@ -201,6 +201,8 @@ runner = 5.5                # 人一秒最多跑幾個人高；比這快就不�
 min_score = 3.0             # 一段軌跡要幾分才算球（YOLO 認過幾次、飛得多快）
 net = "/models/ball_net.pt" # 自己訓練的找球模型（analysis/train_ball.py）放在哪（雲端：Modal 的 football-potato-models）；空的或找不到檔案 = 用上面的找法。模型不放進 repo
 net_conf = 0.1              # 模型的信心門檻（用小考 4 段挑的：0.1 找對 89%、認錯 0.3%）
+net_faint = 0               # v3.4 人堆裡再找一次：把信心放寬到這裡（例如 0.03），只用來補「球不見的那幾秒」。0 = 關掉。
+                            # 還沒用真的影片量過（analysis/ball_focus.py），量過、變好才打開
 
 # ---------- 追蹤設定的標準成績單（v3.1.1，stats/benchmark.py、analysis/tune_tracking.py）----------
 # 排名：先過門檻（偵測率、速度）→ HOTA 高 → 每場要修的少 → 跑得快。研究報告在專案檔案 tracking-research/reports/。
