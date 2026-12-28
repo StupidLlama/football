@@ -1,6 +1,7 @@
 "use client";
 // 發文／回覆的輸入框。主貼文：球員只能發「一般」，球隊管理員可以選類型、附正式陣容；回覆一律「一般」、沒有附件。
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { useLeave, useLeaveGuard } from "./back-button";
 import { postMessage, type LineupRow, type Message, type MessageKind } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -22,6 +23,7 @@ export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onC
   const [kind, setKind] = useState<MessageKind>("general");
   const [lineupId, setLineupId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const [error, setError] = useState("");
   const isReply = !!parentId;
   const { userId } = useAuth();
@@ -44,6 +46,7 @@ export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onC
     const r = await postMessage(teamId, text, isReply ? "general" : kind, parentId ?? null, isReply ? null : (lineupId || null));
     setBusy(false);
     if (r.status === "ok" && r.id) {
+      void flash();
       setBody(""); setKind("general"); setLineupId("");
       onPosted({ id: r.id, team_id: teamId, author_id: userId, parent_id: parentId ?? null, kind: isReply ? "general" : kind,
         body: text, lineup_id: isReply ? null : (lineupId || null), pinned_at: null, edited_at: null, deleted_at: null, created_at: new Date().toISOString() });
@@ -84,9 +87,7 @@ export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onC
       <div className="say-row">
         <textarea ref={area} className="field" value={body} onChange={(e) => setBody(e.target.value)} maxLength={MAX} onKeyDown={keys}
           aria-label={isReply ? "回覆" : "訊息"} placeholder={isReply ? "回覆…" : "想跟隊友說什麼？"} autoFocus={autoFocus} rows={1} />
-        <button type="button" className="btn btn-main" disabled={busy || !body.trim()} onClick={submit}>
-          {busy ? "送出中…" : isReply ? "回覆" : "發文"}
-        </button>
+        <SaveButton label={isReply ? "回覆" : "發文"} busyLabel="送出中…" doneLabel="送出了" onClick={() => void submit()} busy={busy} saved={saved} disabled={!body.trim()} />
         {onCancel && <button type="button" className="btn btn-line" onClick={leave}>取消</button>}
       </div>
     </div>

@@ -51,6 +51,17 @@ h1, h2, h3 { line-height: 1.3; font-weight: 700; }
   transition: background-color var(--travel) var(--ease), color var(--dur) var(--ease), transform var(--dur) var(--ease); }
 .btn:has(> svg:first-child):not(:has(> svg:only-child)) { padding-left: 22px; }
 .btn-main { background: var(--main); color: var(--ink); font-weight: 700; }
+/* 儲存、送出：綠色，成功時畫出打勾（components/save-button.tsx） */
+.btn-save { background: var(--ok); color: var(--ink); font-weight: 700; }
+.btn-save.now:disabled { opacity: 1; cursor: default; }
+.sv { display: inline-grid; }
+.sv > span { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; opacity: 0; transform: translateY(7px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.sv > .on { opacity: 1; transform: none; }
+.sv svg { flex: none; margin-left: -4px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.sv path { stroke-dasharray: 1; stroke-dashoffset: 1.05; }
+.sv > .on path { stroke-dashoffset: 0; transition: stroke-dashoffset 300ms var(--ease) 90ms; }
+.sv > .on svg { animation: tick 360ms var(--ease) 60ms backwards; }
+@keyframes tick { 0% { transform: scale(.6); } 60% { transform: scale(1.18); } 100% { transform: none; } }
 .btn-line { background: var(--fill); color: var(--text); }
 .btn-danger { background: var(--bad); color: #F59AA8; }
 .btn-danger-fill { background: #E5566C; color: var(--ink); font-weight: 700; }
@@ -64,6 +75,7 @@ h1, h2, h3 { line-height: 1.3; font-weight: 700; }
 .btn:active:not(:disabled) { transform: scale(.97); }
 @media (hover: hover) {
   .btn-main:hover { background: #5E99F8; color: var(--ink); }
+  .btn-save:hover:not(:disabled) { background: #6FE79A; color: var(--ink); }
   .btn-line:hover, .btn-ico:hover { background: var(--fill-2); color: var(--text); }
   .btn-danger:hover { background: #45212A; }
   .btn-danger-fill:hover { background: #F07788; color: var(--ink); }

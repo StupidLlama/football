@@ -1,6 +1,7 @@
 "use client";
 // 我的（進到球隊的預設頁）：我的球員卡、待辦、裁判任務；最上面按「編輯」改暱稱和給球隊的話，位置直接在球場上點。
 import Link from "next/link";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { useParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useLeaveGuard } from "@/components/back-button";
@@ -123,11 +124,12 @@ function MyCard({ p }: { p: PlayerView }) {
 function MyPositions({ p }: { p: PlayerView }) {
   const v = useTeamView();
   const say = useToast();
-  const saved = toChoice(p.good_positions, p.bad_positions);
-  const [pos, setPos] = useState<PosChoice>(saved);
+  const kept = toChoice(p.good_positions, p.bad_positions);
+  const [pos, setPos] = useState<PosChoice>(kept);
   const [weak, setWeak] = useState(p.weak_side);
   const [busy, setBusy] = useState(false);
-  const dirty = !sameChoice(pos, saved) || weak !== p.weak_side;
+  const [saved, flash] = useSaved();
+  const dirty = !sameChoice(pos, kept) || weak !== p.weak_side;
   const guard = useLeaveGuard(dirty);
 
   async function save() {
@@ -136,6 +138,7 @@ function MyPositions({ p }: { p: PlayerView }) {
       const { good, bad } = fromChoice(pos), fields = { good_positions: good, bad_positions: bad, weak_side: weak };
       await updateMyPlayer(p.id, fields);
       v.patch(editMine(p.id, fields));
+      void flash();
       say("已儲存，隊友看得到你的位置");
     } catch (e) {
       say(`沒有儲存成功：${e instanceof Error ? e.message : e}`);
@@ -156,8 +159,8 @@ function MyPositions({ p }: { p: PlayerView }) {
             <span className="muted" style={{ fontSize: 14 }}>弱腳</span>
             <WeakFootPicker value={weak} onChange={setWeak} />
             <span className="me-btns">
-              <button type="button" className="btn btn-line btn-sm" onClick={() => { setPos(saved); setWeak(p.weak_side); }} disabled={busy || !dirty}>復原</button>
-              <button type="button" className="btn btn-main btn-sm" onClick={save} disabled={busy || !dirty}>{busy ? "儲存中…" : "儲存"}</button>
+              <button type="button" className="btn btn-line btn-sm" onClick={() => { setPos(kept); setWeak(p.weak_side); }} disabled={busy || !dirty}>復原</button>
+              <SaveButton size="sm" onClick={save} busy={busy} saved={saved} disabled={!dirty} />
             </span>
           </div>
         </>
@@ -173,6 +176,7 @@ function Intro({ p, onDone }: { p: PlayerView; onDone: () => void }) {
   const [nick, setNick] = useState(p.nickname);
   const [msg, setMsg] = useState(p.message);
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const dirty = nick.trim() !== p.nickname || msg.trim() !== p.message;
   const guard = useLeaveGuard(dirty);
 
@@ -185,6 +189,7 @@ function Intro({ p, onDone }: { p: PlayerView; onDone: () => void }) {
       await updateMyPlayer(p.id, fields);
       v.patch(editMine(p.id, fields));
       say("已儲存，隊友看得到你的新介紹");
+      await flash();
       onDone();
     } catch (err) {
       say(`沒有儲存成功：${err instanceof Error ? err.message : err}`);
@@ -203,7 +208,7 @@ function Intro({ p, onDone }: { p: PlayerView; onDone: () => void }) {
       </label>
       <div className="me-btns">
         <button type="button" className="btn btn-line btn-sm" onClick={onDone} disabled={busy}>取消</button>
-        <button type="submit" className="btn btn-main btn-sm" disabled={busy}>{busy ? "儲存中…" : "儲存"}</button>
+        <SaveButton size="sm" busy={busy} saved={saved} />
       </div>
       <p className="faint" style={{ margin: 0, fontSize: 13 }}>名字、背號、隊長要請球隊管理員改。</p>
     </form>

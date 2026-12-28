@@ -1,6 +1,7 @@
 "use client";
 // 一則聊天室貼文：作者、時間、類型標籤、附的陣容、置頂／編輯／刪除、回覆列表。
 import Link from "next/link";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { useState, type ReactNode } from "react";
 import { useLeave, useLeaveGuard } from "./back-button";
 import { deleteMessage, editMessage, setPinned, type LineupRow, type Message } from "@/lib/api";
@@ -29,6 +30,7 @@ function Row({ m, teamId, myUserId, isCoach, speaker, lineups, now, onChanged, i
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState(m.body);
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const [error, setError] = useState("");
   const cancelEdit = () => { setEditing(false); setBody(m.body); setError(""); };
   const { leave, dialog } = useLeave(editing && body !== m.body, cancelEdit);
@@ -46,6 +48,7 @@ function Row({ m, teamId, myUserId, isCoach, speaker, lineups, now, onChanged, i
     if (!text) return;
     setBusy(true); setError("");
     const r = await editMessage(m.id, text);
+    if (r.status === "ok") await flash();
     setBusy(false);
     if (r.status === "ok") { setEditing(false); onChanged(); } else setError(statusMessage(r));
   };
@@ -81,7 +84,7 @@ function Row({ m, teamId, myUserId, isCoach, speaker, lineups, now, onChanged, i
           {dialog}{guard}
           <textarea className="field" value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={isReply ? 2 : 3} autoFocus />
           <div className="chips">
-            <button type="button" className="btn btn-main btn-sm" disabled={busy || !body.trim()} onClick={saveEdit}>{busy ? "儲存中…" : "儲存"}</button>
+            <SaveButton size="sm" onClick={saveEdit} busy={busy} saved={saved} disabled={!body.trim()} />
             <button type="button" className="btn btn-line btn-sm" onClick={leave}>取消</button>
           </div>
         </div>

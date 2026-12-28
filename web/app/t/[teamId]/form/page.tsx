@@ -2,6 +2,7 @@
 // 能力表（F9）：21 項能力 1–5 分（分 5 步，一個類別一步）＋ 位置、弱腳。暱稱和給球隊的話在「我的」改，送出時照現在的原樣帶過去。
 // 每改一次就存草稿在這台裝置，關掉再回來會接著填；送出後草稿清掉。目標：手機 3 分鐘內填完。
 import Link from "next/link";
+import { SaveButton } from "@/components/save-button";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { actions } from "@/lib/api";
@@ -237,7 +238,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
             {d.step > 0 && <button type="button" className="btn btn-line" onClick={() => go(d.step - 1)}>上一步</button>}
             {d.step < last
               ? <button type="button" className="btn btn-main" style={{ flex: 1 }} onClick={() => go(d.step + 1)}>下一步：{steps[d.step + 1]}</button>
-              : <button type="button" className="btn btn-main" style={{ flex: 1 }} onClick={submit} disabled={busy && !sent}>{sent ? "送出了" : busy ? "送出中…" : "送出能力表"}</button>}
+              : <SaveButton label="送出能力表" busyLabel="送出中…" doneLabel="送出了" onClick={submit} busy={busy} saved={!!sent} style={{ flex: 1 }} />}
           </div>
         </section>
         <figure className="form-radar">

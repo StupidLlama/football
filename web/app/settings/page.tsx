@@ -1,6 +1,7 @@
 "use client";
 // 設定：個人資料、我的球隊（離隊）、我的生涯（哪幾隊放進生涯）、文字大小、隱私與帳號（同意紀錄、下載資料、刪除帳號）、網站管理員（建立隊伍；回饋管理在 /feedback）。
 import Link from "next/link";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { actions, setDisplayName } from "@/lib/api";
@@ -35,12 +36,16 @@ function Settings() {
   }, []);
   useEffect(() => { setName(auth.profile?.display_name ?? ""); }, [auth.profile?.display_name]);
 
+  const [saved, flash] = useSaved();
+  const [saving, setSaving] = useState(false);
   async function saveName(e: FormEvent) {
     e.preventDefault();
     const n = name.trim();
     if (!n) { setError("顯示名稱不能空白"); return; }
-    try { await setDisplayName(auth.userId!, n); await auth.reload(); say("已儲存"); setError(""); }
+    setSaving(true);
+    try { await setDisplayName(auth.userId!, n); await auth.reload(); void flash(); say("已儲存"); setError(""); }
     catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    setSaving(false);
   }
 
   async function leave(teamId: string, teamName: string) {
@@ -62,7 +67,7 @@ function Settings() {
           <label className="label">顯示名稱（隊友在成員名單看到的名字；連到名單後會改顯示名單上的名字）
             <span style={{ display: "flex", gap: 8 }}>
               <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} style={{ flex: 1, minWidth: 0 }} />
-              <button type="submit" className="btn btn-main">儲存</button>
+              <SaveButton busy={saving} saved={saved} />
             </span>
           </label>
         </form>
@@ -186,6 +191,7 @@ function AdminCreateTeam({ onCreated }: { onCreated: () => void }) {
   const [season, setSeason] = useState("");
   const [league, setLeague] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const [result, setResult] = useState<{ code: string; coach: string } | null>(null);
   const [error, setError] = useState("");
 
@@ -201,7 +207,7 @@ function AdminCreateTeam({ onCreated }: { onCreated: () => void }) {
     if (busy) return;              // 連按兩次只建一隊
     setBusy(true); setError("");
     const r = await actions.createTeam(name.trim(), season.trim() || null, league.trim() || null);
-    if (r.status === "ok") { setResult({ code: String(r.code), coach: String(r.coach_code) }); setName(""); setSeason(""); setLeague(""); onCreated(); }
+    if (r.status === "ok") { await flash(); setResult({ code: String(r.code), coach: String(r.coach_code) }); setName(""); setSeason(""); setLeague(""); onCreated(); }
     else setError(message(r));
     setConfirming(false);
     setBusy(false);
@@ -229,7 +235,7 @@ function AdminCreateTeam({ onCreated }: { onCreated: () => void }) {
         <div role="alertdialog" aria-label="確認建立隊伍" className="status warn" style={{ marginTop: 12 }}>
           <p style={{ margin: "0 0 8px" }}>確定要建立「<b>{name.trim()}</b>」{season.trim() ? `（${season.trim()}）` : ""}{league.trim() ? `，聯賽隊名「${league.trim()}」` : ""}嗎？建立後會產生 Team ID 和第一組管理員碼。</p>
           <div className="chips">
-            <button type="button" className="btn btn-main btn-sm" onClick={create} disabled={busy}>{busy ? "建立中…" : "確定建立"}</button>
+            <SaveButton size="sm" label="確定建立" busyLabel="建立中…" doneLabel="已建立" onClick={create} busy={busy} saved={saved} />
             <button type="button" className="btn btn-line btn-sm" onClick={() => setConfirming(false)} disabled={busy}>返回修改</button>
           </div>
         </div>

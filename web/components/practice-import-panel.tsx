@@ -3,6 +3,7 @@
 //   ① 填基本資訊 → ② 複製「給 AI 的指令」，連同課表／賽程貼給自己用的 AI → ③ 把 AI 的回答貼回來 → ④ 預覽、確認才建立
 // 格式錯的那一行會標出原因（文字框可以直接改，預覽即時更新），不會整批失敗；那天已經有練習的預設不建立。
 import { useMemo, useRef, useState } from "react";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { savePractices, type Practice } from "@/lib/api";
 import { addDays, dayLabel, dayOf } from "@/lib/calendar";
 import { announceText } from "@/lib/practices";
@@ -27,6 +28,7 @@ export function PracticeImportPanel({ teamId, teamName, existing, lastLocation, 
   const [notify, setNotify] = useState<Notify>(NO_NOTIFY);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const [copied, setCopied] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const dirty = useDirty([info.usual, info.extra, pasted, choice, notify]);
@@ -72,6 +74,7 @@ export function PracticeImportPanel({ teamId, teamName, existing, lastLocation, 
         made += r.count ?? chunk.length;
         if (at === 0) tail = notifyDone(r, notify);
       }
+      await flash();
       onSaved(made, tail);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -171,9 +174,7 @@ export function PracticeImportPanel({ teamId, teamName, existing, lastLocation, 
       )}
 
       <div className="chips">
-        <button type="button" className="btn btn-main" disabled={busy || picked.length === 0} onClick={create}>
-          {busy ? "建立中…" : picked.length ? `建立 ${picked.length} 次練習` : "建立"}
-        </button>
+        <SaveButton label={picked.length ? `建立 ${picked.length} 次練習` : "建立"} busyLabel="建立中…" doneLabel="已建立" onClick={() => void create()} busy={busy} saved={saved} disabled={picked.length === 0} />
         <button type="button" className="btn btn-line" onClick={leave} disabled={busy}>取消</button>
       </div>
     </div>

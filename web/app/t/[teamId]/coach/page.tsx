@@ -2,6 +2,7 @@
 // 管理專區：能力表進度、球員名單（新增、改姓名／背號／隊長）、成員（認領確認、解除封鎖、移出）、
 // Team ID 與管理員碼、球隊設定。還不是球隊管理員的人進來只看到「輸入管理員碼」（v2.6.1）。
 import { useParams } from "next/navigation";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   actions, addPlayer, editPlayer, getChatDiscord, getCoachCodes, remindMissingRatings, setChatDiscord, updateTeam,
@@ -82,6 +83,7 @@ function Redeem({ compact = false }: { compact?: boolean }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const banned = v.data.guards.some((g) => g.user_id === v.me.user_id && g.banned_at);
 
   async function submit(e: FormEvent) {
@@ -89,6 +91,7 @@ function Redeem({ compact = false }: { compact?: boolean }) {
     if (!code.trim()) return;
     setBusy(true); setError("");
     const r = await actions.redeem(v.data.team.id, code.trim());
+    if (r.status === "ok" || r.status === "already_coach") await flash();
     setBusy(false);
     if (r.status === "ok" || r.status === "already_coach") { setCode(""); await v.reload(); say("你現在是球隊管理員了"); }
     else setError(message(r));
@@ -112,9 +115,7 @@ function Redeem({ compact = false }: { compact?: boolean }) {
                 <input className="field num" value={code} onChange={(e) => setCode(e.target.value)} maxLength={40}
                   autoComplete="off" autoCapitalize="characters" placeholder="XXXXX-XXXXX" style={{ letterSpacing: "0.06em" }} />
               </label>
-              <button type="submit" className="btn btn-main" disabled={busy || !code.trim()} style={{ alignSelf: "flex-start" }}>
-                {busy ? "確認中…" : "升級成球隊管理員"}
-              </button>
+              <SaveButton label="升級成球隊管理員" busyLabel="確認中…" doneLabel="升級好了" busy={busy} saved={saved} disabled={!code.trim()} style={{ alignSelf: "flex-start" }} />
             </>
           )}
       </form>
@@ -141,10 +142,9 @@ function Roster() {
   const v = useTeamView();
   const say = useToast();
   const [editing, setEditing] = useState<{ id: string; from: HTMLElement | null } | null>(null);   // 正在編輯的球員 id；"new" = 新增
-  const [failed, setFailed] = useState<{ id: string; input: RosterInput; error: string } | null>(null);   // 沒存成功的那一次
   const rows = sortRoster(v.players);
   const self = editing && rows.find((p) => p.id === editing.id);
-  const open = (id: string, from: HTMLElement) => { setFailed(null); setEditing({ id, from }); };
+  const open = (id: string, from: HTMLElement) => { setEditing({ id, from }); };
 
   return (
     <section className="sec">
@@ -177,22 +177,21 @@ function Roster() {
             if (r.status !== "ok") return message(r);
             if (holder && r.id) {
               const next = await withBadge(holder, () => editPlayer(r.id!, who, input.jersey, input.badge));
-              if (next.status !== "ok") { setEditing(null); void v.reload(); say(`已新增「${who}」，但沒有設成${BADGE_LABEL[input.badge!]}：${message(next)}`); return null; }
+              if (next.status !== "ok") { void v.reload(); say(`已新增「${who}」，但沒有設成${BADGE_LABEL[input.badge!]}：${message(next)}`); return null; }
             }
-            setEditing(null); void v.reload(); say(`已新增「${input.name.trim()}」`); return null;
+            void v.reload(); say(`已新增「${input.name.trim()}」`); return null;
           }} />
       )}
       {editing && self && (
-        <PlayerForm key={self.id} rows={rows} self={self} from={editing.from} failed={failed?.id === self.id ? failed : undefined} onCancel={() => { setEditing(null); setFailed(null); }}
+        <PlayerForm key={self.id} rows={rows} self={self} from={editing.from} onCancel={() => setEditing(null)}
           onSave={async (input) => {
-            // 先關掉表單、改好畫面；沒存成功就把表單連同剛剛打的內容再打開
+            // 後面的名單馬上改好；表單等真的存成功、畫出打勾才關，沒成功就留著，打的內容不會不見
             const holder = badgeHolder(rows, input, self.id), edit = editRoster(self.id, input);
             const drop = holder && editRoster(holder.id, { name: holder.name, jersey: holder.jersey_number ?? "", badge: null });
-            setEditing(null); setFailed(null);
             const r = await v.optimistic(holder ? "badge" : `player:${self.id}`, (d) => edit(drop ? drop(d) : d),
               () => withBadge(holder, () => editPlayer(self.id, input.name.trim(), input.jersey, input.badge)));
             if (r.status === "ok") say(holder ? `已儲存，${input.name.trim()} 是新的${BADGE_LABEL[input.badge!]}` : "已儲存");
-            else { if (holder) void v.reload(); setFailed({ id: self.id, input, error: message(r) }); setEditing({ id: self.id, from: null }); say("沒有存成功，請再看一次"); }
+            else { if (holder) void v.reload(); return message(r); }
             return null;
           }} />
       )}
@@ -200,19 +199,20 @@ function Roster() {
   );
 }
 
-function PlayerForm({ rows, self, failed, from, onSave, onCancel }: {
+function PlayerForm({ rows, self, from, onSave, onCancel }: {
   rows: { id: string; name: string; jersey_number: string | null; badge: Badge }[];
   self?: { id: string; name: string; jersey_number: string | null; badge: Badge };
-  failed?: { input: RosterInput; error: string }; from: HTMLElement | null;
+  from: HTMLElement | null;
   onSave: (input: RosterInput) => Promise<string | null>;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState(failed?.input.name ?? self?.name ?? "");
-  const [jersey, setJersey] = useState(failed?.input.jersey ?? self?.jersey_number ?? "");
-  const [badge, setBadge] = useState<Badge>(failed ? failed.input.badge : self?.badge ?? null);
-  const [error, setError] = useState(failed?.error ?? "");
+  const [name, setName] = useState(self?.name ?? "");
+  const [jersey, setJersey] = useState(self?.jersey_number ?? "");
+  const [badge, setBadge] = useState<Badge>(self?.badge ?? null);
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const dirty = useDirty([name, jersey, badge]) || !!failed;
+  const [saved, flash] = useSaved();
+  const dirty = useDirty([name, jersey, badge]);
   const { leave, dialog } = useLeave(dirty, onCancel);
   const guard = useLeaveGuard(dirty && !busy);
   const input = { name, jersey, badge };
@@ -220,18 +220,19 @@ function PlayerForm({ rows, self, failed, from, onSave, onCancel }: {
   // 隊長、副隊長換人時會先拿掉原本那位的標記，所以檢查時當作他已經沒有標記
   const problem = rosterProblem(rows.map((r) => (r.id === holder?.id ? { ...r, badge: null } : r)), input, self);
 
-  async function submit(e: FormEvent) {
+  async function submit(e: FormEvent, close: () => void) {
     e.preventDefault();
     if (problem) { setError(problem); return; }
     setBusy(true); setError("");
     const err = await onSave(input);
-    setBusy(false);
-    if (err) setError(err);
+    if (err) { setBusy(false); setError(err); return; }
+    await flash();
+    close();
   }
 
   return (
     <Pop from={from} onClose={onCancel} labelledBy="player-form" width={460} hold={dirty ? leave : null}>{(close) => (
-    <form onSubmit={submit} className="stack" style={{ gap: 14 }}>
+    <form onSubmit={(e) => submit(e, close)} className="stack" style={{ gap: 14 }}>
       {dialog}{guard}
       <h2 id="player-form" style={{ margin: 0, fontSize: 20 }}>{self ? `編輯 ${self.name}` : "新增球員"}</h2>
       {error && <ErrorBox text={error} />}
@@ -251,12 +252,12 @@ function PlayerForm({ rows, self, failed, from, onSave, onCancel }: {
           ))}
         </div>
       </div>
-      <p role="status" style={{ margin: 0, minHeight: "1.65em", fontSize: 14, color: problem && dirty && name.trim() ? "#F59AA8" : "var(--faint)" }}>
-        {problem && dirty && name.trim() && !error ? problem : holder ? `存檔後會換掉現在的${BADGE_LABEL[input.badge!]}「${holder.name}」。` : "隊長、副隊長各一位。"}
+      <p role="status" style={{ margin: 0, minHeight: "1.65em", fontSize: 14, color: problem && !saved && dirty && name.trim() ? "#F59AA8" : "var(--faint)" }}>
+        {problem && !saved && dirty && name.trim() && !error ? problem : holder ? `存檔後會換掉現在的${BADGE_LABEL[input.badge!]}「${holder.name}」。` : "隊長、副隊長各一位。"}
       </p>
       <div className="pop-acts">
         <button type="button" className="btn btn-line" disabled={busy} onClick={dirty ? leave : () => close()}>取消</button>
-        <button type="submit" className="btn btn-main" disabled={busy}>{busy ? "儲存中…" : self ? "儲存" : "新增"}</button>
+        <SaveButton label={self ? "儲存" : "新增"} busyLabel={self ? "儲存中…" : "新增中…"} doneLabel={self ? "已儲存" : "已新增"} busy={busy} saved={saved} />
       </div>
     </form>
     )}</Pop>
@@ -472,6 +473,7 @@ function TeamSettings() {
   const [league, setLeague] = useState(t.league_name ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   // 跟已儲存的內容比；儲存後 v.reload() 讓 t 更新，就不算改過
   const guard = useLeaveGuard(JSON.stringify([name, season, league]) !== JSON.stringify([t.name, t.season ?? "", t.league_name ?? ""]));
   if (!v.isCoach) return <p className="panel muted pad">只有這一隊的球隊管理員可以改球隊設定。</p>;
@@ -483,6 +485,7 @@ function TeamSettings() {
     try {
       await updateTeam(t.id, { name: name.trim(), season: season.trim() || null, league_name: league.trim() || null });
       await v.reload();
+      void flash();
       say("已儲存");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -501,7 +504,7 @@ function TeamSettings() {
         <label className="label">聯賽賽程表上的隊名（例如「資訊」，用來找出我們隊的比賽和裁判任務）
           <input className="field" value={league} onChange={(e) => setLeague(e.target.value)} maxLength={20} />
         </label>
-        <button type="submit" className="btn btn-main" disabled={busy} style={{ alignSelf: "flex-start" }}>{busy ? "儲存中…" : "儲存"}</button>
+        <SaveButton busy={busy} saved={saved} style={{ alignSelf: "flex-start" }} />
       </form>
       <ChatDiscordSettings />
     </div>
@@ -516,6 +519,7 @@ function ChatDiscordSettings() {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const guard = useLeaveGuard(url.trim() !== "");
 
   const load = useCallback(() => {
@@ -533,7 +537,7 @@ function ChatDiscordSettings() {
     setBusy(true); setError("");
     const r = await setChatDiscord(team, trimmed);
     setBusy(false);
-    if (r.status === "ok") { setUrl(""); load(); say("已設定，之後有新的主貼文會推到 Discord"); } else setError(message(r));
+    if (r.status === "ok") { setUrl(""); load(); void flash(); say("已設定，之後有新的主貼文會推到 Discord"); } else setError(message(r));
   }
 
   async function clear() {
@@ -562,7 +566,7 @@ function ChatDiscordSettings() {
           <input className="field" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://discord.com/api/webhooks/..." />
         </label>
         <div className="chips">
-          <button type="submit" className="btn btn-main btn-sm" disabled={busy || !url.trim()}>{busy ? "儲存中…" : "設定"}</button>
+          <SaveButton size="sm" label="設定" doneLabel="已設定" busy={busy} saved={saved} disabled={!url.trim()} />
           {state?.configured && <ConfirmButton label="關閉通知" title="關閉 Discord 通知？" confirm="關閉" detail="聊天室的新貼文不會再推到 Discord。要再打開的話，得重新貼一次 Webhook 網址。" className="btn btn-line btn-sm" disabled={busy} onConfirm={clear} />}
         </div>
       </form>

@@ -4,6 +4,7 @@
 //   回饋管理（只有網站管理員）：全部回饋，依狀態篩選，改狀態（新的 → 處理中 → 已解決）、回覆
 // 權限由資料庫把關：一般人只讀得到自己的（RLS），改狀態、回覆的函式只給網站管理員（0013）。
 import Link from "next/link";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { useCallback, useEffect, useState } from "react";
 import { CONTACT_CATEGORIES, feedbackActions, getContactMessages, getMyFeedback, type ContactMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -85,14 +86,16 @@ function AdminItem({ m, me, onChanged }: { m: ContactMessage; me: string; onChan
   const toast = useToast();
   const [reply, setReply] = useState(m.reply);
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [saved, flash] = useSaved();
   const dirty = reply.trim() !== m.reply.trim();
   const guard = useLeaveGuard(dirty && !busy);
 
-  async function run(p: Promise<{ status: string; detail?: string }>, ok: string) {
-    setBusy(true);
+  async function run(p: Promise<{ status: string; detail?: string }>, ok: string, main = false) {
+    setBusy(true); setSending(main);
     const r = await p;
-    setBusy(false);
-    if (r.status === "ok") { toast(ok); onChanged(); feedbackChanged(); } else toast(message(r));
+    setBusy(false); setSending(false);
+    if (r.status === "ok") { if (main) void flash(); toast(ok); onChanged(); feedbackChanged(); } else toast(message(r));
   }
 
   return (
@@ -121,8 +124,8 @@ function AdminItem({ m, me, onChanged }: { m: ContactMessage; me: string; onChan
       {m.replied_at && <p className="faint" style={{ margin: "4px 0 0", fontSize: 13 }}>
         上次回覆 {dateLabel(m.replied_at)}{m.reply_read_at && m.reply_read_at >= m.replied_at ? "・對方看過了" : "・對方還沒看"}</p>}
       <div className="chips" style={{ marginTop: 8 }}>
-        <button type="button" className="btn btn-main btn-sm" disabled={busy || !reply.trim() || !dirty}
-          onClick={() => run(feedbackActions.reply(m.id, reply, "done"), "已回覆，標成已解決")}>回覆並標成已解決</button>
+        <SaveButton size="sm" label="回覆並標成已解決" busyLabel="送出中…" doneLabel="送出了" busy={sending} saved={saved} disabled={busy || !reply.trim() || !dirty}
+          onClick={() => run(feedbackActions.reply(m.id, reply, "done"), "已回覆，標成已解決", true)} />
         <button type="button" className="btn btn-line btn-sm" disabled={busy || !reply.trim() || !dirty}
           onClick={() => run(feedbackActions.reply(m.id, reply), "已回覆")}>只回覆</button>
       </div>

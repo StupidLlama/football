@@ -1,6 +1,7 @@
 "use client";
 // 建立／編輯比賽（只有球隊管理員會看到用這個）：對手、開賽時間、集合時間、地點、球衣顏色、賽制、備註、比分。
 import { useState, type FormEvent } from "react";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { saveMatch, type Match } from "@/lib/api";
 import { fromLocalInput, toLocalInput } from "@/lib/matches";
 import { message } from "@/lib/status";
@@ -24,6 +25,7 @@ export function MatchForm({ teamId, match, onSaved, onCancel }: {
   const [theirScore, setTheirScore] = useState(match?.their_score?.toString() ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const dirty = useDirty([opponent, kickoff, meetAt, location, jersey, size, note, ourScore, theirScore]);
   const { leave, dialog } = useLeave(dirty, onCancel);
 
@@ -40,7 +42,7 @@ export function MatchForm({ teamId, match, onSaved, onCancel }: {
         jersey: jersey.trim(), size, note: note.trim(),
         ourScore: ourScore === "" ? null : Number(ourScore), theirScore: theirScore === "" ? null : Number(theirScore),
       });
-      if (r.status === "ok" && r.id) onSaved(r.id);
+      if (r.status === "ok" && r.id) { await flash(); onSaved(r.id); }
       else setError(message(r));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -85,7 +87,7 @@ export function MatchForm({ teamId, match, onSaved, onCancel }: {
           onChange={(e) => setTheirScore(e.target.value)} /></label>
       </div>
       <div className="chips">
-        <button type="submit" className="btn btn-main" disabled={busy}>{busy ? "儲存中…" : match ? "儲存" : "建立比賽"}</button>
+        <SaveButton label={match ? "儲存" : "建立比賽"} doneLabel={match ? "已儲存" : "已建立"} busy={busy} saved={saved} />
         <button type="button" className="btn btn-line" onClick={leave} disabled={busy}>取消</button>
       </div>
     </form>

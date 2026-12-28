@@ -1,6 +1,7 @@
 "use client";
 // 設定新密碼：從信裡的連結打開。按下按鈕才會用掉連結（有些信箱會先自動打開連結檢查，不能一打開就用掉）。
 import Link from "next/link";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { useEffect, useState, type FormEvent } from "react";
 import { AuthPage } from "@/components/auth-page";
 import { useLinkToken } from "@/components/link-token";
@@ -24,6 +25,7 @@ export default function ResetPasswordPage() {
   const { ready, userId } = useAuth();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const [error, setError] = useState("");
   const [dead, setDead] = useState(false);
   const [done, setDone] = useState(false);
@@ -51,9 +53,10 @@ export default function ResetPasswordPage() {
     }
     // 換密碼時 Supabase 會把其他裝置都登出
     const { error } = await attempt(() => auth.updateUser({ password }));
-    setBusy(false);
-    if (error) { setError(authMessage(error)); return; }
-    half.clear(); setDone(true);
+    if (error) { setBusy(false); setError(authMessage(error)); return; }
+    half.clear();
+    await flash();
+    setBusy(false); setDone(true);
   }
 
   async function leave() {
@@ -92,7 +95,7 @@ export default function ResetPasswordPage() {
         <label className="label">新密碼（至少 {MIN_PASSWORD} 個字）
           <input className="field" type="password" required minLength={MIN_PASSWORD} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
-        <button type="submit" className="btn btn-main" disabled={busy || !configured} style={{ minHeight: 48 }}>{busy ? "處理中…" : "存新密碼"}</button>
+        <SaveButton label="存新密碼" busyLabel="處理中…" doneLabel="存好了" busy={busy} saved={saved} disabled={!configured} style={{ minHeight: 48 }} />
       </form>
     </AuthPage>
   );

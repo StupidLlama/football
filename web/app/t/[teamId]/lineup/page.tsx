@@ -2,6 +2,7 @@
 // 組隊（F3）：選賽制和陣型、自動排、拖曳／點選換人（替補在場邊，同一張圖）、鎖定重排、「為什麼是他」、存檔。
 // 分享連結和陣容圖片在 LineupShare（v2.4 D）。
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SaveButton, useSaved } from "@/components/save-button";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { LINEUP_RULES } from "@/lib/config";
@@ -196,6 +197,7 @@ export default function LineupPage() {
     setLocked((prev) => { const next = new Set(prev); if (next.has(code)) next.delete(code); else next.add(code); return next; });
   };
 
+  const [saved, flash] = useSaved();
   const save = async () => {
     setSaving(true);
     try {
@@ -204,6 +206,7 @@ export default function LineupPage() {
         picks, locked: [...locked], attending: [...attending], match: matchId,
       });
       if (r.status === "ok") {
+        void flash();
         say("已存檔");
         if (r.id) setCurrentId(r.id);
         baseline.current = snap;
@@ -312,7 +315,7 @@ export default function LineupPage() {
         <h1 className="hide-sm" style={{ margin: 0, fontSize: 24 }}>組隊</h1>
         {canEdit && <div className="acts">
           <button type="button" className="btn btn-line" onClick={() => applyAuto()}>自動排人</button>
-          <button type="button" className="btn btn-main" onClick={save} disabled={saving}>{saving ? "存檔中…" : "存檔"}</button>
+          <SaveButton label="存檔" busyLabel="存檔中…" doneLabel="已存檔" onClick={save} busy={saving} saved={saved} />
           <button type="button" className="btn btn-line"
             onClick={(e) => { if (!currentRow || dirty) say("先存檔才能分享"); else setSharing(e.currentTarget); }}>分享</button>
         </div>}

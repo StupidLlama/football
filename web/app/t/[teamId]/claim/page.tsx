@@ -1,6 +1,7 @@
 "use client";
 // 找到自己：選名單上的自己，或申請新增名字。球隊管理員確認後才會連上。
 import Link from "next/link";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { useParams, useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { actions } from "@/lib/api";
@@ -15,6 +16,7 @@ export default function ClaimPage() {
   const router = useRouter();
   const say = useToast();
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const [error, setError] = useState("");
   const [newName, setNewName] = useState("");
   const [showNew, setShowNew] = useState(false);
@@ -22,9 +24,10 @@ export default function ClaimPage() {
   const free = v.players.filter((p) => !p.accountId);
   const pendingName = me.claim_player_id ? v.players.find((p) => p.id === me.claim_player_id)?.name : me.claim_new_name;
 
-  async function claim(run: () => ReturnType<typeof actions.claimPlayer>) {
+  async function claim(run: () => ReturnType<typeof actions.claimPlayer>, byForm = false) {
     setBusy(true); setError("");
     const r = await run();
+    if (r.status === "ok" && byForm) await flash();
     setBusy(false);
     if (r.status === "ok") {
       await v.reload();
@@ -67,12 +70,12 @@ export default function ClaimPage() {
       {!showNew ? (
         <button type="button" className="btn btn-text" onClick={() => setShowNew(true)} style={{ marginTop: 12 }}>名單上沒有我，申請新增名字</button>
       ) : (
-        <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (newName.trim()) claim(() => actions.claimNewName(teamId, newName.trim())); }}
+        <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (newName.trim()) claim(() => actions.claimNewName(teamId, newName.trim()), true); }}
           className="panel pad" style={{ marginTop: 16 }}>
           <label className="label">你的名字（球隊管理員確認後會加到名單上）
             <input className="field" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={40} required placeholder="本名" />
           </label>
-          <button type="submit" className="btn btn-main" disabled={busy} style={{ marginTop: 12 }}>送出申請</button>
+          <SaveButton label="送出申請" busyLabel="送出中…" doneLabel="送出了" busy={busy} saved={saved} style={{ marginTop: 12 }} />
         </form>
       )}
       <p style={{ marginTop: 24 }}><Link href={`/t/${teamId}`}>先跳過，之後再說</Link></p>

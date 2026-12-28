@@ -4,6 +4,7 @@
 //   FeedbackFab   每一頁右下角的「回饋」按鈕（登入後才出現；正在打字時自動藏起來，不擋住送出鍵）
 //   useFeedbackBadge / FeedbackNavLink  側邊欄「意見回饋」的小圓點：自己沒看過的回覆（網站管理員再加上新的回饋）
 import Link from "next/link";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CONTACT_CATEGORIES, getContactMessages, getMyFeedback, sendContact } from "@/lib/api";
@@ -34,6 +35,7 @@ export function FeedbackForm({ page, onSent, onDirty, autoFocus = false }: { pag
   const [category, setCategory] = useState("bug");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const device = useDevice();
@@ -53,6 +55,7 @@ export function FeedbackForm({ page, onSent, onDirty, autoFocus = false }: { pag
     if (!body.trim()) return;
     setBusy(true); setError("");
     const r = await sendContact(category, body.trim(), page, LATEST, device);
+    if (r.status === "ok") await flash();
     setBusy(false);
     if (r.status === "ok") { setSent(true); setBody(""); feedbackChanged(); onSent?.(); } else setError(message(r));
   }
@@ -86,7 +89,7 @@ export function FeedbackForm({ page, onSent, onDirty, autoFocus = false }: { pag
       <div className="faint" style={{ fontSize: 14, lineHeight: 1.6 }}>
         會一起送出：你的 Email（方便回覆）、這一頁 <code>{page || "—"}</code>、網站版本 {LATEST}、裝置 {device || "—"}。請不要在這裡寫密碼。
       </div>
-      <button type="submit" className="btn btn-main" disabled={busy || !body.trim()}>{busy ? "送出中…" : "送出"}</button>
+      <SaveButton label="送出" busyLabel="送出中…" doneLabel="送出了" busy={busy} saved={saved} disabled={!body.trim()} />
     </form>
   );
 }
