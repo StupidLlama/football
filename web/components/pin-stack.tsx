@@ -2,14 +2,15 @@
 // 聊天室最上面的置頂：像一疊卡片，最新的訊息在最前面（最下面），舊的從上面露出一條邊，越舊越暗、越透明，到看不見。
 // 置頂的訊息在聊天裡原本的位置也看得到，但不會同時出現兩份：捲到它的時候，卡片縮成泡泡飛回原位；
 // 原位離開畫面，它再浮上來疊好（什麼時候算看得到在 lib/pin-home.ts，飛的樣子在 fly()）。
+// 一次只有最前面那張會飛，而且飛在所有卡片上面；後面的只在前面那張的背後滑進滑出（slip()），卡片不會互相穿過去。
 // 按一下整疊散開成清單，可以看完整內容、回覆、取消置頂。卡片的樣子跟聊天裡的訊息一樣。
 import { IconButton } from "./icon-button";
 import { flushSync } from "react-dom";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { relativeTime, type Thread } from "@/lib/chat";
 import type { Speaker } from "./chat-message";
 import { EASE, isCalm } from "./motion-kit";
-import { atHome, flightAt, type Box } from "@/lib/pin-home";
+import { atHome, flightOf, type Box } from "@/lib/pin-home";
 import { kindLabel } from "@/lib/chat";
 import { Caret, Icon } from "./icons";
 import { Avatar, CaptainBadge, RoleBadge } from "./ui";
@@ -17,49 +18,71 @@ import { Avatar, CaptainBadge, RoleBadge } from "./ui";
 const LAYERS = 4, PEEK = 12, ROOM = 129;                             // 看得到幾張、舊的每張往上露出幾像素
 const GLIDE = { duration: 300, easing: "cubic-bezier(.22, .8, .3, 1)", fill: "backwards" } as const;
 
-const FLY = 360;
+const FLY = 280, MOVE = "cubic-bezier(.3, .6, .2, 1)", CARDS = ":scope > .pin-l:not(.pin-ghost)";
 const homeOf = (id: string) => document.querySelector<HTMLElement>(`.cm-list [data-post="${CSS.escape(id)}"] .cm`);
 /** 訊息在聊天裡看得到的那一塊：自己的是藍色泡泡，別人的是整列。 */
 const bubbleOf = (cm: HTMLElement) => (cm.classList.contains("me") ? cm.querySelector<HTMLElement>(".cm-body")! : cm);
 const boxOf = (e: Element): Box => { const q = e.getBoundingClientRect(); return { x: q.left, y: q.top, w: q.width, h: q.height }; };
+const box = (className: string) => { const e = document.createElement("div"); e.className = className; return e; };
 
-/** 照著那一疊裡的某一張做一張會飛的，連明暗都一樣，飛完換回真的那張時看不出來。 */
-function copyOf(layer: HTMLElement) {
-  const look = getComputedStyle(layer), card = layer.cloneNode(true) as HTMLElement;
-  card.classList.add("pin-fly"); card.setAttribute("aria-hidden", "true"); card.removeAttribute("style");
-  card.style.background = look.backgroundColor; card.style.filter = look.filter; card.style.zIndex = look.zIndex;
-  return { card, from: boxOf(layer), dim: layer.dataset.i === "0" ? 1 : Number(look.opacity) };
-}
+/** 記住那一疊裡某一張的樣子和位置（只讀，不改畫面）。 */
+const copyOf = (layer: HTMLElement) => ({ layer: layer.cloneNode(true) as HTMLElement, id: layer.dataset.id!, i: Number(layer.dataset.i),
+  own: layer.classList.contains("me"), color: getComputedStyle(layer).backgroundColor, from: boxOf(layer) });
 type Copy = ReturnType<typeof copyOf>;
+/** 正在飛的那一張。turn() = 半路掉頭，回傳還要多久才飛完。 */
+type Flight = { id: string; turn: () => number };
 
-/** 卡片在「那一疊」和一則訊息（聊天裡的原位、散開的清單）之間變形飛過去。邊捲邊飛也對得準：每一格都重新看訊息在哪裡。
- *  into = 飛的卡片放在哪裡：放在那一疊裡面，才會從前面那幾張的後面鑽出來、鑽回去，不會蓋過它們。
- *  只動 transform、clip-path、opacity。down = 從那一疊飛去訊息；回來的時候卡片留到 done 之後才拿掉，中間不會空一下。 */
-function fly({ card, from, dim }: Copy, cm: HTMLElement, down: boolean, into: HTMLElement, done?: () => void) {
-  const low = document.querySelector(".chat-bar")?.getBoundingClientRect().top ?? window.innerHeight, high = Math.max(from.h, bubbleOf(cm).offsetHeight);
-  const own = card.classList.contains("me"), inner = [...card.children] as HTMLElement[], count = card.querySelector<HTMLElement>(".pin-n");
-  card.style.width = `${from.w}px`; card.style.height = `${high}px`;
-  into.appendChild(card);
-  // 飛的時候訊息先空著，快到了才淡入，不會看到兩份
-  cm.animate(down ? [{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0, offset: 0.2 }, { opacity: 0 }], { duration: FLY, fill: down ? "none" : "forwards", id: "pin" });
-  const t0 = performance.now();
-  const step = (now: number) => {
-    const p = Math.min(1, (now - t0) / FLY), k = down ? p : 1 - p, to = boxOf(bubbleOf(cm));
-    to.y = Math.max(from.y - 90, Math.min(low - 20, to.y));                           // 捲得太快、訊息已經跑遠了：只飛到畫面邊
-    const q = flightAt(from, to, k), m = 8 * Math.max(0, 1 - 4 * k);                  // m：還在那一疊時陰影要露出來
-    card.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px)`;
-    card.style.clipPath = `inset(${-m}px ${(from.w - q.w - m).toFixed(1)}px ${(high - q.h - m).toFixed(1)}px ${-m}px round ${q.r.toFixed(1)}px)`;
-    card.style.opacity = String(Math.min(1, (1 - k) / 0.2) * (dim + (1 - dim) * Math.min(1, k * 4)));
-    // 裡面的字跟著對到訊息裡的位置（兩邊的留白不一樣）
-    const near = Math.min(1, k / 0.72);
-    inner.forEach((e) => { e.style.transform = own ? `translate(${-2 * near}px, ${-2 * near}px)` : `translate(${-16 * near}px, ${-12 * near}px)`; });
-    if (count) count.style.opacity = dim === 1 ? String(Math.max(0, 1 - 5 * k)) : "0";
-    if (p < 1 && cm.isConnected) { requestAnimationFrame(step); return; }
-    if (down) { card.remove(); if (cm.isConnected) bubbleOf(cm).animate([{ scale: 1.02 }, { scale: 1 }], { duration: 160, easing: EASE }); }
-    done?.();
-    if (!down) { card.remove(); cm.getAnimations().forEach((x) => x.id === "pin" && x.cancel()); }
+/**
+ * 最前面那張卡片在「那一疊」和一則訊息（聊天裡的原位、散開的清單）之間變形飛過去。down = 從那一疊飛去訊息。
+ * 位置只在開始時量一次，之後全部交給 element.animate，而且只動 transform 和 opacity：顯示卡自己播，網頁在忙也不會頓。
+ * 底色（只有高度縮放，左右是兩個框互相遮出來的，圓角不會被壓扁）和字（只移動，右邊緣跟著底色縮）分開動。
+ */
+function fly(c: Copy, cm: HTMLElement, down: boolean, into: HTMLElement, done?: () => void): Flight {
+  const { from } = c, to = boxOf(bubbleOf(cm)), low = document.querySelector(".chat-bar")?.getBoundingClientRect().top ?? window.innerHeight;
+  to.y = Math.max(from.y - 90, Math.min(low - 20, to.y));                             // 捲得太快、訊息已經跑遠了：只飛到畫面邊
+  const f = flightOf(from, to, c.own ? [-2, -2] : [-16, -12]);
+  const wrap = box("pin-fly"), bg = box("pin-fly-bg"), cut = box("pin-fly-cut"), fill = box("pin-fly-fill"), clip = box("pin-fly-clip"), text = c.layer;
+  wrap.dataset.id = c.id; wrap.setAttribute("aria-hidden", "true");
+  wrap.style.cssText = `left:${from.x}px;top:${from.y}px;width:${from.w}px;height:${from.h}px`;
+  fill.style.background = c.color; cut.append(fill); bg.append(cut);
+  text.removeAttribute("aria-hidden"); text.removeAttribute("style"); text.classList.add("pin-fly-text");
+  clip.append(text); wrap.append(bg, clip); into.append(wrap);
+
+  const all: Animation[] = [];
+  // 往上飛 = 同一組畫面倒過來排
+  const play = (e: Element | null, frames: Keyframe[], easing = MOVE) => {
+    if (e) all.push(e.animate(down ? frames : frames.map((k) => ({ ...k, ...(k.offset == null ? {} : { offset: 1 - k.offset }) })).reverse(), { duration: FLY, easing, fill: "both" }));
   };
-  step(t0);
+  play(bg, [{ transform: "none" }, { transform: f.bg }]);
+  play(cut, [{ transform: "none" }, { transform: f.cut }]);
+  play(fill, [{ transform: "none" }, { transform: f.fill }]);
+  play(clip, [{ transform: "none" }, { transform: f.clip }]);
+  play(text, [{ transform: "none" }, { transform: f.text }]);
+  play(text.querySelector(".pin-n"), [{ opacity: 1, offset: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 0, offset: 1 }], "linear");
+  // 快到了（往上飛 = 剛出發）才換成真的訊息：那時兩份幾乎疊在一起，不會看到兩份也不會空一下
+  const swap = down ? 0.7 : 0.9;
+  play(wrap, [{ opacity: 1, offset: 0 }, { opacity: 1, offset: swap }, { opacity: 0, offset: 1 }], "linear");
+  play(cm, [{ opacity: 0, offset: 0 }, { opacity: 0, offset: swap - 0.1 }, { opacity: 1, offset: down ? 0.85 : 1 }, { opacity: 1, offset: 1 }], "linear");
+  const main = all[0], real = all[all.length - 1], y0 = window.scrollY;
+  // 飛的時候還在捲：目的地跑掉多少，就照飛到的程度補多少（不用重新量）
+  const lead = down ? from.y - 90 - to.y : 0;                                          // 補再多也不會衝到那一疊的上面
+  const follow = () => { const p = main.effect?.getComputedTiming().progress ?? 1; wrap.style.transform = `translateY(${(Math.max(lead, y0 - window.scrollY) * (down ? p : 1 - p)).toFixed(1)}px)`; };
+  window.addEventListener("scroll", follow, { passive: true });
+  main.onfinish = () => { window.removeEventListener("scroll", follow); done?.(); wrap.remove(); real.cancel(); };
+  let back = false;
+  return { id: c.id, turn: () => { const t = Number(main.currentTime ?? 0); all.forEach((a) => a.reverse()); back = !back; return back ? t : FLY - t; } };
+}
+
+/** 後面的卡片露出來的邊：滑到前面那張的背後（away），或從背後滑出來。只在自己那一層動，不會穿過別張。 */
+const slip = (card: HTMLElement, i: number, away: boolean, delay = 0) => {
+  const k = ["translateY(0)", `translateY(${-i * PEEK}px)`];
+  return card.animate({ transform: away ? k.reverse() : k }, { ...GLIDE, duration: away ? 200 : 260, delay, fill: "both" });
+};
+/** 已經不在那一疊的卡片：留一張影子收到背後（本來在最前面的就原地淡掉），收好就拿掉。 */
+function ghost(c: Copy, into: HTMLElement) {
+  c.layer.classList.add("pin-ghost"); into.append(c.layer);
+  const a = c.i ? slip(c.layer, c.i, true) : c.layer.animate({ opacity: [1, 0] }, { duration: 140 });
+  a.onfinish = () => c.layer.remove();
 }
 
 export function PinStack({ pinned: all, now, mine, speaker, children }: {
@@ -79,43 +102,54 @@ export function PinStack({ pinned: all, now, mine, speaker, children }: {
   const spread = (back: boolean, done?: () => void) => {
     const el = panel.current, stack = front.current;
     if (!el || !stack || isCalm()) { done?.(); return; }
-    const small = `inset(0 0 calc(100% - ${stack.offsetHeight}px) 0 round 16px)`, full = "inset(0 0 0 0 round 16px)";
-    el.animate(back ? { clipPath: [full, small], opacity: [1, 1, 0], offset: [0, 0.6, 1] } : { clipPath: [small, full], opacity: [0, 1, 1], offset: [0, 0.25, 1] },
-      { duration: FLY, easing: EASE, fill: back ? "forwards" : "backwards", id: "pin" });
-    const layers = [...stack.querySelectorAll<HTMLElement>(".pin-l:not(.pin-fly)")].slice(0, LAYERS);
-    let left = layers.length;
-    if (!left) { done?.(); return; }
-    const one = () => { if (--left === 0) done?.(); };
-    for (const l of layers) {
-      const cm = el.querySelector<HTMLElement>(`[data-post="${CSS.escape(l.dataset.id!)}"] .cm`);
-      if (cm) fly(copyOf(l), cm, !back, el.parentElement!, one); else one();
+    const layers = [...stack.querySelectorAll<HTMLElement>(CARDS)].slice(0, LAYERS), first = layers[0]?.dataset.id;
+    const cm = first && el.querySelector<HTMLElement>(`[data-post="${CSS.escape(first)}"] .cm`);
+    const sheet = el.querySelector<HTMLElement>(".pin-bg")!, tall = stack.offsetHeight / Math.max(1, sheet.offsetHeight);
+    const strips = layers.slice(1).map(copyOf), top = cm ? copyOf(layers[0]) : null;
+    const time = { duration: FLY, easing: MOVE, fill: back ? "forwards" : "backwards", id: "pin" } as const, turn = <T,>(k: T[]) => (back ? [...k].reverse() : k);
+    const roll = sheet.animate({ transform: turn([`scaleY(${tall})`, "none"]) }, time);
+    el.querySelector(".pin-head")!.animate({ opacity: turn([0, 1]) }, time);
+    // 其他幾則不飛：打開時由上往下淡入，收回去時先淡掉
+    let n = 0;
+    el.querySelectorAll<HTMLElement>(".pin-card").forEach((e) => {
+      if (cm && e.contains(cm)) return;
+      e.animate(back ? { opacity: [1, 0] } : { opacity: [0, 1], transform: ["translateY(-10px)", "none"] }, back ? { ...time, duration: 110 } : { ...time, delay: 70 + Math.min(n++, 6) * 35 });
+    });
+    for (const c of strips) {
+      if (!back) ghost(c, stack);
+      else { c.layer.classList.add("pin-ghost"); stack.append(c.layer); slip(c.layer, c.i, false, 60); }
     }
+    const end = () => { stack.querySelectorAll(".pin-ghost").forEach((e) => e.remove()); done?.(); };
+    if (top && cm) fly(top, cm, !back, root.current!, back ? end : undefined); else roll.onfinish = back ? end : null;
   };
 
-  // 看每一則的原位在不在畫面上（捲動、改視窗大小、訊息變多變少的時候）
-  const at = useRef(home), going = useRef<{ copy: Copy; id: string }[]>([]), listTop = useRef(0), ready = useRef(false);
-  const look = useRef(() => {});
-  look.current = () => {
-    const box = root.current, stack = front.current, list = document.querySelector<HTMLElement>(".cm-list"), bar = document.querySelector<HTMLElement>(".chat-bar");
-    if (!box || !stack || !list || !bar || open) return;
-    const top = parseFloat(getComputedStyle(box).top), view = { top, bottom: bar.getBoundingClientRect().top };
-    const seenFrom = (y: number) => ids.filter((id) => { const cm = homeOf(id); return cm && atHome(boxOf(cm), { ...view, top: y }, at.current.includes(id)); });
-    // 每一則都看得到就沒有那一疊，不用扣掉它蓋住的地方
-    const whole = seenFrom(top), next = whole.length === ids.length ? whole : seenFrom(top + ROOM);
+  // 每一則的原位在頁面上的哪裡：版面變的時候才量一次，捲動時只做加減，不碰版面
+  const at = useRef(home), going = useRef<Copy[]>([]), listTop = useRef(0), ready = useRef(false);
+  const map = useRef<{ rows: { id: string; box: Box }[]; top: number; bottom: number } | null>(null);
+  const measure = useRef(() => {}), look = useRef(() => {});
+  measure.current = () => {
+    const pins = root.current, list = document.querySelector<HTMLElement>(".cm-list"), bar = document.querySelector<HTMLElement>(".chat-bar");
+    if (!pins || !list || !bar) return;
+    const y = window.scrollY, bottom = bar.getBoundingClientRect().top;
+    const rows = ids.flatMap((id) => { const cm = homeOf(id), b = cm && boxOf(cm); return b ? [{ id, box: { ...b, y: b.y + y } }] : []; });
+    map.current = { rows, top: parseFloat(getComputedStyle(pins).top), bottom };
     listTop.current = list.getBoundingClientRect().top;
     // 捲到最上面時每一則置頂都看得到：那一疊不會出現在那裡，就不用留位置
-    const start = listTop.current + window.scrollY - (box.classList.contains("flat") ? 0 : ROOM);
-    setRoom(ids.some((id) => { const cm = homeOf(id); return !cm || start + cm.getBoundingClientRect().top - listTop.current > view.bottom - 40; }));
-    if (next.join() === at.current.join()) return;
-    if (ready.current && !isCalm()) {
-      for (const c of stack.querySelectorAll<HTMLElement>(".pin-l:not(.pin-fly)")) {
-        const id = c.dataset.id!;
-        if (next.includes(id)) going.current.push({ copy: copyOf(c), id });
-      }
-    }
+    const lift = pins.classList.contains("flat") ? 0 : ROOM;
+    setRoom(rows.length < ids.length || rows.some((r) => r.box.y - lift > bottom - 40));
+  };
+  look.current = () => {
+    const m = map.current, stack = front.current;
+    if (!m || !stack || open) return;
+    const y = window.scrollY, was = at.current;
+    const seenFrom = (top: number) => m.rows.filter((r) => atHome({ ...r.box, y: r.box.y - y }, { top, bottom: m.bottom }, was.includes(r.id))).map((r) => r.id);
+    // 每一則都看得到就沒有那一疊，不用扣掉它蓋住的地方
+    const whole = seenFrom(m.top), next = whole.length === ids.length ? whole : seenFrom(m.top + ROOM);
+    if (next.join() === was.join()) return;
+    if (ready.current && !isCalm()) going.current.push(...[...stack.querySelectorAll<HTMLElement>(CARDS)].filter((c) => next.includes(c.dataset.id!)).map(copyOf));
     at.current = next; setHome(next);
   };
-  useLayoutEffect(() => { look.current(); }, [ids.join(), open, children]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { measure.current(); look.current(); }, [ids.join(), open, room]); // eslint-disable-line react-hooks/exhaustive-deps
   // 留不留位置改變時，下面的訊息停在原本的地方
   useLayoutEffect(() => {
     const list = document.querySelector(".cm-list");
@@ -126,27 +160,46 @@ export function PinStack({ pinned: all, now, mine, speaker, children }: {
     const on = () => { raf ||= requestAnimationFrame(() => { raf = 0; look.current(); }); };
     // 剛打開時會先捲到最新的：捲好才開始飛
     const t = setTimeout(() => { ready.current = true; }, 500);
-    window.addEventListener("scroll", on, { passive: true }); window.addEventListener("resize", on);
-    return () => { clearTimeout(t); cancelAnimationFrame(raf); window.removeEventListener("scroll", on); window.removeEventListener("resize", on); };
+    window.addEventListener("scroll", on, { passive: true });
+    const size = new ResizeObserver(() => { measure.current(); on(); });               // 新訊息、打開回覆、改視窗大小
+    for (const e of [document.querySelector(".cm-list"), document.querySelector(".chat-bar"), document.documentElement]) if (e) size.observe(e);
+    return () => { clearTimeout(t); cancelAnimationFrame(raf); window.removeEventListener("scroll", on); size.disconnect(); };
   }, []);
 
   // 那一疊換了：飛回原位的、從原位浮上來的、剛打開聊天室時一張一張疊上去的
+  const flight = useRef<Flight | null>(null);
   const seen = useRef<{ stack: string[]; all: string[] } | null>(null), stacked = pinned.map((t) => t.post.id);
   useLayoutEffect(() => {
     const old = seen.current, box = front.current, leaving = going.current.splice(0);
     seen.current = { stack: stacked, all: ids };
-    leaving.forEach((g) => { const cm = homeOf(g.id); if (cm && box) fly(g.copy, cm, true, box); });
     if (!box || open || isCalm()) return;
-    const cards = [...box.querySelectorAll<HTMLElement>(".pin-l:not(.pin-fly)")];
-    cards.forEach((c, i) => {
-      const id = c.dataset.id!, there = `translateY(${-i * PEEK}px)`, dim = Number(getComputedStyle(c).opacity);
-      if (old?.stack.includes(id)) return;
-      if (ready.current && old?.all.includes(id) && i < LAYERS) {
-        const cm = homeOf(id);
-        if (!cm) return;
-        fly(copyOf(c), cm, false, box);
-        c.animate({ opacity: [0, 0, dim], offset: [0, 0.9, 1] }, { duration: FLY });
-      } else c.animate({ transform: ["translateY(56px)", there], opacity: [0, dim] }, { ...GLIDE, delay: ready.current ? 0 : (Math.min(cards.length, LAYERS) - 1 - i) * 70 });
+    const cards = [...box.querySelectorAll<HTMLElement>(CARDS)], live = flight.current;
+    const take = (c: Copy, cm: HTMLElement, down: boolean) => { flight.current = fly(c, cm, down, box, () => { flight.current = null; }); };
+    const fresh = cards.filter((c) => !old?.stack.includes(c.dataset.id!)), lead = fresh.find((c) => c.dataset.i === "0");
+    // 位置都先量好，才開始改畫面
+    const copy = lead && copyOf(lead);
+    for (const c of leaving) {
+      const cm = homeOf(c.id);
+      if (live?.id === c.id) live.turn();                                              // 還沒飛到又要回去：同一張半路掉頭
+      else if (c.i === 0 && cm && !flight.current) take(c, cm, true);
+      else ghost(c, box);
+    }
+    let wait = 0;
+    if (lead && copy) {
+      const cm = homeOf(copy.id), known = ready.current && old?.all.includes(copy.id);
+      if (live?.id === copy.id) wait = live.turn();
+      else if (known && cm && !flight.current) { take(copy, cm, false); wait = FLY; }
+      if (wait) lead.animate({ opacity: [0, 0] }, { duration: wait });
+      else if (known) lead.animate({ opacity: [0, 1] }, { duration: 140 });            // 別張正在飛：原地淡入就好
+      else lead.animate({ transform: ["translateY(56px)", "none"], opacity: [0, 1] }, GLIDE);
+    }
+    // 後面的等最前面那張快到了，才一張一張從它背後露出來
+    fresh.forEach((c) => {
+      const i = Number(c.dataset.i);
+      if (!i || i >= LAYERS) return;
+      const late = (lead ? Math.max(180, wait * 0.8) : 0) + (ready.current ? 0 : i * 60);
+      slip(c, i, false, late).onfinish = (e) => (e.target as Animation).cancel();
+      if (late) c.animate({ opacity: [0, 0] }, { duration: late });
     });
   }, [stacked.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -157,7 +210,7 @@ export function PinStack({ pinned: all, now, mine, speaker, children }: {
     spread(true, () => {
       // 真的那一疊先畫好，飛的卡片才拿掉：看不出換過
       flushSync(() => { setOut(false); setOpen(false); });
-      panel.current?.getAnimations().forEach((x) => x.id === "pin" && x.cancel());
+      panel.current?.getAnimations({ subtree: true }).forEach((x) => x.id === "pin" && x.cancel());
       front.current?.focus({ preventScroll: true });
     });
   };
@@ -167,6 +220,9 @@ export function PinStack({ pinned: all, now, mine, speaker, children }: {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 卡片飛的時候只有那一疊要重畫，清單裡的訊息不用跟著重畫
+  const full = useMemo(() => all.map((t, i) => <div key={t.post.id} className="pin-card">{i > 0 && <i className="pin-line" />}{children(t)}</div>), [all, children]);
 
   return (
     <div ref={root} className={["pins", open && !out && "open", !open && pinned.length === 0 && "none", !room && "flat"].filter(Boolean).join(" ")}>
@@ -192,10 +248,11 @@ export function PinStack({ pinned: all, now, mine, speaker, children }: {
       <div className="pin-shade" onClick={close} aria-hidden="true" />
       {/* 收起來時留著，寫到一半的回覆才不會不見 */}
       <div ref={panel} className="pin-list" hidden={!open} role="region" aria-label="置頂訊息">
+        <div className="pin-bg" aria-hidden="true" />
         <div className="pin-head"><b>置頂 {all.length} 則</b>
           <IconButton ref={shut} icon="up" say="收起" onClick={close} /></div>
         <div className="pin-cards">
-          {all.map((t, i) => <div key={t.post.id} className="pin-card" style={{ zIndex: Math.max(1, 90 - i) }}>{children(t)}</div>)}
+          {full}
         </div>
       </div>
     </div>

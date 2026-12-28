@@ -7,9 +7,19 @@ export function atHome(row: Box, view: { top: number; bottom: number }, was: boo
   return row.y + row.h > view.top + edge && row.y < view.bottom - edge;
 }
 
-/** 飛到一半的樣子：p = 0 在那一疊、1 在原位。先縮成泡泡、再落下去，八成的時候就到位，剩下的時間拿來換成真的訊息（字才不會疊成兩份）；r = 圓角（中間最圓）。 */
-export function flightAt(from: Box, to: Box, p: number): Box & { r: number } {
-  const ease = (n: number) => { const k = Math.max(0, Math.min(1, n)); return k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; };
-  const move = ease(p / 0.82), shrink = ease(p / 0.72), mix = (a: number, b: number, k: number) => a + (b - a) * k;
-  return { x: mix(from.x, to.x, shrink), y: mix(from.y, to.y, move), w: mix(from.w, Math.min(from.w, to.w), shrink), h: mix(from.h, to.h, shrink), r: 16 + 10 * Math.sin(Math.PI * p) - 10 * p };
+/**
+ * 從那一疊（from）飛到訊息（to）時，每一層各自最後的 transform：
+ * bg 上下移動、高度縮放；cut 往左退，右邊緣對齊訊息的右邊；fill 反方向補回來，左邊緣對齊訊息的左邊（寬度 = 兩個框重疊的部分）；
+ * clip、text 是字的裁切框和字，一樣一退一補，所以字只移動、不會變形。
+ * pad = 兩邊留白的差。每一層用同一條時間曲線，任何一刻都對得準。
+ */
+export function flightOf(from: Box, to: Box, pad: [number, number]): { bg: string; cut: string; fill: string; clip: string; text: string } {
+  const n = (v: number) => Number(v.toFixed(3)), dx = to.x - from.x, dy = to.y - from.y, less = Math.max(0, from.w - to.w);
+  return {
+    bg: `translateY(${n(dy)}px) scaleY(${n(to.h / from.h)})`,
+    cut: `translateX(${n(dx - less)}px)`,
+    fill: `translateX(${n(less)}px)`,
+    clip: `translate(${n(dx - less)}px, ${n(dy)}px)`,
+    text: `translate(${n(less + pad[0])}px, ${pad[1]}px)`,
+  };
 }
