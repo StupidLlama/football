@@ -799,6 +799,13 @@ details[data-fold="out"] > .fold::after { rotate: 0deg; }
 .cm-replies { display: flex; flex-direction: column; gap: 14px; margin-left: 50px; }
 .cm-replies .cm > .av { margin-top: 1px; }
 .cm-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cm-lineup { display: block; width: 360px; max-width: 100%; margin: 6px 0 2px; border-radius: 6px; overflow: hidden; background: var(--panel-2); color: var(--text); text-decoration: none; }
+@media (hover: hover) { .cm-lineup:hover .cm-lineup-t { color: #FFFFFF; } }
+.lineup-mini { display: block; width: 100%; height: auto; aspect-ratio: 105 / 68; }
+.lineup-mini .lm-name { fill: #E9EDF3; paint-order: stroke; stroke: #0A0B0D; stroke-width: .9px; stroke-linejoin: round; }
+.cm-lineup-t { display: flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: 13px; color: var(--muted); }
+.cm-lineup-t svg { flex: none; }
+.cm-lineup-t > span { overflow-wrap: anywhere; }
 .cm-acts { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .cm-acts .btn { padding: 0 !important; min-height: 36px; }
 .cm.me .btn-text { color: #CFE0FF; }

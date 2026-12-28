@@ -5,14 +5,21 @@ import { useState, type ReactNode } from "react";
 import { useLeave, useLeaveGuard } from "./back-button";
 import { deleteMessage, editMessage, setPinned, type LineupRow, type Message } from "@/lib/api";
 import { canDeleteMessage, canEditMessage, kindLabel, relativeTime, type Thread } from "@/lib/chat";
+import { FORMATIONS } from "@/lib/config";
+import { findFormation } from "@/lib/lineup";
+import { teamFormations } from "@/lib/more-formations";
 import { message as statusMessage } from "@/lib/status";
+import { useTeamView } from "@/lib/team";
 import { ConfirmButton } from "./confirm-button";
 import { Avatar, CaptainBadge, ErrorBox, RoleBadge, useToast } from "./ui";
 import { Icon } from "./icons";
+import { LineupMini } from "./lineup-mini";
 import type { Badge } from "@/lib/roster";
 
 /** 發言的人：名字和標籤（管理員、隊長、副隊長）。 */
 export type Speaker = { name: string; coach: boolean; badge: Badge };
+
+const SHAPES = teamFormations(FORMATIONS);
 
 function Row({ m, teamId, myUserId, isCoach, speaker, lineups, now, onChanged, isReply }: {
   m: Message; teamId: string; myUserId: string; isCoach: boolean; speaker: (userId: string) => Speaker;
@@ -29,7 +36,9 @@ function Row({ m, teamId, myUserId, isCoach, speaker, lineups, now, onChanged, i
 
   const who = m.author_id ? speaker(m.author_id) : { name: "（已離開的成員）", coach: false, badge: null };
   const mine = m.author_id === myUserId;
+  const v = useTeamView();
   const lineup = m.lineup_id ? lineups.find((l) => l.id === m.lineup_id) ?? null : null;
+  const shape = lineup ? findFormation(SHAPES, lineup.size, lineup.formation) : undefined;
   const label = kindLabel(m.kind);
 
   const saveEdit = async () => {
@@ -81,8 +90,9 @@ function Row({ m, teamId, myUserId, isCoach, speaker, lineups, now, onChanged, i
       )}
 
       {lineup && !editing && (
-        <Link className="pill" href={`/t/${teamId}/lineup?open=${lineup.id}`} style={{ alignSelf: "flex-start" }}>
-          <Icon name="lineup" size={16} />{lineup.name || "（未命名）"} · {lineup.size} 人制 {lineup.formation}
+        <Link className="cm-lineup" href={`/t/${teamId}/lineup?open=${lineup.id}`}>
+          {shape && <LineupMini formation={shape} picks={lineup.picks} players={v.players} />}
+          <span className="cm-lineup-t"><Icon name="lineup" size={16} /><span>{lineup.name || "（未命名）"} · {lineup.size} 人制 {lineup.formation}</span></span>
         </Link>
       )}
 
