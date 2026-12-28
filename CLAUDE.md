@@ -42,7 +42,7 @@ infra/charts/              style.py 深色配色、radar.py（Plotly 雷達圖�
 infra/ui/                  theme.py（CSS、圖例）、common.py（共用）、pages/（home 首頁、overview 能力總覽、player、compare、leaderboard、lineup、matches、coach 教練專區）
 web/                       v2.2 Next.js 網站（Tools shell，TypeScript）：瀏覽器直接連 Supabase（supabase-js），動作呼叫資料庫函式
   app/                     頁面：首頁、login、join、teams（選球隊）、settings、t/[teamId]/（我的、home、players、players/[playerId]、form 能力表、claim、coach 管理專區、lineup/matches/practice 即將推出）；v2.2.1：consent（同意頁）、privacy、terms、contact、api/contact/route.ts（伺服器端，轉發到 Discord）；v2.9：feedback（我的回饋、回饋管理）
-  components/              共用元件：ui.tsx（雷達圖＋滑鼠移上去顯示分數、標籤、KPI、提示訊息、頁尾）、anim.tsx（useTween、AnimatedNumber：圖表動畫，尊重「減少動態效果」）、line-chart.tsx（生涯趨勢折線圖）、career.tsx（球員報告的生涯分頁）、shell.tsx（側邊欄）、feedback.tsx（v2.9 右下角回饋按鈕、回饋表單、側邊欄數字）、add-to-calendar.tsx（.ics 下載）、guard.tsx（RequireLogin：要登入＋同意最新政策）、doc.tsx（政策頁版面）、position-picker.tsx…
+  components/              共用元件：motion-kit.ts、motion.tsx（v3.3.2 共用動畫）、score-slider.tsx（能力表滑桿）、team-layout.tsx（球隊頁外層）、ui.tsx（雷達圖＋滑鼠移上去顯示分數、標籤、KPI、提示訊息、頁尾）、anim.tsx（useTween、AnimatedNumber：圖表動畫，尊重「減少動態效果」）、line-chart.tsx（生涯趨勢折線圖）、career.tsx（球員報告的生涯分頁）、shell.tsx（側邊欄）、feedback.tsx（v2.9 右下角回饋按鈕、回饋表單、側邊欄數字）、add-to-calendar.tsx（.ics 下載）、guard.tsx（RequireLogin：要登入＋同意最新政策）、doc.tsx（政策頁版面）、position-picker.tsx…
   lib/                     calendar.ts、practices.ts、practice-import.ts（v2.7 練習月曆、固定練習展開、AI 匯入的指令與解析）、rating.ts（= domain/rating.py 的 TS 版，純計算）、teamview.ts、todos.ts、positions.ts、career.ts（生涯時間線）、compare.ts（同位置平均、進步退步）、anim.ts（緩動、插值）、roster.ts（名單檢查：背號、隊長不重複）、progress.ts（v2.8 賽季進步：每季取最後一份、進退步、全隊排行）、attendance-rate.ts（出席率：比賽／練習分開，請假不算分母，沒回覆算沒到）、seasons.ts（同一個 lineage 的賽季分組）、feedback.ts（v2.9 裝置名稱、回饋狀態、未讀回覆）、ics.ts（v2.9 加到日曆）、browser-notice.ts（v2.9 不是 iOS Safari 時的提醒）（純計算）；api.ts（所有 Supabase 查詢與 rpc）、policies.ts（POLICY_VERSION、網站管理員、資料存放地區）、status.ts（狀態訊息，跟 backend/accounts.py 一樣）、auth.tsx、team.tsx
   lib/config.json          由 config/settings.toml 產生：py web/scripts/sync_config.py（不要手改）
   tests/                   node --test 的計算測試（npm test）
@@ -52,7 +52,7 @@ config/settings.toml       能力分類、表單欄位、位置適合度權重�
 config/formations.toml     11 人制、8 人制陣型（位置、座標）
 config/performance.toml    比賽表現評分的維度與各位置權重（v4 才用）
 analysis/                  v3.0 run_job.py（Colab 跑品質檢查＋v3.1 追蹤、回報網站）、eval_tracking.py（v3.1 跟 MOT 標準答案打分數）、follow_eval.py（v3.2 新舊編號比一比）、potato_v3.ipynb（Colab 筆記本，進 repo 前清掉輸出）＋ import_match_csv.py
-tests/                     test_architecture.py（分層規則）、test_layers.py、test_lineup_ranking.py、test_v13.py、test_v14.py、test_v20.py、test_v21.py、test_v22.py（網站和資料庫對得起來）、test_v221.py（政策、同意、刪帳號、安全標頭）、test_v23.py（生涯、雷達切換、同位置比較、動畫）
+tests/                     test_architecture.py（分層規則）、test_layers.py、test_lineup_ranking.py、test_v13.py、test_v14.py、test_v20.py、test_v21.py、test_v22.py（網站和資料庫對得起來）、test_v221.py（政策、同意、刪帳號、安全標頭）、test_v23.py（生涯、雷達切換、同位置比較、動畫）、test_v332_motion.py（換頁速度、共用動畫）
 docs/PROJECT_PLAN.md       軟工專題規劃
 docs/SPEC.md               產品規格與版本規劃
 docs/V2_SETUP.md           v2 上線步驟（建表、權限測試、匯入、啟動後端）
@@ -73,22 +73,36 @@ docs/V3_1_SETUP.md         v3.1 上線步驟（0017、Colab GPU 追蹤、SoccerT
 docs/V3_1_1_SETUP.md       v3.1.1 上線步驟（0018、片段合併、網站修正工具）
 docs/V3_1_2_SETUP.md       v3.1.2 上線步驟（0019、人像小圖、政策重新同意）
 docs/V3_2_SETUP.md         v3.2 上線步驟（影片＋即時球場圖、點場地、新的編號方法；沒有 migration）
+docs/V3_3_2_SETUP.md       v3.3.2 上線步驟（Gmail 寄信、Cloudflare 機器人檢查、寄信上限、信的內容；順序不能換）
 docs/SECURITY.md           金鑰保管、換金鑰、個資外洩處理順序
 docs/SECURITY_REVIEW.md    v2.10 資安檢查報告（OWASP 對照、分級、修了什麼、以後每版要做的）
+docs/MISTAKES.md           犯過的錯（開工前先看）
 docs/HANDOFF.md            交接說明：上一版做了什麼、下一版要做什麼、環境的坑（新工作階段先讀它）
 ```
 
-## UI 風格（v2.11 起：C「戰情室」）
+## UI 風格（v3.3 起：新外觀）
 
-- 示範稿：使用者的 Design 畫布「Potato 視覺改版示範」的 C 那一排；參考網站 FotMob、Sofascore。
-- 顏色：背景 #0B1220、區塊 #111A2B（**不加框線**）、分隔線 #1F2B42、主按鈕藍 #3B82F6、強調藍 #60A5FA、提醒橘 #F59E0B；圖表兩個系列藍 #60A5FA／橘 #F59E0B，全隊平均灰色虛線。位置三線顏色進攻紅 #F87171、中場綠 #4ADE80、防守黃 #FACC15；擅長綠、不擅長紅虛線、數據推薦藍 ★。
-- 字體（都用 `next/font`，打包在自己網站上，CSP 不用改）：標題 h1–h3 霞鶩文楷 TC、內文思源黑體、數字 Barlow Semi Condensed（`.num`、KPI）、Logo 的「Potato」Kaushan Script。
-- 少卡片：KPI 一律放在 `.kpis` 裡（合成一條、細線分格）；列表用分隔線，不要每列一張卡。圓角 10／16。
+- 樣式都在 `web/app/globals.css`，不用 Tailwind、shadcn。顏色、圓角、動畫秒數只用檔案最上面的變數，頁面裡不寫死色碼（球隊顏色、位置三線顏色例外）。取新的 class 名字前先 `grep`（曾經跟影片分析頁撞名）。
+- 顏色：接近黑的底、藍色主色 `--main`；**`--acc` 萊姆綠 = 重要顏色**，只給隊長／管理員標籤、還沒處理的提醒、選取中的人；`--vs` 橘 = 比較時的另一邊。勝綠、和灰、負紅。
+- 字體只有思源黑體；只有 Logo 的「Potato」是草寫（Kaushan Script）。
+- 層次：一塊裡只有一個最大的東西（首頁的對手 36px），同一組的東西靠近、不同組拉開；邊緣對齊；按鈕左右的空間 = 上下的兩倍，有圖示的那邊少一點；按鈕不加底線。任何寬度都不能左右捲動。
+- 共用元件（不要自己再做一份）：`Icon`（線條圖示）、`Glide`（選項列裡滑動的框，放在 `.seg`／`.tabs` 裡面）、`Select`（下拉選單，選單跟框一樣寬）、`Pop`（跳出視窗；`hold` = 關掉前先問）、`ConfirmButton`（刪除：跳出視窗，寫清楚要刪什麼）、`skeleton.tsx`（先出現灰色的版面，內容再淡入）、`SecretCode`（管理員碼，藏起來和打開一樣寬）、`claims.tsx`（同意後有 7 秒可以復原，時間到才送出）。
+- 組隊：球場在 `components/lineup-pitch.tsx`（人是 HTML 圖層不是 SVG，拖拉才不會卡；上面的字變了球場不能動）。選場上的人只幫場上的位置上色，選替補也是幫場上的位置上色。**多出來的陣型只放 `lib/more-formations.ts`**，不要放進 `config/formations.toml`：影片分析用那個檔案猜陣型。
+- **三個地方用同一個球場**（Evan 2026-12-28）：草地和白線只在 `web/lib/turf.ts`（`components/turf.tsx` 的 `Turf`、`ScoreBug`），球員圓圈、球、傳球線在 `components/live-pitch.tsx`；未登入首頁直接用 `LivePitch`，只是斜著放（`.tv-sheet`），影片分析和組隊從正上方看。只有顏色可以不一樣，不要再各畫一份。空心虛線圈 = 還不確定。
+- **Evan 2026-12-28 晚上看過 v3.3.2 後定的**：選單順序在 `shell.tsx` 的 `navItems`（首頁、我的、能力表、球員、練習、比賽、組隊、聊天室、影片分析、管理專區；管理專區用重要顏色）。聊天室最新的在最下面，輸入框固定在底部（這一頁沒有頁尾和回饋按鈕）。能力表：填完的類別條才變藍；雷達圖 `Radar` 的 `active` 會把正在填的那一項轉到最左邊、`grow` 拉分數時從圓心稍微放大（Evan 試過放很大，改回小的）、`live` 讓線和白點直接跟著滑桿。位置圖只有一份 `PositionMap`（圓圈，不要再畫範圍框）。組隊的球員選單是一整圈（`Ring`，選項平分一圈，評分在上面）。比賽的出席名單三組一定都在、我不在的那一組多留一格，改答案時下面不會動。 選位置一律在球場上點（`PositionPicker` = `PositionMap` 加 `onPick`，我的和能力表最後一步共用）；我的頁最上面按「編輯」改暱稱和給球隊的話，下面不再有另一塊編輯區。 能力表長條：有分數就是藍的（送出過再回來也是），按「全部重填」才變灰，只清分數；能力表沒有暱稱和給球隊的話（Evan 要拿掉，送出時把現在的值原樣帶過去）。聊天室附的陣容用 `components/lineup-mini.tsx` 畫小球場。**位置左右分開**：畫面用 `splitSides`／`joinSides`（`lib/positions.ts`），資料庫兩邊都選才寫「LB/RB」、只選一邊寫「LB」（不用 migration）；組隊的加分扣分看 `playsSlot`（= `domain/positions.py` 的 `plays_slot`）；適合度分不出左右，還是一組。 **儲存、送出一律用 `components/save-button.tsx`**（綠色，真的成功才 `flash()` 打勾；存完會關掉的表單先 `await flash()` 再關）；登入、下一步、開始分析這些不是儲存的維持藍色。聊天室置頂是 `components/pin-stack.tsx`（最新的在最前面、最下面，舊的從上面露出一條邊，越舊越暗越透明；剛置頂的從聊天裡的位置滑上來）。組隊的圓形選單：滑鼠移上去那一片變藍、從圓心往外變大（`.pc`），可以點的範圍是看不見的 `.hit`（不跟著變大，才不會閃）。頁尾用 sticky 推到每一頁最下面（外層至少一個畫面高）。捲到底的彈回在 `components/bounce.tsx`（只給 Windows／Linux 的滾輪；手機和 Mac 本來就會彈）：新頁面的外層要是 `.main`、`.page`、`.narrow` 或包著 `Footer`。登入、忘記密碼、選球隊用 `components/split.tsx`（剛好一整個畫面、只有球隊清單會捲；右邊的球場在 `lib/passing.ts`，藍隊一直傳球，沒有比分和時間；手機只留左邊）；Logo 一律用 `LogoLink`（登入後到選球隊 `/teams`）。
+- **聊天室置頂（Evan 2026-12-28）**：置頂的訊息在聊天裡留在原本的位置，最上面那一疊照發文時間疊（最新的訊息在最前面，不看哪一則比較晚置頂）；一次只有最前面那張會飛、而且飛在最上面，後面的只從前面那張的背後滑出滑進（`slip`、`ghost`），卡片不會互相穿過去，半路反悔就同一張掉頭；疊著的卡片是實心的、越後面越暗，不要改回半透明（疊在一起會透出來，很亂）；只放「原位不在畫面上」的：捲到原位，卡片縮成泡泡飛回去；離開畫面再浮上來。卡片跟聊天的訊息同一種樣子（自己的藍色、別人有頭像和標籤，不另外包框），打開、收起是最前面那張變形，其他幾則淡入淡出。位置只在版面變的時候量，飛的時候只動 transform 和 opacity，不要每一格量位置、不要用 clip-path 或 filter。規則在 `web/lib/pin-home.ts`（`atHome` 進出差 28 像素、`flightOf`），畫面 `components/pin-stack.tsx` 的 `fly`；改 `.pin-top`、`.cm-top` 的字級或留白要兩邊一起改，不然變形時字會跳。
+- 畫面上叫「公開陣容」（Evan 2026-12-28），不要寫「正式陣容」；資料庫的 `kind='official'` 不變。
+- **只有圖示的按鈕（Evan 2026-12-28）**：看圖就懂的動作（返回、編輯、刪除、置頂、回覆、複製、下載、分享、關閉、復原、排序、設定、登出）用 `components/icon-button.tsx` 的 `IconButton`／`IconLink`，刪除用 `ConfirmButton icon="trash"`：沒有底框、點的範圍 44×44、滑鼠停著時圖示照自己的意思動＋浮出名字、按下去彈一下＋散開一圈。主要動作和看圖猜不到的留文字。雷達圖外圍的名字（`.rl`）跟圖上的點一樣可以停、可以點，看到的那個變大變亮。登入和選球隊的球場左邊是曲線（`split.tsx` 的 `split-wave`），上下貼齊視窗；會動的球場傳球箭頭用半透明白（`LivePitch soft`），影片分析照舊用球隊顏色。
+- 影片分析：滑鼠停在影片上會放大（`components/magnifier.tsx`，只在瀏覽器畫，不存）；播到 AI 沒把握的地方會提醒球隊管理員（`lib/unsure.ts`）；球場圖角落的時間是**影片時間**，不是比賽時間。
+- 登入：沒登入就打開的網址先記在這個分頁（`lib/after-login.ts`），登入後回到那一頁。Google Drive 的允許跟登入網站是兩件事：用 Google 登入的人會先建議同一個帳號（`accountHint`），用 Email 登入的人自己選任何一個 Google 帳號。
+- **寄信和忘記密碼（v3.3.2）**：錯誤翻譯和連結格式在 `lib/auth-text.ts`，機器人檢查 `components/robot-check.tsx`（Cloudflare Turnstile，沒設定 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 就不出現）。會寄信或用密碼登入的呼叫都要帶 `captchaToken`，一個只能用一次（`tests/test_v332_email.py` 會檢查）。信裡的連結是 `/reset-password#t=…`、`/confirm-email#t=…`：放在 `#` 後面、按了才用掉；信的內容在 `supabase/templates/`，改了要自己貼到 Supabase。忘記密碼的回覆不能透露有沒有這個帳號（`resetReply`）。`EMAIL_WAIT_SECONDS` 要跟 Supabase 的設定一樣。
+- 影片的部分（球隊顏色、白球、GK／R／AR 標籤、虛線圈、`.live-wrap`）不跟著這裡的顏色改。
 - Logo：`components/ui.tsx` 的 `Logo`（`text` = 加「FOOTBALL ANALYSIS Potato」字樣）；球的圖是 `web/public/logo.png`（使用者提供的透明 PNG），favicon 是同一顆球裁緊的 `app/icon.png`（96×96，v3.2.2 起）。不畫手繪／插畫風元素。
 - **加到手機主畫面（v2.11.2）**：`app/manifest.ts`（產生 `/manifest.webmanifest`）、圖示 `public/icon-192.png`／`icon-512.png`／`icon-maskable-512.png`、iPhone 圖示 `app/apple-icon.png`（都從使用者的 Logo 原檔做，深色底）。教學視窗 `components/install-guide.tsx`（步驟和判斷在 `lib/install-guide.ts`）：側邊欄和設定頁有按鈕；第一次用手機登入自動跳一次（`fap.installGuideSeen`），有「有新功能」或瀏覽器提醒要跳時先讓它們。不做離線（v3.3 有一個只用來播 Drive 影片的 service worker）。
 - **側邊欄自己捲動（v2.11.3）**：`.sidebar` 固定 `100dvh` 高、`overflow-y: auto`、`overscroll-behavior: contain`；手機抽屜打開時 `shell.tsx` 會鎖住 `body` 捲動。側邊欄加東西不用擔心太長。
-- 樣式都在 `web/app/globals.css`；不用 Tailwind、shadcn。舊網站（Streamlit）已退役，`infra/charts/style.py` 不用跟著改。
-- **動畫**：圖表用 `components/anim.tsx` 的 `useTween`，捲到才播用 Motion 的 `useInView(ref, { once: true })`（`Bar`、`Radar` 的寫法）；其他動畫用 Motion（`motion/react`）。整站包在 `app/providers.tsx` 的 `<MotionConfig reducedMotion="user">` 裡，**Motion 只動 transform（x、y、scale、rotate）**，這樣「減少動態效果」才會關掉（`cx`、`cy` 這類屬性動畫不會被關）。CSS 動畫一樣要加進 `@media (prefers-reduced-motion: reduce)`。
+- **共用的動畫零件（v3.3.2）**在 `components/motion-kit.ts`（不綁 React）和 `components/motion.tsx`，`app/providers.tsx` 的 `<Motions />` 整站生效：換頁的灰框和淡入、按鈕彈一下、`<details>` 平順展開。頁面自己要接的：會變長變短的清單用 `FlowList`（每列要有 key）、分頁內容用 `Swap`、會變的人數用 `Bump`、數字用 `AnimatedNumber` 並給 `id`（回到同一頁不重跑）。讀取中的畫面一定要用 `skeleton.tsx`（換成內容時才會接著淡入）。底框滑動用 `slidingBox`（三片拼成、只動 transform），不要改回 `clip-path`。
+- **換頁要馬上有反應（v3.3.2）**：`/t/[teamId]` 底下是靜態的空外殼，每一層 `[參數]` 資料夾的 `layout.tsx` 都要有 `generateStaticParams`（`tests/test_v332_motion.py` 會檢查），頁面不能在伺服器讀資料；選單和清單的連結加 `prefetch`。看過的球隊和聊天室記在 `lib/memo.ts`（只在記憶體，鑰匙要包含 userId，登出時 `forgetAll()`）。
+- **動畫**：按下去 160ms、換選項 240ms、移動位置 280ms；只動 transform／translate／scale／opacity／clip-path，不動大小和位置，選到的框不能變大變小。圖表用 `components/anim.tsx` 的 `useTween`，捲到才播用 Motion 的 `useInView(ref, { once: true })`（`Bar`、`Radar` 的寫法）；其他動畫用 Motion（`motion/react`）。整站包在 `app/providers.tsx` 的 `<MotionConfig reducedMotion="user">` 裡，**Motion 只動 transform（x、y、scale、rotate）**，這樣「減少動態效果」才會關掉（`cx`、`cy` 這類屬性動畫不會被關）。CSS 動畫一樣要加進 `@media (prefers-reduced-motion: reduce)`。
 
 ## 常用指令（Windows，用 `py`，不是 `python`）
 
@@ -160,6 +174,8 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - 球場座標系統：105×68 公尺，進攻方向朝右（x 大 = 進攻方向），SVG 的 y 軸是往下的，畫的時候要用 `W - y` 反過來。
 
 ## 版本交接規則
+
+**版本和分支的名字只用數字**（Evan 2026-12-28）：`v3.3.1`，不要 `v3.3-ui`；做了什麼寫在說明裡。
 
 **什麼時候寫交接說明（`docs/HANDOFF.md`，整份覆蓋）**
 - 小版本完成：第二個數字變了（v2.3 → v2.4），上線、打好標籤之後。
@@ -237,6 +253,8 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 
 ## 下一步（2026-12-26）
 
+- **v3.3.2 寄信、忘記密碼、機器人檢查（`v3.3.2` 分支，從 `v3.3.1` 的 `034f0a6` 分出來，還沒合併）**：沒有 migration，政策有改（Gmail、Cloudflare），跟 v3.3 一起上線大家只要重新同意一次。上線後照 `docs/V3_3_2_SETUP.md` 的順序設定；**先上線、再打開 Supabase 的機器人檢查**，反過來 Email 登入會壞掉。
+- **v3.3 新外觀（`v3.3.1` 分支，從 `v3.3` 的 `6193cb3` 分出來，還沒合併）**：每一頁換成示範稿的樣子和動畫，沒有 migration、沒有改政策。等 Evan 用電腦和 iPhone 試過、說可以，再合併進 `v3.3` 一起上線。之後再做：自己上傳照片（要儲存空間、migration、改政策）、進球者（要 migration）。
 - v3.2.2（小修）：已上線（2026-12-27）。瀏覽器分頁圖示換成馬鈴薯足球 `web/app/icon.png`，沒有 migration。
 - **v3.2 已上線（2026-12-26 合併到 main，沒有 migration，下一個還是 0022）**：影片＋即時球場圖、球場圖上寫名字、主審和邊審、選隊伍的球衣顏色、新的編號方法（三支平均 HOTA 51.7%、每場要修約 4,167 次、偵測率 89.8%）。使用者要打標籤 `v3.2`。**下一版 v3.3：在網站上傳影片、用雲端 GPU 分析**（`v3.3` 分支進行中，使用者 12-25 選的；SPEC 原本的 v3.3 事件偵測往後排），見 `docs/HANDOFF.md`。之後：全隊熱區圖。
 

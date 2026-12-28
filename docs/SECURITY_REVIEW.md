@@ -216,6 +216,14 @@
 - Google 驗證平台：OAuth 同意畫面要改成「正式版」（In production），並填隱私權政策網址（`/privacy`）；不然只有列出的測試使用者能按允許。
 - `MODAL_START_URL`、`MODAL_KEY`、`MODAL_SECRET`、`NEXT_PUBLIC_GOOGLE_CLIENT_ID` 要等新政策上線才放 Vercel。
 
+## v3.3.2：寄信、忘記密碼、機器人檢查（2026-12-28）
+
+- 限制都由 Supabase 執行（網站的倒數只是先說）：機器人檢查、每個 IP、每個人、整個網站每小時的寄信上限。數字和步驟在 `docs/V3_3_2_SETUP.md`。
+- CSP 只有設定了 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 才多 `https://challenges.cloudflare.com`（`script-src`、`frame-src`）。Turnstile 的 Secret key、Gmail 的應用程式密碼只填在 Supabase，不進 repo、不放 Vercel。
+- 信裡的連結把 token 放在 `#` 後面，不會送到網站主機；按下按鈕才用掉；1 小時到期、只能用一次。換密碼後其他裝置都登出。
+- 忘記密碼的畫面不管有沒有帳號都說一樣的話（只擋得到畫面；直接呼叫 Supabase 的情況由機器人檢查和次數限制處理）。
+- 新的外部服務：Cloudflare（IP、瀏覽器資訊）、Gmail（收信人的 Email 和信的內容），已寫進隱私權政策。
+
 ## 以後每一版要做的
 
 - 新資料表：開 RLS、在 migration 收回 anon、明確 grant 給 authenticated；屬於球隊的掛 `season_guard`；決定要不要放進 `export_my_data`（`tests/test_v210.py` 會擋）。

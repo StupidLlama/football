@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from domain.positions import has_position, same_position
+from domain.positions import has_position, plays_slot, same_position
 from infra import config
 from stats.lineup import auto_lineup
 
@@ -27,13 +27,19 @@ def test_same_position_matches_web_rule():
     assert has_position("LB， ST", "LB/RB") and has_position(["RW"], "LW/RW") and not has_position("", "GK")
 
 
-def test_self_rated_lb_counts_for_lb_rb_slot():
+def test_left_and_right_are_separate():
+    assert plays_slot("LB", "LB", "LB/RB") and not plays_slot("LB", "RB", "LB/RB")
+    assert plays_slot("LB/RB", "LB", "LB/RB") and plays_slot("LB/RB", "RB", "LB/RB")
+    assert plays_slot("CB", "LCB", "CB") and not plays_slot("LWB", "LB", "LB/RB")
+
+
+def test_self_rated_lb_gets_the_left_slot():
     f = next(x for x in config.formations() if x.size == 8 and x.name == "3-3-1")
     base = {k: 3 for k in R.ability_keys}
     a = {**base, "name": "A", "good_positions": "LB", "bad_positions": ""}
     b = {**base, "name": "B", "good_positions": "", "bad_positions": ""}
     lu = auto_lineup([a, b], f, R)
-    assert next(o for o in lu.starters if o.name == "A").slot in ("LB", "RB")
+    assert next(o for o in lu.starters if o.name == "A").slot == "LB"
 
 
 def test_web_config_has_lineup_and_formations():

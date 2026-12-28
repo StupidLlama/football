@@ -29,6 +29,10 @@ const rosterFields = (f: RosterInput) => ({ name: f.name.trim(), jersey_number: 
 export const editRoster = (player: string, f: RosterInput): Change => (d) =>
   ({ ...d, players: d.players.map((p) => (p.id === player ? { ...p, ...rosterFields(f) } : p)) });
 
+/** 我改自己的暱稱、話、位置、弱腳。 */
+export const editMine = (player: string, f: Partial<Pick<TeamData["players"][number], "nickname" | "message" | "good_positions" | "bad_positions" | "weak_side">>): Change => (d) =>
+  ({ ...d, players: d.players.map((p) => (p.id === player ? { ...p, ...f } : p)) });
+
 export const removeFromRoster = (player: string): Change => (d) =>
   ({ ...d, players: d.players.filter((p) => p.id !== player) });
 

@@ -18,6 +18,13 @@ def same_position(a: str, b: str) -> bool:
     return any(x in pb for x in pa)
 
 
+def plays_slot(positions, code: str, role: str) -> bool:
+    """自評的位置清單裡有沒有陣型的這一格。左右分開：只選「LB」的人不算「RB」那一格；
+    「LB/RB」（兩邊都選）兩格都算。跟網站 web/lib/rating.ts 的 playsSlot 一樣。"""
+    sided = "/" in role and code in role.split("/")
+    return any(same_position(p, code if sided else role) for p in split_positions(positions))
+
+
 def has_position(positions, role: str) -> bool:
     """自評的位置清單裡有沒有 role（用 same_position 比對）。"""
     return any(same_position(p, role) for p in split_positions(positions))

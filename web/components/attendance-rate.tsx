@@ -23,7 +23,7 @@ export function AttendanceRateCard({ playerId, title = "出席率" }: { playerId
   const m = matchRate(playerId, v.data.matches, v.data.attendance, now);
   const p = practiceRate(playerId, v.data.practices, v.data.practiceAttendance, now);
   return (
-    <section className="panel" style={{ padding: "12px 16px" }} aria-labelledby={`rate-${playerId}`}>
+    <section className="panel"  aria-labelledby={`rate-${playerId}`}>
       <h2 id={`rate-${playerId}`} style={{ margin: "0 0 8px", fontSize: 18 }}>{title}<span className="faint" style={{ fontSize: 13, fontWeight: 400, marginLeft: 8 }}>{v.data.team.season ?? "這一季"}</span></h2>
       <div className="kpis">
         <RateKpi label="比賽出席率" r={m} />

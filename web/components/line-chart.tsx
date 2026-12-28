@@ -37,17 +37,17 @@ export function LineChart({ xLabels, xShort, xSub, series, min = 1, max = 5, lab
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} style={{ width: "100%", height: "auto", display: "block", overflow: "visible" }}>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={L} x2={W - R + 8} y1={y(t)} y2={y(t)} stroke="#22304A" strokeWidth={1} />
-            <text x={L - 10} y={y(t)} fill="#8A97AD" fontSize={fs} textAnchor="end" dominantBaseline="middle">{t}</text>
+            <line x1={L} x2={W - R + 8} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={1} />
+            <text x={L - 10} y={y(t)} fill="var(--faint)" fontSize={fs} textAnchor="end" dominantBaseline="middle">{t}</text>
           </g>
         ))}
         {labels.map((lab, i) => (
           <g key={i}>
-            <text x={x(i)} y={H - B + 20} fill={hover === i ? "#FFFFFF" : "#B6C2D6"} fontSize={fs} textAnchor="middle">{lab}</text>
-            {xSub?.[i] && <text x={x(i)} y={H - B + 36} fill="#8A97AD" fontSize={fs - 1} textAnchor="middle">{xSub[i]}</text>}
+            <text x={x(i)} y={H - B + 20} fill={hover === i ? "#FFFFFF" : "var(--muted)"} fontSize={fs} textAnchor="middle">{lab}</text>
+            {xSub?.[i] && <text x={x(i)} y={H - B + 36} fill="var(--faint)" fontSize={fs - 1} textAnchor="middle">{xSub[i]}</text>}
           </g>
         ))}
-        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="#4A5A7A" strokeWidth={1} />}
+        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="var(--line-2)" strokeWidth={1} />}
         <g key={drawKey}>
           {series.map((s, si) => {
             const pts = s.values.map((v, i) => (v === null ? null : [x(i), y(v)] as const)).filter((p): p is readonly [number, number] => !!p);
@@ -58,15 +58,15 @@ export function LineChart({ xLabels, xShort, xSub, series, min = 1, max = 5, lab
               <g key={s.key}>
                 {pts.length > 1 && (
                   <path d={d} pathLength={1} className="line-draw" fill="none" stroke={s.color} strokeWidth={s.width ?? 2}
-                    strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${si * 0.08}s` }} />
+                    strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${si * 0.05}s` }} />
                 )}
                 {s.values.map((v, i) => v === null ? null : (
-                  <circle key={i} cx={x(i)} cy={y(v)} r={hover === i ? 5.5 : 4} fill={s.color} stroke="#131C2E" strokeWidth={2}
+                  <circle key={i} cx={x(i)} cy={y(v)} r={hover === i ? 5.5 : 4} fill={s.color} stroke="var(--panel-2)" strokeWidth={2}
                     className="pop-in" style={{ animationDelay: `${(i * stepDelay + si * 0.08).toFixed(2)}s` }} />
                 ))}
                 {/* 線尾直接標名字（不用只靠顏色分辨） */}
-                <text x={last[0] + 10} y={last[1]} fill="#B6C2D6" fontSize={fs} dominantBaseline="middle" className="fade-up"
-                  style={{ animationDelay: `${(0.8 + si * 0.08).toFixed(2)}s` }}>{s.name}</text>
+                <text x={last[0] + 10} y={last[1]} fill="var(--muted)" fontSize={fs} dominantBaseline="middle" className="fade-up"
+                  style={{ animationDelay: `${(0.24 + si * 0.08).toFixed(2)}s` }}>{s.name}</text>
               </g>
             );
           })}

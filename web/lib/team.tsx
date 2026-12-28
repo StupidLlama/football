@@ -5,8 +5,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { getTeamData, type TeamData } from "./api";
 import { useAuth } from "./auth";
 import { RULES } from "./config";
+import { recall, remember } from "./memo";
 import { inOrder, withPending, type Change, type Pending } from "./optimistic";
 import { needsConsent } from "./policies";
+import { agreedHere, rememberPolicy } from "./policy-memo";
 import type { RpcResult } from "./status";
 import { buildTeamView, type TeamView } from "./teamview";
 
@@ -23,10 +25,15 @@ const Ctx = createContext<TeamCtx | null>(null);
 export function TeamProvider({ teamId, children }: { teamId: string; children: ReactNode }) {
   const { userId, profile } = useAuth();
   // 同意過目前的政策就先開始讀，不用等「我的球隊」清單；還沒同意的人什麼都不讀
-  const allowed = !!profile && profile.user_id === userId && !needsConsent(profile.policy_version);
-  const [data, setData] = useState<TeamData | null>(null);
+  const mine = profile?.user_id === userId ? profile : null;
+  const allowed = mine ? !needsConsent(mine.policy_version) : agreedHere(userId);
+  useEffect(() => { if (mine) rememberPolicy(mine.user_id, mine.policy_version); }, [mine]);
+  // 剛剛看過這一隊（例如從設定頁回來）：先顯示剛剛的資料，背後重讀
+  const memo = `team ${userId} ${teamId}`;
+  const [data, setData] = useState<TeamData | null>(() => (allowed ? recall<TeamData>(memo) : null));
+  useEffect(() => { if (data && userId && data.team.id === teamId) remember(memo, data); }, [data, memo, userId, teamId]);
   const [pending, setPending] = useState<Pending[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!data);
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
   const newest = useRef(0);       // 最後開始的那一次讀取；比較早的晚回來就不要用
@@ -42,6 +49,7 @@ export function TeamProvider({ teamId, children }: { teamId: string; children: R
     try {
       const d = await getTeamData(teamId, userId);
       if (mine !== newest.current) return;
+      if (!d) remember(memo, null);
       setData(d); setMissing(!d); setError("");
     } catch (e) {
       if (mine === newest.current) setError(e instanceof Error ? e.message : String(e));
@@ -49,7 +57,7 @@ export function TeamProvider({ teamId, children }: { teamId: string; children: R
       reading.current--;
       if (mine === newest.current) setLoading(false);
     }
-  }, [teamId, userId]);
+  }, [teamId, userId, memo]);
 
   /** 等到最新的資料真的放上畫面才算完（中途又有人重讀，就等那一次）。 */
   const reload = useCallback(async () => {
@@ -58,11 +66,12 @@ export function TeamProvider({ teamId, children }: { teamId: string; children: R
   }, [read]);
 
   useEffect(() => {
-    setData(null); setPending([]); setMissing(false); setError(""); setLoading(true);
+    const before = allowed ? recall<TeamData>(memo) : null;
+    setData(before); setPending([]); setMissing(false); setError(""); setLoading(!before);
     if (!allowed) return;
     void reload();
     return () => { newest.current++; };      // 換球隊、登出：還在路上的舊資料不要用
-  }, [reload, allowed]);
+  }, [reload, allowed, memo]);
 
   const patch = useCallback((change: Change) => {
     setData((d) => (d?.team.id === teamId ? change(d) : d));

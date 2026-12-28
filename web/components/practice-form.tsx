@@ -2,6 +2,7 @@
 // 新增／編輯一次練習（球隊管理員）：日期、開始和結束時間、集合時間、地點、標題、內容、備註。
 // 手機上：欄位都是原生的日期、時間選擇器，一個一個點就好。
 import { useState, type FormEvent } from "react";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { savePractice, type Practice } from "@/lib/api";
 import { dayOf } from "@/lib/calendar";
 import { announceText, hhmm, practiceDay } from "@/lib/practices";
@@ -30,6 +31,7 @@ export function PracticeForm({ teamId, practice, day, lastLocation, onSaved, onC
   const [notify, setNotify] = useState<Notify>(NO_NOTIFY);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const dirty = useDirty([date, start, end, meet, location, title, content, note, notify]);
   const { leave, dialog } = useLeave(dirty, onCancel);
 
@@ -49,7 +51,7 @@ export function PracticeForm({ teamId, practice, day, lastLocation, onSaved, onC
         team: teamId, practice: practice?.id ?? null, startsAt: row.starts_at, endsAt: row.ends_at, meetAt: row.meet_at,
         location: row.location, title: row.title, content: row.content, note: row.note, ...notifyArgs(notify),
       });
-      if (r.status === "ok" && r.id) onSaved(r.id, notifyDone(r, notify), date);
+      if (r.status === "ok" && r.id) { await flash(); onSaved(r.id, notifyDone(r, notify), date); }
       else setError(message(r));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -82,7 +84,7 @@ export function PracticeForm({ teamId, practice, day, lastLocation, onSaved, onC
       <label className="label">備註（選填）<input className="field" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} /></label>
       <NotifyBoxes teamId={teamId} value={notify} defaultText={defaultText} onChange={setNotify} />
       <div className="chips">
-        <button type="submit" className="btn btn-main" disabled={busy}>{busy ? "儲存中…" : practice ? "儲存" : "建立練習"}</button>
+        <SaveButton label={practice ? "儲存" : "建立練習"} doneLabel={practice ? "已儲存" : "已建立"} busy={busy} saved={saved} />
         <button type="button" className="btn btn-line" onClick={leave} disabled={busy}>取消</button>
       </div>
     </form>

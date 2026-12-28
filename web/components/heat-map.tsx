@@ -70,7 +70,7 @@ export function HeatMap({ head, paints, size, spots, our, people, selected, time
         <PitchBase size={size} label={`${name}的熱區圖，越亮的地方待越久`}>
           {src && <image href={src} x={0} y={0} width={size.length} height={size.width} preserveAspectRatio="none" pointerEvents="none" />}
           {right !== null && (
-            <text x={size.length / 2} y={-1.4} textAnchor="middle" fontSize="3" fill="#E9EDF3">{right ? "進攻方向 →" : "← 進攻方向"}</text>
+            <text x={size.length / 2} y={-1.4} textAnchor="middle" fontSize="3" fill="#ECEEF1">{right ? "進攻方向 →" : "← 進攻方向"}</text>
           )}
           {spot && <rect x={spot.x - 5} y={size.width - spot.y - 5} width={10} height={10} fill="none" stroke="#FFFFFF" strokeWidth="0.4" pointerEvents="none" />}
           <rect width={size.length} height={size.width} fill="transparent" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setSpot(null)} />

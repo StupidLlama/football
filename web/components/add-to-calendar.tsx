@@ -3,10 +3,13 @@
 // 不經過伺服器、不需要日曆權限。v2.11：Android 的單一行程多一個「加到 Google 日曆」連結（.ics 在 Android 要多一步）。
 import { useEffect, useState } from "react";
 import { buildIcs, googleCalendarUrl, icsFileName, type CalEvent } from "@/lib/ics";
+import { Icon } from "./icons";
 import { useToast } from "./ui";
 
-export function AddToCalendar({ events, calName, fileName, label = "加到日曆", small = true }: {
+export function AddToCalendar({ events, calName, fileName, label = "加到日曆", small = true, text = false }: {
   events: CalEvent[]; calName: string; fileName: string; label?: string; small?: boolean;
+  /** 只有字、沒有底色（放在別的按鈕旁邊） */
+  text?: boolean;
 }) {
   const say = useToast();
   const [android, setAndroid] = useState(false);
@@ -24,10 +27,10 @@ export function AddToCalendar({ events, calName, fileName, label = "加到日曆
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
     say(events.length > 1 ? `已下載 ${events.length} 個行程，打開檔案就能加到日曆` : "已下載，打開檔案就能加到日曆");
   };
-  const cls = `btn btn-line${small ? " btn-sm" : ""}`;
+  const cls = `btn ${text ? "btn-text" : "btn-line"}${small ? " btn-sm" : ""}`;
   const button = (
     <button type="button" className={cls} onClick={download}>
-      <span aria-hidden="true">📅 </span>{label}
+      <Icon name="matches" size={18} />{label}
     </button>
   );
   if (!android || events.length !== 1) return button;

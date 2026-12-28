@@ -1,12 +1,14 @@
 "use client";
-// 練習月曆：一個月一頁，整週整週排。練習用青綠、本隊比賽用橘（比賽不能在這裡改，點了看詳細再跳到比賽頁）。
+// 練習月曆：一個月一頁，整週整週排。練習用藍色、本隊比賽用萊姆綠（比賽不能在這裡改，點了看詳細再跳到比賽頁）。
 //   電腦：滑鼠移上去（或鍵盤聚焦）顯示小卡，點日期在旁邊展開完整內容
 //   手機（沒有 hover）：格子太窄放不下字，改成小圓點，點日期看詳細
+import { IconButton } from "./icon-button";
 import { useMemo } from "react";
 import type { PracticeAttendance } from "@/lib/api";
 import { dayLabel, monthGrid, monthLabel, shiftMonth, weekHeader } from "@/lib/calendar";
 import { answerOfPractice, hhmm, practiceCounts, timeRange, titleOf, type DayItems } from "@/lib/practices";
 import { kickoffLabel } from "@/lib/matches";
+import { Swap } from "./motion";
 
 type Props = {
   year: number; month: number; today: string; selected: string | null;
@@ -27,10 +29,10 @@ export function PracticeCalendar({ year, month, today, selected, items, attendan
   return (
     <div className="panel pad stack" style={{ gap: 12 }}>
       <div className="cal-head">
-        <div className="chips">
-          <button type="button" className="btn btn-line btn-sm" aria-label="上個月" onClick={() => onMonth(prev.year, prev.month)}>‹</button>
+        <div className="chips" style={{ gap: 0, flexWrap: "nowrap" }}>
+          <IconButton icon="back" say="上個月" onClick={() => onMonth(prev.year, prev.month)} />
           <h2 className="cal-title" aria-live="polite">{monthLabel(year, month)}</h2>
-          <button type="button" className="btn btn-line btn-sm" aria-label="下個月" onClick={() => onMonth(next.year, next.month)}>›</button>
+          <IconButton icon="next" say="下個月" onClick={() => onMonth(next.year, next.month)} />
         </div>
         <button type="button" className="btn btn-line btn-sm" onClick={() => { const d = today.split("-").map(Number); onMonth(d[0], d[1]); onSelect(today); }}>
           今天
@@ -38,7 +40,7 @@ export function PracticeCalendar({ year, month, today, selected, items, attendan
       </div>
       <div className="cal-legend" aria-hidden="true"><span><i className="prac" />練習</span><span><i className="match" />本隊比賽</span></div>
 
-      <div className="cal-week" role="group" aria-label={monthLabel(year, month)}>
+      <Swap at={year * 12 + month}><div className="cal-week" role="group" aria-label={monthLabel(year, month)}>
         {weekHeader().map((w) => <div key={w} className="cal-wd" aria-hidden="true">{w}</div>)}
         {weeks.flat().map((c) => {
           const it = items.get(c.day);
@@ -92,7 +94,7 @@ export function PracticeCalendar({ year, month, today, selected, items, attendan
             </button>
           );
         })}
-      </div>
+      </div></Swap>
     </div>
   );
 }

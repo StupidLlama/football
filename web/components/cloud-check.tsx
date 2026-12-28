@@ -60,7 +60,7 @@ export function CloudCheckBox({ matchId }: { matchId: string }) {
           {rows.map((r) => (
             <li key={r.name} className={r.ok === null ? "" : r.ok ? "yes" : "no"}>
               <span aria-hidden>{r.ok === null ? "…" : r.ok ? "✓" : "✗"}</span>
-              <span>{r.name}{r.ok === false && r.why && <><br /><span style={{ color: "var(--orange)" }}>{r.why}</span></>}</span>
+              <span>{r.name}{r.ok === false && r.why && <><br /><span style={{ color: "var(--acc)" }}>{r.why}</span></>}</span>
             </li>
           ))}
         </ul>

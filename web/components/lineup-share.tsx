@@ -1,14 +1,21 @@
 "use client";
 // 組隊：分享連結（編輯頁的設定面板）和分享頁本體（/l/[token]，不用登入）。
+import { IconButton } from "./icon-button";
 import { useEffect, useState, type ReactNode } from "react";
 import { getSharedLineup, setLineupShare, type LineupRow, type SharedLineup } from "@/lib/api";
 import { findFormation, formationsOf, type Formation } from "@/lib/lineup";
+import { teamFormations } from "@/lib/more-formations";
 import { kickoffLabel } from "@/lib/matches";
 import { LINEUP_RULES } from "@/lib/config";
 import { message } from "@/lib/status";
-import { downloadPitchPng, Pitch, pitchSvgMarkup, type SlotLabel } from "@/components/lineup-pitch";
+import { downloadPitchPng, emptyKey, Pitch, pitchSvgMarkup, type Man, type Printed } from "@/components/lineup-pitch";
+import { Pop } from "@/components/pop";
+import { ConfirmButton } from "@/components/confirm-button";
 import { Loading } from "@/components/skeleton";
-import { ErrorBox, Logo, useToast } from "@/components/ui";
+import { ErrorBox, useToast } from "@/components/ui";
+import { LogoLink } from "./split";
+
+const FORMS = teamFormations(LINEUP_RULES.formations);
 
 function shareUrl(token: string): string {
   if (typeof window === "undefined") return `/l/${token}`;
@@ -16,8 +23,8 @@ function shareUrl(token: string): string {
 }
 
 /** 編輯頁的「分享」面板：開關、顯示名字、複製連結、重新產生、下載圖片。 */
-export function LineupShare({ row, labels, formation, onClose, onChanged }: {
-  row: LineupRow; labels: Record<string, SlotLabel | null>; formation: Formation; onClose: () => void; onChanged: () => void;
+export function LineupShare({ row, printed, formation, from, onClose, onChanged }: {
+  row: LineupRow; printed: Record<string, Printed | null>; formation: Formation; from: HTMLElement; onClose: () => void; onChanged: () => void;
 }) {
   const say = useToast();
   const [token, setToken] = useState<string | null>(row.share_token);
@@ -48,15 +55,15 @@ export function LineupShare({ row, labels, formation, onClose, onChanged }: {
     catch { say("複製失敗，請手動選取連結"); }
   };
 
-  const download = () => downloadPitchPng(pitchSvgMarkup(formation, labels, row.name || formation.name), `${row.name || "陣容"}.png`);
+  // 分享連結選了「不顯示名字」時，圖片也只有背號
+  const shown = !token || showNames ? printed : Object.fromEntries(Object.entries(printed).map(([c, m]) => [c, m && { ...m, name: "" }]));
+  const download = () => downloadPitchPng(pitchSvgMarkup(formation, shown, row.name || formation.name), `${row.name || "陣容"}.png`);
 
   return (
-    <div className="panel pad stack" style={{ gap: 12 }} role="dialog" aria-label="分享陣容">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <p style={{ margin: 0, fontWeight: 700 }}>分享陣容</p>
-        <button type="button" className="btn-text" onClick={onClose}>關閉</button>
-      </div>
-      <p className="faint" style={{ margin: 0, fontSize: 13 }}>
+    <Pop from={from} onClose={onClose} labelledBy="share-title" width={460}>{(close) => (
+    <div className="stack" style={{ gap: 14 }}>
+      <h2 id="share-title" style={{ margin: 0, fontSize: 20 }}>分享陣容</h2>
+      <p className="faint" style={{ margin: 0, fontSize: 14 }}>
         拿到連結的人都能看，不用登入；只會看到背號和位置，不會看到能力分數，也看不到是誰排的。
       </p>
       <div className="row" style={{ borderTop: 0, paddingTop: 0 }}>
@@ -71,20 +78,20 @@ export function LineupShare({ row, labels, formation, onClose, onChanged }: {
               aria-label="分享頁和圖片顯示名字" onClick={() => act(true, !showNames)} />
             <span>顯示名字（沒開只顯示背號）</span>
           </div>
-          <div className="field" style={{ display: "flex", alignItems: "center", gap: 8, overflow: "hidden" }}>
-            <span className="num" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", fontSize: 14 }}>{shareUrl(token)}</span>
-            <button type="button" className="btn btn-line btn-sm" onClick={copy}>複製</button>
+          <div className="field" style={{ display: "flex", alignItems: "center", gap: 8, paddingRight: 2 }}>
+            <span className="num" style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontSize: 14 }}>{shareUrl(token)}</span>
+            <IconButton icon="copy" say="複製連結" onClick={copy} />
           </div>
           <div className="chips">
-            <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => act(true, showNames, true)}>
-              重新產生連結（舊連結會失效）
-            </button>
-            <button type="button" className="btn btn-line btn-sm" onClick={() => act(false)} disabled={busy}>關閉分享</button>
+            <ConfirmButton safe label="換一個新連結" title="換一個新連結？" confirm="換新連結" className="btn btn-line btn-sm" disabled={busy}
+              onConfirm={() => act(true, showNames, true)} detail="舊的連結會馬上失效，已經傳出去的要重新傳。" />
           </div>
         </>
       )}
       <button type="button" className="btn btn-main btn-wide" onClick={download}>下載陣容圖片（PNG）</button>
+      <button type="button" className="btn btn-line btn-wide" onClick={() => close()}>關閉</button>
     </div>
+    )}</Pop>
   );
 }
 
@@ -105,24 +112,26 @@ export function SharedLineupView({ token }: { token: string }) {
     return <Centered><p className="status warn">這個連結找不到，可能已經被關閉或重新產生過了。</p></Centered>;
   }
 
-  const formation = findFormation(LINEUP_RULES.formations, data.size, data.formation) ?? formationsOf(LINEUP_RULES.formations, data.size)[0];
-  const labels: Record<string, SlotLabel | null> = {};
-  for (const [code, slot] of Object.entries(data.slots ?? {})) {
-    labels[code] = slot ? { number: slot.number, text: slot.name ?? "", tag: "none", rated: false } : null;
-  }
+  const formation = findFormation(FORMS, data.size, data.formation) ?? formationsOf(FORMS, data.size)[0];
+  const printed: Record<string, Printed | null> = Object.fromEntries(Object.entries(data.slots ?? {})
+    .map(([code, m]) => [code, m ? { number: m.number, name: m.name ?? "" } : null]));
+  const men: Man[] = formation.slots.map((s) => {
+    const m = printed[s.code];
+    return m ? { key: s.code, slot: s.code, ...m } : { key: emptyKey(s.code), slot: s.code, number: null, name: "" };
+  });
   const title = data.name || formation.name;
 
   return (
     <Centered>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}><Logo text /></div>
-      <h1 style={{ fontSize: 26, margin: "0 0 4px" }}>{title}</h1>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}><LogoLink size={32} /></div>
+      <h1 style={{ fontSize: 24, margin: "0 0 4px" }}>{title}</h1>
       <p className="faint" style={{ margin: "0 0 16px" }}>
         {data.team_name}{data.season ? `（${data.season}）` : ""} · {formation.name}
         {data.match && <> · vs {data.match.opponent} · {kickoffLabel(data.match.kickoff)}</>}
       </p>
-      <Pitch formation={formation} labels={labels} lockedSlots={new Set()} selectedSlot={null} onSlotClick={() => {}} />
+      <Pitch formation={formation} men={men} bench={false} />
       <button type="button" className="btn btn-main btn-wide" style={{ marginTop: 16 }}
-        onClick={() => downloadPitchPng(pitchSvgMarkup(formation, labels, title), `${title}.png`)}>
+        onClick={() => downloadPitchPng(pitchSvgMarkup(formation, printed, title), `${title}.png`)}>
         下載陣容圖片（PNG）
       </button>
       <p className="faint" style={{ marginTop: 16, fontSize: 13 }}>這個連結只能看，不能編輯。</p>

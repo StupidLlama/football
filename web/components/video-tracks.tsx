@@ -13,7 +13,7 @@ import type { Shirts } from "@/lib/team-color";
 import {
   clock, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, parseClock, screenArea, splitGuess, splitProblem, teamSides,
   thumbSrc, thumbsByTrack, trackLine,
-  type CrossQuestion, type OurSide, type SameQuestion, type VideoHint, type VideoThumb, type VideoTrack,
+  type CrossQuestion, type HintQuestion, type OurSide, type SameQuestion, type VideoHint, type VideoThumb, type VideoTrack,
 } from "@/lib/video";
 import { Kpi, useToast } from "./ui";
 
@@ -50,7 +50,7 @@ function useTeamShirts(sides: ReturnType<typeof teamSides>, pics: Map<number, Vi
 export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
   videoId: string; ourSide: OurSide | null;
   /** v3.2（v3.3 加球衣顏色）：編號、對應或「哪一隊是我們」一改就告訴上層（即時球場圖要用） */
-  onState?: (tracks: VideoTrack[], our: OurSide | null, shirts: Shirts) => void;
+  onState?: (tracks: VideoTrack[], our: OurSide | null, shirts: Shirts, questions: HintQuestion[]) => void;
   /** v3.2：數字一變就重讀編號（球場圖把場邊的人移走之後） */
   refresh?: number;
 }) {
@@ -81,7 +81,7 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
   const pics = useMemo(() => thumbsByTrack(thumbs), [thumbs]);
   const sides = useMemo(() => (tracks ? teamSides(tracks, (no) => Boolean(pics.get(no)?.length)) : null), [tracks, pics]);
   const shirts = useTeamShirts(sides, pics);
-  useEffect(() => { if (tracks) onState?.(tracks, our, shirts); }, [tracks, our, shirts, onState]);
+  useEffect(() => { if (tracks) onState?.(tracks, our, shirts, questions); }, [tracks, our, shirts, questions, onState]);
   if (!tracks || tracks.length === 0) return null;
 
   const nameOf = (id: string | null) => {
@@ -235,7 +235,7 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
       )}
 
       {manage && questions.length > 0 && (
-        <div className="stack" style={{ gap: 4 }}>
+        <div id="ask-list" className="stack" style={{ gap: 4 }}>
           <p style={{ margin: 0, fontWeight: 600 }}>AI 沒把握的地方</p>
           <p className="faint" style={{ margin: 0, fontSize: 13 }}>跳到影片那個時間、看畫面那個位置，回答下面的問題。答一題通常就省掉好幾次對應。</p>
           <ul className="track-list">
@@ -380,7 +380,7 @@ function ThumbZoom({ no, list, onClose, track, busy, onSplit }: {
               <figcaption className="faint num" style={{ fontSize: 13 }}>{clock(p.t)}</figcaption>
               {track && k > 0 && (
                 <button type="button" className="btn btn-line btn-sm btn-wide" style={{ marginTop: 6, padding: 0 }}
-                  aria-label={`從 ${clock(p.t)} 這張開始是別人`} onClick={() => from(k)}>✂ 這張起是別人</button>
+                  aria-label={`從 ${clock(p.t)} 這張開始是別人`} onClick={() => from(k)}>這張起是別人</button>
               )}
             </figure>
           ) : null;
@@ -430,7 +430,7 @@ function SameRow({ q, nameOf, pics, onOpen, playerSelect, busy, onYes, onNo }: {
   const tag = (t: VideoTrack) => `編號 ${t.track_no}${t.player_id ? `（${nameOf(t.player_id)}）` : ""}`;
   const buttons = { display: "flex", gap: 8, flexWrap: "wrap" as const, alignItems: "center", marginTop: 8 };
   return (
-    <li style={{ display: "block" }}>
+    <li id={`ask-${q.hint.id}`} style={{ display: "block" }}>
       <div style={{ fontWeight: 600 }}>{tag(q.a)} 和 {tag(q.b)} 是同一個人嗎？</div>
       <PairPics a={q.a.track_no} b={q.b.track_no} pics={pics} onOpen={onOpen} />
       <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>
@@ -475,7 +475,7 @@ function CrossRow({ q, nameOf, pics, onOpen, busy, onPick }: {
   const n1 = q.a1.player_id ? nameOf(q.a1.player_id) : `編號 ${q.a1.track_no}`;
   const n2 = q.a2.player_id ? nameOf(q.a2.player_id) : `編號 ${q.a2.track_no}`;
   return (
-    <li style={{ display: "block" }}>
+    <li id={`ask-${q.hints[0].id}`} style={{ display: "block" }}>
       <div>
         <span className="num" style={{ fontWeight: 600 }}>{clock(q.t)}</span>{" "}
         {n1} 和 {n2} 在畫面{screenArea(Number(q.b1.x), Number(q.b1.y))}擦身而過，之後是誰？

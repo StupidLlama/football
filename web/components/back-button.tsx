@@ -2,10 +2,10 @@
 // 返回鍵。兩種：
 //  - BackButton：子頁用（比賽詳情、球員報告…）。有上一頁就回上一頁；沒有（例如直接開網址）就去 fallback 列表頁。
 //  - PanelBack＋useLeave：同一頁展開的編輯面板用。改過內容再按返回或取消，會跳出視窗問「放棄修改／繼續編輯」。
+import { IconButton } from "./icon-button";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-
-const CLASS = "btn btn-line btn-sm";
+import { Pop } from "./pop";
 
 export function BackButton({ fallback, label = "返回" }: { fallback: string; label?: string }) {
   const router = useRouter();
@@ -15,15 +15,14 @@ export function BackButton({ fallback, label = "返回" }: { fallback: string; l
     else router.push(fallback);
   };
   return (
-    <button type="button" className={CLASS} onClick={go} aria-label={`${label}（回到上一頁）`}
-      style={{ alignSelf: "flex-start" }}>‹ {label}</button>
+    <IconButton icon="back" say={label} className="ib-back" onClick={go} aria-label={`${label}（回到上一頁）`} />
   );
 }
 
 /** 編輯面板最上面的返回鍵（離開前要不要確認由 useLeave 決定）。 */
 export function PanelBack({ onBack, disabled = false }: { onBack: () => void; disabled?: boolean }) {
   return (
-    <button type="button" className={CLASS} onClick={onBack} disabled={disabled} style={{ alignSelf: "flex-start" }}>‹ 返回</button>
+    <IconButton icon="back" say="返回" className="ib-back" onClick={onBack} disabled={disabled} />
   );
 }
 
@@ -53,21 +52,20 @@ export function useGuardedAction(dirty: boolean) {
 }
 
 function LeaveDialog({ onLeave, onStay }: { onLeave: () => void; onStay: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) { try { d.showModal(); } catch { d.setAttribute("open", ""); } }
-  }, []);
+  // Pop 用原生 <dialog> 的 showModal：Esc = 繼續編輯。點視窗外面也算「繼續編輯」，不會不小心丟掉內容。
   return (
-    <dialog ref={ref} className="update-pop" aria-labelledby="leave-h" aria-describedby="leave-d"
-      onCancel={(e) => { e.preventDefault(); onStay(); }} style={{ width: "min(420px, calc(100vw - 32px))" }}>
-      <h2 id="leave-h" style={{ margin: "0 0 8px", fontSize: 22 }}>放棄修改？</h2>
-      <p id="leave-d" className="muted" style={{ margin: 0 }}>你改的內容還沒儲存，離開就會不見。</p>
-      <div className="chips" style={{ marginTop: 20, justifyContent: "flex-end" }}>
-        <button type="button" className="btn btn-line" onClick={onStay} autoFocus>繼續編輯</button>
-        <button type="button" className="btn btn-danger" onClick={onLeave}>放棄修改</button>
-      </div>
-    </dialog>
+    <Pop labelledBy="leave-h" onClose={onStay}>
+      {(close) => (
+        <div className="stack" style={{ gap: 14 }}>
+          <h2 id="leave-h" style={{ margin: 0, fontSize: 20 }}>放棄修改？</h2>
+          <p className="muted" style={{ margin: 0 }}>你改的內容還沒儲存，離開就會不見。</p>
+          <div className="pop-acts">
+            <button type="button" className="btn btn-line" onClick={() => close()} autoFocus>繼續編輯</button>
+            <button type="button" className="btn btn-danger-fill" onClick={() => close(onLeave)}>放棄修改</button>
+          </div>
+        </div>
+      )}
+    </Pop>
   );
 }
 

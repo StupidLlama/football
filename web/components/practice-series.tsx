@@ -2,6 +2,7 @@
 // 建立固定練習（球隊管理員）：每週哪幾天、從哪天到哪天。按「建立」時就展開成一筆一筆，同一批共用系列編號：
 // 單次可以單獨改、出席記在每一次上；那天已經有練習就跳過（預覽裡會列出來）。
 import { useMemo, useState, type FormEvent } from "react";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { savePractices } from "@/lib/api";
 import { addDays, dayLabel, dayOf, WEEK_NAMES } from "@/lib/calendar";
 import { announceText, expandSeries, practiceDays, type SeriesInput } from "@/lib/practices";
@@ -32,6 +33,7 @@ export function PracticeSeries({ teamId, existing, lastLocation, today, onSaved,
   const [notify, setNotify] = useState<Notify>(NO_NOTIFY);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const dirty = useDirty([weekdays, from, to, start, end, meet, location, title, content, note, notify]);
   const { leave, dialog } = useLeave(dirty, onCancel);
 
@@ -51,7 +53,7 @@ export function PracticeSeries({ teamId, existing, lastLocation, today, onSaved,
     setBusy(true); setError("");
     try {
       const r = await savePractices(teamId, rows, { series: true, ...notifyArgs(notify) });
-      if (r.status === "ok") onSaved(r.count ?? rows.length, notifyDone(r, notify));
+      if (r.status === "ok") { await flash(); onSaved(r.count ?? rows.length, notifyDone(r, notify)); }
       else setError(message(r));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -93,7 +95,7 @@ export function PracticeSeries({ teamId, existing, lastLocation, today, onSaved,
       <label className="label">內容、要帶的東西（選填）<textarea className="field" rows={2} maxLength={500} value={content} onChange={(e) => setContent(e.target.value)} /></label>
       <label className="label">備註（選填）<input className="field" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} /></label>
 
-      <div className="panel-2" style={{ background: "var(--panel-2)", borderRadius: 10, padding: "10px 12px" }} aria-live="polite">
+      <div className="box-2" style={{ background: "var(--panel-2)", borderRadius: 4, padding: "10px 12px" }} aria-live="polite">
         {preview.problem ? (
           <p className="accent" style={{ margin: 0 }}>{preview.problem}</p>
         ) : (
@@ -113,9 +115,7 @@ export function PracticeSeries({ teamId, existing, lastLocation, today, onSaved,
 
       <NotifyBoxes teamId={teamId} value={notify} defaultText={defaultText} onChange={setNotify} />
       <div className="chips">
-        <button type="submit" className="btn btn-main" disabled={busy || !!preview.problem}>
-          {busy ? "建立中…" : preview.problem ? "建立" : `建立 ${preview.drafts.length} 次練習`}
-        </button>
+        <SaveButton label={preview.problem ? "建立" : `建立 ${preview.drafts.length} 次練習`} busyLabel="建立中…" doneLabel="已建立" busy={busy} saved={saved} disabled={!!preview.problem} />
         <button type="button" className="btn btn-line" onClick={leave} disabled={busy}>取消</button>
       </div>
     </form>

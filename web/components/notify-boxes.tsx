@@ -34,7 +34,7 @@ export function NotifyBoxes({ teamId, value, defaultText, onChange }: {
   };
 
   return (
-    <fieldset className="stack" style={{ gap: 6, border: "1px dashed var(--line-2)", borderRadius: 10, padding: "10px 12px", margin: 0 }}>
+    <fieldset className="stack" style={{ gap: 6, border: "1px dashed var(--line-2)", borderRadius: 4, padding: "10px 12px", margin: 0 }}>
       <legend className="faint" style={{ fontSize: 13, padding: "0 6px" }}>通知隊友（選填）</legend>
       <label className="check">
         <input type="checkbox" checked={value.chat} onChange={(e) => toggle("chat", e.target.checked)} />

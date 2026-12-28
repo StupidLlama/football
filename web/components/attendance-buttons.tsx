@@ -5,6 +5,7 @@ import { setAttendance, setPracticeAttendance, type AttendanceAnswer } from "@/l
 import { answerMatch, answerPractice } from "@/lib/optimistic";
 import { message } from "@/lib/status";
 import { useTeam } from "@/lib/team";
+import { Icon } from "./icons";
 import { useToast } from "./ui";
 
 /** 登記出席：what = 比賽或練習；forOther = 球隊管理員幫別人改。 */
@@ -50,15 +51,12 @@ export function AttendanceButtons({ answer, locked, onAnswer, what = "比賽" }:
   }
 
   return (
-    <div className="chips" role="group" aria-label="出席登記">
-      <button type="button" className="btn btn-lg" aria-pressed={answer === "in"} onClick={() => tap("in")}
-        style={answer === "in" ? { background: "#3B82F6", color: "#FFFFFF", border: 0, fontWeight: 700 } : { border: "1px solid #60A5FA", background: "transparent", color: "#93C5FD" }}>
-        出席
-      </button>
-      <button type="button" className="btn btn-lg" aria-pressed={answer === "out"} onClick={() => tap("out")}
-        style={answer === "out" ? { background: "#F59E0B", color: "#1A1206", border: 0, fontWeight: 700 } : { border: "1px solid #F59E0B", background: "transparent", color: "#FBBF5A" }}>
-        請假
-      </button>
+    <div className="answers" role="group" aria-label="出席登記">
+      {([["in", "出席"], ["out", "請假"]] as const).map(([k, text]) => (
+        <button key={k} type="button" className="btn ex" aria-pressed={answer === k} onClick={() => tap(k)}>
+          <span className="ck"><Icon name="check" size={18} width={2.5} /></span><span className="tx">{text}</span><span className="fr" aria-hidden="true" />
+        </button>
+      ))}
     </div>
   );
 }
@@ -70,8 +68,8 @@ export function AnswerRow({ what, id, playerId, name, status }: {
   const save = useAnswer(what);
   const tap = (want: AttendanceAnswer) => void save(id, playerId, status === want ? null : want, true);
   return (
-    <div className="row" style={{ flexWrap: "wrap" }}>
-      <span style={{ flex: 1, minWidth: 0 }}>{name}</span>
+    <div className="row" style={{ padding: "8px 0" }}>
+      <span className="grow">{name}</span>
       <div className="chips">
         <button type="button" className="chip" aria-pressed={status === "in"} onClick={() => tap("in")}>出席</button>
         <button type="button" className="chip" aria-pressed={status === "out"} onClick={() => tap("out")}>請假</button>

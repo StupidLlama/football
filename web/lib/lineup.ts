@@ -1,14 +1,14 @@
 // 組隊（純計算，不碰畫面和資料庫）。= stats/lineup.py 的 TypeScript 版。
 //
 // 每個人排某個位置的分數 = 位置適合度（0–100）＋ 自評擅長加分 − 自評不擅長扣分
-// （加分扣分寫在 config/settings.toml 的 [lineup]；「LB」算在「LB/RB」裡）。
+// （加分扣分寫在 config/settings.toml 的 [lineup]；左右分開：「LB」只算左邊那一格，「LB/RB」兩邊都算）。
 // 用指派問題的演算法求「全隊總分最高」的排法，不是一個位置一個位置挑最強的。
 //
 // 跟 Python 版唯一的差別：用球員 id 認人（Python 版用名字，同名會出事）。
 // 同分時依「名字、再 id」排，同樣輸入每次結果一樣。
 
 import { maxAssignment } from "./assignment.ts";
-import { fitness, round, samePosition, type Rules, type Scores } from "./rating.ts";
+import { fitness, playsSlot, round, type Rules, type Scores } from "./rating.ts";
 
 export type Slot = { code: string; role: string; x: number; y: number };
 export type Formation = { name: string; size: number; slots: Slot[] };
@@ -69,13 +69,11 @@ function slotOf(f: Formation, code: string): Slot {
   return s;
 }
 
-const has = (list: string[], role: string) => list.some((p) => samePosition(p, role));
-
 // ---------- 評估 ----------
 export function option(p: LineupPlayer, slot: Slot, rules: LineupRules, fit?: Record<string, number>): Option {
   const f = (fit ?? fitness(p.scores ?? {}, rules))[slot.role] ?? 0;
-  const good = has(p.good_positions ?? [], slot.role);
-  const bad = has(p.bad_positions ?? [], slot.role);
+  const good = playsSlot(p.good_positions ?? [], slot.code, slot.role);
+  const bad = playsSlot(p.bad_positions ?? [], slot.code, slot.role);
   const score = round(f + (good ? rules.lineup.goodBonus : 0) - (bad ? rules.lineup.badPenalty : 0), 1);
   return { id: p.id, name: p.name, slot: slot.code, role: slot.role, fit: f, good, bad, rated: !!p.scores, score };
 }
@@ -203,6 +201,16 @@ export function swapSlots(picks: Picks, a: string, b: string): Picks {
 /** 換陣型時盡量保留原本的人：同樣 code 的位置直接留下，其餘交給自動排。 */
 export function carryOver(picks: Picks, to: Formation): Picks {
   return Object.fromEntries(to.slots.map((s) => [s.code, picks[s.code] ?? null]));
+}
+
+/**
+ * 換陣型：先發還是原本那些人。位置名稱一樣的留在原位，其他人找最適合的空位；原本空著的還是空著。
+ * 人比位置多（11 人換成 8 人）時留下最適合的。
+ */
+export function refit(picks: Picks, players: LineupPlayer[], to: Formation, rules: LineupRules): Picks {
+  const on = new Set(Object.values(picks).filter((id): id is string => !!id));
+  const starters = players.filter((p) => on.has(p.id));
+  return picksOf(autoLineup(starters, to, rules, cleanLocked(carryOver(picks, to), starters, to)));
 }
 
 /** 「人數不夠」的提示文字；人數夠回傳 null。 */

@@ -13,9 +13,10 @@ import { AnimatedNumber } from "@/components/anim";
 import { LineChart, type LineSeries } from "@/components/line-chart";
 import { Loading } from "@/components/skeleton";
 import { Bar, CaptainBadge, dateLabel, ErrorBox, Kpi, LegendLine, PrefTag, Radar } from "@/components/ui";
+import { Select } from "./select";
 
-const AVG = { key: "avg", name: "平均能力", color: "#E9EDF3" };
-const OLD = "#F59E0B", NEW = "#2DD4BF";
+const AVG = { key: "avg", name: "平均能力", color: "var(--text)" };
+const OLD = "var(--vs)", NEW = "var(--main)";
 
 export function CareerPanel({ teamId, playerId, name }: { teamId: string; playerId: string; name: string }) {
   const [res, setRes] = useState<CareerResult | null>(null);
@@ -58,7 +59,7 @@ function CareerBody({ career, self, name, teamId }: { career: Career; self: bool
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {self && (
-        <div className="panel" style={{ padding: "12px 16px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <div className="panel" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: "1 1 260px" }}>{selfNote}</span>
           <Link className="btn btn-line btn-sm" href={`/settings?team=${encodeURIComponent(teamId)}#s-career`}>管理我的生涯</Link>
         </div>
@@ -86,31 +87,31 @@ function CareerBody({ career, self, name, teamId }: { career: Career; self: bool
 
 function Timeline({ career, self }: { career: Career; self: boolean }) {
   return (
-    <section className="panel" style={{ padding: "12px 16px" }} aria-labelledby="career-tl">
+    <section className="panel"  aria-labelledby="career-tl">
       <h2 id="career-tl" style={{ margin: "0 0 4px", fontSize: 18 }}>每一隊</h2>
       <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {career.seasons.slice().reverse().map((s, i) => (
-          <li key={s.team_id} className="fade-up career-row" style={{ animationDelay: `${i * 0.07}s`, borderTop: i ? "1px solid #1E2A42" : 0, opacity: self && !s.shared && !s.current ? 0.75 : undefined }}>
+          <li key={s.team_id} className="fade-up career-row" style={{ animationDelay: `${i * 0.07}s`, borderTop: i ? "1px solid var(--line)" : 0, opacity: self && !s.shared && !s.current ? 0.75 : undefined }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
                 <b>{s.label}</b>
                 {s.jersey_number && <span className="num faint">#{s.jersey_number}</span>}
                 <CaptainBadge badge={s.badge} />
-                {s.current && <span className="tag" style={{ border: "1px solid #60A5FA88", color: "#BFDBFE" }}>這一隊</span>}
+                {s.current && <span className="tag" style={{ border: "1px solid var(--main)", color: "var(--blue)" }}>這一隊</span>}
                 {self && !s.shared && (
-                  <span className="tag" style={{ border: "1px dashed #4A5A7A", color: "#8A97AD" }}
+                  <span className="tag" style={{ border: "1px dashed var(--line-2)", color: "var(--faint)" }}
                     title={s.current ? "這一隊的隊友本來就看得到；你在其他球隊的隊友看不到" : "只有你自己看得到"}>
                     {s.current ? "沒放進生涯 · 只有這一隊看得到" : "沒放進生涯 · 只有你看得到"}
                   </span>
                 )}
-                {self && s.shared && <span className="tag" style={{ border: "1px solid #2DD4BF66", color: "#5EEAD4" }}>已放進生涯</span>}
+                {self && s.shared && <span className="tag" style={{ border: "1px solid var(--line-2)", color: "var(--ok)" }}>已放進生涯</span>}
               </div>
               <div className="tags" style={{ marginTop: 4 }}>
                 {s.good_positions.length ? s.good_positions.map((p) => <PrefTag key={p} pos={p} kind="good" />) : <span className="faint" style={{ fontSize: 13 }}>沒有填擅長位置</span>}
                 <span className="faint" style={{ fontSize: 13 }}>{s.points.length ? `能力表 ${s.points.length} 次，最新 ${dateLabel(s.latest!.date)}` : "這一隊沒有填能力表"}</span>
               </div>
             </div>
-            <span className="career-bar">{s.latest ? <Bar frac={s.latest.avg / RULES.maxScore} color="#60A5FA" height={10} delay={i * 70} /> : null}</span>
+            <span className="career-bar">{s.latest ? <Bar frac={s.latest.avg / RULES.maxScore} color="var(--main)" height={10} delay={i * 70} /> : null}</span>
             <span className="num career-avg" style={{ textAlign: "right" }}>{s.latest ? <AnimatedNumber value={s.latest.avg} /> : "—"}</span>
           </li>
         ))}
@@ -130,7 +131,7 @@ function Trend({ career, name }: { career: Career; name: string }) {
   const toggle = (k: string) => setOn((cur) => (cur.includes(k) ? (cur.length > 1 ? cur.filter((x) => x !== k) : cur) : [...cur, k]));
 
   return (
-    <figure className="panel" style={{ margin: 0, padding: 16 }}>
+    <figure className="panel" style={{ margin: 0,  }}>
       <figcaption style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
         <span style={{ fontWeight: 700, fontSize: 18 }}>生涯趨勢</span>
         <span className="chips" role="group" aria-label="顯示哪些線">
@@ -162,14 +163,14 @@ function TwoPoints({ career, name }: { career: Career; name: string }) {
   const picker = (id: string, label: string, value: string, set: (v: string) => void, color: string) => (
     <label className="label" style={{ flex: "1 1 220px", minWidth: 0 }}>
       <span><span style={{ display: "inline-block", width: 12, height: 12, borderRadius: 3, background: color, marginRight: 8 }} />{label}</span>
-      <select id={id} className="field" value={value} onChange={(e) => set(e.target.value)}>
+      <Select id={id} className="field" value={value} onChange={(e) => set(e.target.value)}>
         {pts.slice().reverse().map((p) => <option key={p.key} value={p.key}>{pointLabel(p)}</option>)}
-      </select>
+      </Select>
     </label>
   );
 
   return (
-    <section className="panel" style={{ padding: 16 }} aria-labelledby="career-two">
+    <section className="panel"  aria-labelledby="career-two">
       <h2 id="career-two" style={{ margin: "0 0 8px", fontSize: 18 }}>兩個時間點比較</h2>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
         {picker("career-a", "之前", a, setA, OLD)}
@@ -182,7 +183,7 @@ function TwoPoints({ career, name }: { career: Career; name: string }) {
           </figcaption>
           <Radar abilities={ABILITIES} label={`${name} 兩個時間點的能力雷達圖：${pointLabel(A)} 和 ${pointLabel(B)}`} series={[
             { values: ABILITIES.map((x) => A.scores[x.key] ?? 0), color: OLD, dashed: true, width: 0.7, name: "之前" },
-            { values: ABILITIES.map((x) => B.scores[x.key] ?? 0), color: NEW, fill: "rgba(45,212,191,.2)", name: "之後" },
+            { values: ABILITIES.map((x) => B.scores[x.key] ?? 0), color: NEW, fill: "rgba(59,130,246,.22)", name: "之後" },
           ]} />
         </figure>
         <div style={{ flex: "2 1 260px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
@@ -190,8 +191,8 @@ function TwoPoints({ career, name }: { career: Career; name: string }) {
             <Kpi label="之前平均" value={<AnimatedNumber value={A.avg} />} />
             <Kpi label="之後平均" value={<AnimatedNumber value={B.avg} />} sub={<>變化 <AnimatedNumber value={B.avg - A.avg} signed /></>} />
           </div>
-          <ChangeList title="進步最多" rows={ch.up} color="#2DD4BF" empty="沒有進步的項目" />
-          <ChangeList title="退步最多" rows={ch.down} color="#F59E0B" empty="沒有退步的項目" />
+          <ChangeList title="進步最多" rows={ch.up} color="var(--ok)" empty="沒有進步的項目" />
+          <ChangeList title="退步最多" rows={ch.down} color="var(--red)" empty="沒有退步的項目" />
           {ch.same > 0 && <p className="faint" style={{ margin: 0, fontSize: 13 }}>另外 {ch.same} 項沒有變。</p>}
         </div>
       </div>
@@ -201,7 +202,7 @@ function TwoPoints({ career, name }: { career: Career; name: string }) {
 
 export function ChangeList({ title, rows, color, empty }: { title: string; rows: { key: string; label: string; category: string; a: number; b: number; d: number }[]; color: string; empty: string }) {
   return (
-    <div className="panel" style={{ padding: "12px 16px", background: "var(--panel-2)" }}>
+    <div className="box" style={{ padding: "12px 16px", background: "var(--panel-2)" }}>
       <p style={{ margin: "0 0 4px", fontWeight: 700 }}>{title}</p>
       {!rows.length && <p className="faint" style={{ margin: 0, fontSize: 14 }}>{empty}</p>}
       {rows.length > 0 && (

@@ -1,21 +1,28 @@
 "use client";
-// 能力表（F9）：21 項能力 1–5 分（分 5 步，一個類別一步）＋ 位置、弱腳、暱稱、給球隊的話。
+// 能力表（F9）：21 項能力 1–5 分（分 5 步，一個類別一步）＋ 位置、弱腳。暱稱和給球隊的話在「我的」改，送出時照現在的原樣帶過去。
 // 每改一次就存草稿在這台裝置，關掉再回來會接著填；送出後草稿清掉。目標：手機 3 分鐘內填完。
 import Link from "next/link";
+import { SaveButton } from "@/components/save-button";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { actions } from "@/lib/api";
-import { ABILITIES, POSITIONS, RULES } from "@/lib/config";
+import { ABILITIES, RULES } from "@/lib/config";
 import { read, write } from "@/lib/prefs";
 import type { Scores } from "@/lib/rating";
 import { message } from "@/lib/status";
 import { useTeamView } from "@/lib/team";
 import type { PlayerView } from "@/lib/teamview";
 import { fromChoice, PositionPicker, toChoice, WeakFootPicker, type PosChoice } from "@/components/position-picker";
-import { ErrorBox, Radar } from "@/components/ui";
+import { ErrorBox, Radar, type RadarSeries } from "@/components/ui";
+import { ConfirmButton } from "@/components/confirm-button";
+import { Icon } from "@/components/icons";
+import { Bump, Swap } from "@/components/motion";
+import { burst, isCalm } from "@/components/motion-kit";
+import { ScoreSlider } from "@/components/score-slider";
 
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const SCALE = ["很弱", "偏弱", "普通", "不錯", "很強"];
-type Draft = { scores: Scores; pos: PosChoice; weak: "" | "left" | "right"; nick: string; msg: string; step: number; savedAt: string };
+type Draft = { scores: Scores; pos: PosChoice; weak: "" | "left" | "right"; step: number; savedAt: string };
 
 export default function FormPage() {
   const { teamId } = useParams<{ teamId: string }>();
@@ -25,7 +32,7 @@ export default function FormPage() {
     const pending = !!(v.me.claim_player_id || v.me.claim_new_name);
     return (
       <div className="panel pad" style={{ maxWidth: 640 }}>
-        <h1 style={{ margin: "0 0 4px", fontSize: 26 }}>能力表</h1>
+        <h1 style={{ margin: "0 0 4px", fontSize: 24 }}>能力表</h1>
         <p className="muted" style={{ margin: "0 0 12px" }}>
           {pending ? "你的認領還在等球隊管理員確認。確認後就可以填能力表了。" : "要先連到名單上的自己，才能填能力表。"}
         </p>
@@ -36,7 +43,7 @@ export default function FormPage() {
   if (v.archived) {
     return (
       <div className="panel pad" style={{ maxWidth: 640 }}>
-        <h1 style={{ margin: "0 0 4px", fontSize: 26 }}>能力表</h1>
+        <h1 style={{ margin: "0 0 4px", fontSize: 24 }}>能力表</h1>
         <p className="muted" style={{ margin: 0 }}>這是舊賽季，不能再填能力表。請到最新的賽季填；這一季的能力表都還在，可以在球員報告的「進步」分頁看。</p>
       </div>
     );
@@ -49,12 +56,14 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
   const draftKey = `fap:form:${teamId}:${p.id}`;
   const fresh = (): Draft => ({
     scores: { ...(p.scores ?? {}) }, pos: toChoice(p.good_positions, p.bad_positions), weak: p.weak_side,
-    nick: p.nickname, msg: p.message, step: 0, savedAt: "",
+    step: 0, savedAt: "",
   });
   const [d, setD] = useState<Draft>(fresh);
   const [restored, setRestored] = useState(false);
+  const [cleared, setCleared] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sent, setSent] = useState<"" | "yes" | "leaving">("");
   const [done, setDone] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   const loaded = useRef(false);
@@ -65,41 +74,70 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
     if (raw) {
       try {
         const saved = JSON.parse(raw) as Draft;
-        if (!p.submittedAt || Date.parse(saved.savedAt) > Date.parse(p.submittedAt)) { setD({ ...fresh(), ...saved }); setRestored(true); }
+        if (!p.submittedAt || Date.parse(saved.savedAt) > Date.parse(p.submittedAt)) { 
+          const old = fromChoice(saved.pos ?? {});   // 以前的草稿左右還沒分開
+          setD({ ...fresh(), ...saved, pos: toChoice(old.good, old.bad) }); setRestored(true); }
       } catch { /* 壞掉的草稿就不管 */ }
     }
     loaded.current = true;
   }, [draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const update = (patch: Partial<Draft>) => {
+  const update = ({ scores, ...patch }: Partial<Omit<Draft, "scores">> & { scores?: (cur: Scores) => Scores }) => {
     setD((cur) => {
-      const next = { ...cur, ...patch, savedAt: new Date().toISOString() };
+      const next = { ...cur, ...patch, ...(scores ? { scores: scores(cur.scores) } : {}), savedAt: new Date().toISOString() };
       if (loaded.current) write(draftKey, JSON.stringify(next));
       return next;
     });
   };
 
-  const steps = [...RULES.categories.map((c) => c.name), "位置和介紹"];
+  /** 全部重填：只清掉分數，位置和弱腳留著。以前送出的紀錄不受影響。 */
+  const refillAll = () => {
+    update({ scores: () => ({}), step: 0 });
+    setItem(""); setGrow(false); setRestored(false); setCleared(true); setError("");
+  };
+
+  const steps = [...RULES.categories.map((c) => c.name), "位置"];
   const last = steps.length - 1;
-  const answered = ABILITIES.filter((a) => typeof d.scores[a.key] === "number").length;
+  const missing = ABILITIES.filter((a) => typeof d.scores[a.key] !== "number").length;
+  // 有分數就算填完（送出過再回來是藍的）；按「全部重填」才變回灰色。位置可以不選，所以送出過也算
+  const ready = [...RULES.categories.map((c) => c.abilities.every((a) => typeof d.scores[a.key] === "number")),
+    Object.keys(d.pos).length > 0 || (!!p.scores && missing === 0)];
   const missingCats = RULES.categories.map((c, i) => ({ name: c.name, i, n: c.abilities.filter((a) => typeof d.scores[a.key] !== "number").length }))
     .filter((c) => c.n > 0);
   const radarValues = useMemo(() => ABILITIES.map((a) => d.scores[a.key] ?? 0), [d.scores]);
+
+  // 雷達圖跟著正在填的那一項：換一步就轉到那一步的第一項；按著滑桿時放大，放開再變回來
+  const [item, setItem] = useState("");
+  const [grow, setGrow] = useState(false);
+  const feed = useRef<(key: string, v: number) => void>(() => {});
+  const rest = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (rest.current) clearTimeout(rest.current); }, []);
+  const hold = (key: string, on: boolean) => {
+    if (rest.current) clearTimeout(rest.current);
+    if (on) { setItem(key); setGrow(true); } else rest.current = setTimeout(() => setGrow(false), 550);
+  };
+  const inStep = RULES.categories[d.step]?.abilities ?? [];
+  const at = ABILITIES.findIndex((a) => a.key === (inStep.some((x) => x.key === item) ? item : inStep[0]?.key));
 
   const go = (step: number) => {
     update({ step });
     top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  async function submit() {
-    if (missingCats.length) { setError(`還有 ${ABILITIES.length - answered} 項沒填：${missingCats.map((c) => c.name).join("、")}`); return; }
+  async function submit(e: MouseEvent<HTMLButtonElement>) {
+    const b = e.currentTarget.getBoundingClientRect(), x = e.clientX || b.left + b.width / 2, y = e.clientY || b.top + b.height / 2;
+    if (missingCats.length) { setError(`還有 ${missing} 項沒填：${missingCats.map((c) => c.name).join("、")}`); return; }
     setBusy(true); setError("");
     const { good, bad } = fromChoice(d.pos);
     const scores = Object.fromEntries(ABILITIES.map((a) => [a.key, d.scores[a.key]]));
-    const r = await actions.submitRating(teamId, { scores, good, bad, weakSide: d.weak, nickname: d.nick.trim(), message: d.msg.trim() });
+    const r = await actions.submitRating(teamId, { scores, good, bad, weakSide: d.weak, nickname: p.nickname, message: p.message });
     if (r.status === "ok") {
       write(draftKey, null);
-      await v.reload();
+      // 先在表單上放彩點，放完表單淡出，再換成「送出了」
+      setSent("yes"); burst(x, y);
+      await Promise.all([v.reload(), wait(isCalm() ? 0 : 620)]);
+      setSent("leaving"); await wait(isCalm() ? 0 : 200);
+      window.scrollTo({ top: 0 });
       setDone(true);
     } else {
       setError(message(r));
@@ -109,9 +147,9 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
 
   if (done) {
     return (
-      <div className="panel" style={{ padding: 24, maxWidth: 640, borderTop: "3px solid #3B82F6" }}>
-        <h1 style={{ margin: "0 0 4px", fontSize: 28 }}>送出了，謝謝！</h1>
-        <p className="muted" style={{ margin: "0 0 16px" }}>隊友現在看得到你的能力雷達圖和擅長位置。之後有進步，隨時可以回來重填（舊的紀錄會保留）。</p>
+      <div className="sent rise">
+        <h1>送出了，謝謝！</h1>
+        <p className="muted">隊友現在看得到你的能力雷達圖和擅長位置。之後有進步，隨時可以回來重填（舊的紀錄會保留）。</p>
         <div className="chips">
           <Link className="btn btn-main" href={`/t/${teamId}/players/${p.id}`}>看我的球員報告</Link>
           <Link className="btn btn-line" href={`/t/${teamId}/players`}>看全隊能力</Link>
@@ -122,8 +160,13 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
 
   const cat = RULES.categories[d.step];
   return (
-    <div ref={top} style={{ scrollMarginTop: 16 }}>
-      <h1 style={{ margin: "0 0 4px", fontSize: 28 }}>{p.scores ? "重新填能力表" : "能力表"}</h1>
+    <div ref={top} className={sent === "leaving" ? "form-page bye" : "form-page"} inert={!!sent}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 4 }}>
+        <h1 style={{ margin: 0, fontSize: 24 }}>{p.scores ? "重新填能力表" : "能力表"}</h1>
+        <ConfirmButton safe className="btn btn-line btn-sm" disabled={missing === ABILITIES.length} label={<><Icon name="updates" size={16} />全部重填</>}
+          title="把分數清空，從頭填？" confirm="清空重填" onConfirm={refillAll}
+          detail={<>21 項分數會變回「還沒選」，位置和弱腳留著。{p.scores ? "送出新的之前，隊友看到的還是你上次的分數。" : ""}</>} />
+      </div>
       <p className="muted" style={{ margin: "0 0 12px" }}>
         {v.data.team.name}{v.data.team.season ? `（${v.data.team.season}）` : ""}・照你現在的程度誠實填，沒有對錯。每一步都會自動存在這台裝置。
       </p>
@@ -133,93 +176,93 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
           <button type="button" className="btn btn-text" onClick={() => { write(draftKey, null); setD(fresh()); setRestored(false); }}>清掉草稿重來</button>
         </p>
       )}
+      {cleared && p.scores && (
+        <p className="status" role="status">
+          分數清空了。
+          <button type="button" className="btn btn-text" onClick={() => { write(draftKey, null); setD(fresh()); setItem(""); setCleared(false); }}>拿回上次的分數</button>
+        </p>
+      )}
 
-      <div style={{ position: "sticky", top: 0, zIndex: 5, background: "#0B1220", padding: "8px 0 12px" }}>
+      <div style={{ position: "sticky", top: "var(--bar-top)", zIndex: 5, background: "var(--bg)", padding: "8px 0 12px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 6, gap: 8 }}>
           <span><b>第 {d.step + 1} / {steps.length} 步</b>：{steps[d.step]}</span>
-          <span className="faint num">{answered} / {ABILITIES.length} 項</span>
+          <span className="faint num"><Bump value={ABILITIES.length - missing} /> / {ABILITIES.length} 項</span>
         </div>
-        <div className="progress" role="progressbar" aria-label="已填幾項" aria-valuemin={0} aria-valuemax={ABILITIES.length} aria-valuenow={answered}>
-          <span style={{ width: `${(answered / ABILITIES.length) * 100}%` }} />
-        </div>
-        <div className="chips" style={{ marginTop: 8, gap: 6 }}>
+        {/* 一步一條：填完的從左邊慢慢填滿藍色，還沒填的維持灰色 */}
+        <div className="step-bars">
           {steps.map((s, i) => {
-            const c = RULES.categories[i];
-            const full = c ? c.abilities.every((a) => typeof d.scores[a.key] === "number") : false;
+            const c = RULES.categories[i], full = ready[i];
             return (
-              <button key={s} type="button" className="chip" aria-current={i === d.step ? "step" : undefined} onClick={() => go(i)}
-                style={i === d.step ? { borderColor: "#60A5FA", background: "#16305E", color: "#fff", fontWeight: 700, minHeight: 32 }
-                  : { minHeight: 32, ...(full ? { borderColor: "#60A5FA66", color: "#93C5FD" } : {}) }}>
-                {full ? "✓ " : ""}{s}
+              <button key={s} type="button" aria-current={i === d.step ? "step" : undefined} aria-label={`${s}，${full ? "填完了" : "還沒填完"}`} onClick={() => go(i)}>
+                <span className={full ? "sb full" : "sb"}><i /></span><span>{s}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
-        <section className="panel pad" style={{ flex: "3 1 340px", minWidth: 0 }} aria-label={steps[d.step]}>
-          {cat ? (
+      <div className="form-cols">
+        <section className="panel pad" style={{ minWidth: 0 }} aria-label={steps[d.step]}>
+          <Swap at={d.step}>{cat ? (
             <>
               <p className="faint" style={{ margin: "0 0 4px", fontSize: 13 }}>1 {SCALE[0]}・2 {SCALE[1]}・3 {SCALE[2]}・4 {SCALE[3]}・5 {SCALE[4]}</p>
               {cat.abilities.map((a) => (
-                <div key={a.key} className="qrow" role="radiogroup" aria-label={a.label}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
-                    <b style={{ fontSize: 17 }}>{a.label}</b>
-                    <span className="faint" style={{ fontSize: 13 }}>{d.scores[a.key] ? SCALE[d.scores[a.key] - 1] : "還沒選"}</span>
-                  </div>
-                  <div className="scale">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <button key={n} type="button" role="radio" aria-checked={d.scores[a.key] === n} aria-label={`${a.label} ${n} 分（${SCALE[n - 1]}）`}
-                        onClick={() => update({ scores: { ...d.scores, [a.key]: n } })}>{n}</button>
-                    ))}
-                  </div>
-                </div>
+                <ScoreSlider key={a.key} label={a.label} words={SCALE} value={d.scores[a.key] ?? null}
+                  onHold={(on) => hold(a.key, on)} onLive={(n) => feed.current(a.key, n)}
+                  onChange={(n) => update({ scores: (cur) => ({ ...cur, [a.key]: n }) })} />
               ))}
             </>
           ) : (
             <div className="stack" style={{ gap: 16 }}>
               <div>
                 <p style={{ margin: "0 0 4px", fontWeight: 700 }}>擅長和不擅長的位置</p>
-                <p className="faint" style={{ margin: "0 0 8px", fontSize: 14 }}>點一下是「擅長」，再點一下是「不擅長」，第三下取消。可以不選。</p>
-                <PositionPicker positions={POSITIONS} value={d.pos} onChange={(pos) => update({ pos })} />
+                <p className="faint" style={{ margin: "0 0 8px", fontSize: 14 }}>點球場上的位置：一下是「擅長」，再一下是「不擅長」，第三下取消。可以不選。</p>
+                <PositionPicker value={d.pos} onChange={(pos) => update({ pos })} />
               </div>
               <div>
                 <p style={{ margin: "0 0 8px", fontWeight: 700 }}>弱腳是哪一腳</p>
                 <WeakFootPicker value={d.weak} onChange={(weak) => update({ weak })} />
               </div>
-              <label className="label">暱稱（希望別人怎麼叫你，可以空白）
-                <input className="field" value={d.nick} maxLength={20} onChange={(e) => update({ nick: e.target.value })} placeholder="例如：阿成" />
-              </label>
-              <label className="label">有什麼是你希望球隊上的人知道的？（可以空白）
-                <textarea className="field" value={d.msg} maxLength={300} onChange={(e) => update({ msg: e.target.value })} placeholder="例如：想多練弱腳、週三晚上不能練球" />
-              </label>
               {missingCats.length > 0 && (
                 <div className="status warn" role="status">
-                  還有 {ABILITIES.length - answered} 項能力沒填：
+                  還有 {missing} 項能力沒填：
                   {missingCats.map((c) => (
                     <button key={c.name} type="button" className="btn btn-text" onClick={() => go(c.i)}>{c.name}（{c.n}）</button>
                   ))}
                 </div>
               )}
             </div>
-          )}
+          )}</Swap>
           {error && <div style={{ marginTop: 12 }}><ErrorBox text={error} /></div>}
           <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
             {d.step > 0 && <button type="button" className="btn btn-line" onClick={() => go(d.step - 1)}>上一步</button>}
             {d.step < last
               ? <button type="button" className="btn btn-main" style={{ flex: 1 }} onClick={() => go(d.step + 1)}>下一步：{steps[d.step + 1]}</button>
-              : <button type="button" className="btn btn-main" style={{ flex: 1 }} onClick={submit} disabled={busy}>{busy ? "送出中…" : "送出能力表"}</button>}
+              : <SaveButton label="送出能力表" busyLabel="送出中…" doneLabel="送出了" onClick={submit} busy={busy} saved={!!sent} style={{ flex: 1 }} />}
           </div>
         </section>
-        <figure className="panel" style={{ flex: "1 1 240px", minWidth: 0, maxWidth: 420, margin: 0, padding: 16 }}>
-          <figcaption className="faint" style={{ fontSize: 13, marginBottom: 4 }}>你的雷達圖（灰色虛線是全隊平均）</figcaption>
-          <Radar abilities={ABILITIES} showLabels={false} label="目前填的能力雷達圖" series={[
-            ...(v.rated.length ? [{ values: ABILITIES.map((a) => v.teamScores[a.key] ?? 0), color: "#8A97AD", dashed: true, width: 0.6 }] : []),
-            { values: radarValues, color: "#60A5FA", fill: "rgba(96,165,250,.18)" },
+        <figure className="form-radar">
+          <figcaption className="faint" style={{ fontSize: 13, marginBottom: 4 }}>你的雷達圖：正在填的那一項會轉到最左邊（灰色虛線是全隊平均）</figcaption>
+          <LiveRadar feed={feed} held={item} active={at < 0 ? undefined : at} grow={grow} series={[
+            ...(v.rated.length ? [{ values: ABILITIES.map((a) => v.teamScores[a.key] ?? 0), color: "var(--faint)", dashed: true, width: 0.6, name: "全隊平均" }] : []),
+            { values: radarValues, color: "var(--main)", fill: "rgba(59,130,246,.22)", width: 1, name: "你" },
           ]} />
         </figure>
       </div>
     </div>
   );
+}
+
+/** 跟著滑桿動的雷達圖。拉的時候只重畫這一塊，不重畫整張表單，手機才跟得上手指。 */
+function LiveRadar({ feed, held, active, grow, series }: {
+  feed: { current: (key: string, v: number) => void }; held: string; active?: number; grow: boolean; series: RadarSeries[];
+}) {
+  const [live, setLive] = useState<{ i: number; v: number } | null>(null);
+  const now = useRef(held);
+  now.current = held;
+  useEffect(() => {
+    feed.current = (key, v) => { if (key === now.current) setLive({ i: ABILITIES.findIndex((a) => a.key === key), v }); };
+    return () => { feed.current = () => {}; };
+  }, [feed]);
+  return <Radar abilities={ABILITIES} active={active} grow={grow} live={live && held && live.i === active ? live : null} label="目前填的能力雷達圖" series={series} />;
 }

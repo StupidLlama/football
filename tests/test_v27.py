@@ -140,7 +140,7 @@ def test_save_practices_row_keys_match_web_rows():
 
 def test_practice_nav_is_live_and_page_is_not_coming_soon():
     shell = _web("components/shell.tsx")
-    assert re.search(r'label: "練習", icon: "◆" \}', shell) and "ComingSoon" not in _web("app/t/[teamId]/practice/page.tsx")
+    assert re.search(r'label: "練習", icon: "practice" \}', shell) and "ComingSoon" not in _web("app/t/[teamId]/practice/page.tsx")
 
 
 def test_page_allows_site_admin_like_coach_page():

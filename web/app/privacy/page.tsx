@@ -32,6 +32,7 @@ export default function PrivacyPage() {
             <tr><th>意見回饋（聯絡我們）</th><td>你送出的訊息內容、類型、從哪一頁送出、當時的網站版本、粗略的裝置種類（例如「手機 · Safari」，不記錄型號或系統版本），以及網站管理員的回覆和處理狀態</td></tr>
             <tr><th>安全紀錄</th><td>Team ID 和管理員碼輸錯的次數與時間（防止有人亂猜）、你同意政策的版本和時間</td></tr>
             <tr><th>連線紀錄</th><td>網站主機（Vercel）和資料庫（Supabase）會自動記錄 IP 位址、瀏覽器種類和時間，用來維持服務和處理攻擊</td></tr>
+            <tr><th>機器人檢查</th><td>用 Email 登入、註冊、忘記密碼或重寄確認信時，Cloudflare 會看你的 IP 位址、瀏覽器和連線的資訊，判斷是不是機器人；我們只拿到「通過」或「沒通過」</td></tr>
           </tbody>
         </table></div>
         <p>我們<b>不會</b>蒐集身分證字號、生日、電話、地址、金融資料，也沒有廣告或追蹤。</p>
@@ -65,6 +66,8 @@ export default function PrivacyPage() {
             <tr><th>Supabase</th><td>資料庫和登入系統，資料存在{DATA_REGION}</td></tr>
             <tr><th>Vercel</th><td>網站主機，把網頁送到你的瀏覽器（全球多個節點）；開始雲端分析時，替你把工作交給 Modal（只是經過，不記錄 Google 的暫時允許）</td></tr>
             <tr><th>Google</th><td>用 Google 登入時，由 Google 確認你的身分；我們只拿到 Email 和名字。在 Android 手機按「加到 Google 日曆」時，那一場練習或比賽的名稱、時間、地點和備註會放在網址裡交給 Google 日曆；只有你自己按的時候才會送出，網站本身不會連到 Google</td></tr>
+            <tr><th>Gmail（Google）</th><td>用 Email 註冊或忘記密碼時，確認信和重設密碼的信經由網站專用的 Gmail 帳號寄出，所以 Google 會處理你的 Email 和信的內容；寄出的信會留在這個帳號的寄件備份</td></tr>
+            <tr><th>Cloudflare（Turnstile）</th><td>Email 登入、註冊、忘記密碼時的機器人檢查，避免有人用程式大量寄信；處理的主機可能在國外。用 Google 登入不會用到</td></tr>
             <tr><th>Google Drive</th><td>比賽影片從球隊管理員的瀏覽器<b>直接上傳到他自己的 Google Drive</b>，不經過本網站的主機；分析結果（每一格的位置，<code>.stitched.csv</code>）也放回同一個資料夾。看「影片＋球場圖」時，影片從他的 Drive 一小段一小段讀到瀏覽器裡播放，一樣不經過本網站</td></tr>
             <tr><th>Google Colab</th><td>球隊管理員也可以用自己的 Google 帳號在 Colab 分析，影片存在他自己的 Drive；網站只收到分析結果，不會拿到影片</td></tr>
             <tr><th>Modal（雲端分析）</th><td>按「上傳並開始分析」時，由 Modal Labs（美國公司）的雲端主機分析影片。這台主機用上面說的暫時允許，<b>從你的 Drive 下載這一支影片到它自己的暫存空間</b>，找出球員和球、把結果放回你的 Drive、把摘要回報網站，<b>跑完或出錯都會刪掉影片</b>，主機關掉也會消失。分析的主機可能在美國或其他國家；Modal 的紀錄和暫存資料放在美國。如果分析完時暫時允許已經過期，結果檔（每一格的位置，沒有小圖）會先留在 Modal，等你回到網站時放回你的 Drive；7 天沒來拿就刪掉（每天清一次，所以最多大約 8 天）。開始分析的那一筆工作（Drive 檔案編號、暫時允許、只能回報這一場的分析權杖）依 Modal 的規定最多保留 7 天，暫時允許 1 小時後就不能用了。Modal 的資料傳輸和儲存都有加密。紀錄只寫錯誤種類，不寫檔名</td></tr>
@@ -111,6 +114,7 @@ export default function PrivacyPage() {
         <div className="tbl-wrap"><table>
           <tbody>
             <tr><th>登入狀態</th><td>讓你不用每次重新登入（沒有它就無法登入）</td></tr>
+            <tr><th>同意過的政策版本</th><td>你的帳號編號和同意的版本，讓球隊頁打開快一點；登出時清掉</td></tr>
             <tr><th>文字大小</th><td>你在設定頁選的大小</td></tr>
             <tr><th>能力表草稿</th><td>沒填完的能力表，送出後自動刪除</td></tr>
             <tr><th>場地的點</th><td>看「影片＋球場圖」時你在影片上點的場地位置和影片檔名，下次不用重點；影片本身不會存、也不會上傳。登出後還會留著（手動點的只存在這裡），清除瀏覽器資料才會刪掉</td></tr>
@@ -120,7 +124,7 @@ export default function PrivacyPage() {
             <tr><th>Drive 影片播放程式</th><td>一個只用來從你的 Drive 播比賽影片的小程式（service worker）：不做離線、不存影片，也不記住 Google 的允許</td></tr>
           </tbody>
         </table></div>
-        <p>字體檔由本網站自己的主機提供，不會從其他網站載入。用 Google 登入或允許 Google Drive 時，Google 的頁面會使用 Google 自己的 Cookie。之後如果加入流量分析，會先在這裡更新並請你同意。</p>
+        <p>字體檔由本網站自己的主機提供，不會從其他網站載入。登入、忘記密碼頁會載入 Cloudflare 的機器人檢查，它可能在你的瀏覽器存檢查需要的資料，不用來追蹤或廣告。用 Google 登入或允許 Google Drive 時，Google 的頁面會使用 Google 自己的 Cookie。之後如果加入流量分析，會先在這裡更新並請你同意。</p>
       </Sec>
 
       <Sec id="security" title="我們怎麼保護資料">

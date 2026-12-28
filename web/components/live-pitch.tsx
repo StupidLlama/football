@@ -4,11 +4,11 @@
 import type { ReactNode } from "react";
 import type { BallAt } from "@/lib/ball";
 import type { Dot, Team } from "@/lib/livemap";
-import { pitchLines, type Size, type XY } from "@/lib/pitch";
+import type { Size, XY } from "@/lib/pitch";
 import type { Paints } from "@/lib/team-color";
-import { PITCH_BG } from "./lineup-pitch";
+import { Turf } from "./turf";
 
-const PAD = 5, DARK = "#0B1220";
+const PAD = 5, DARK = "#0A0B0D";
 /** 高過這個（公尺）才算在空中：腳邊彈一下不算。 */
 export const IN_AIR = 1;
 
@@ -16,14 +16,11 @@ export const linePath = (pts: XY[], y: (v: number) => number) => pts.map(([a, b]
 
 /** 球場的框：給校正的小圖和即時圖共用。 */
 export function PitchBase({ size, children, label }: { size: Size; children: ReactNode; label: string }) {
-  const W = size.width, flip = (v: number) => W - v;
+  const W = size.width;
   return (
     <svg viewBox={`${-PAD} ${-PAD} ${size.length + 2 * PAD} ${W + 2 * PAD}`} role="group" aria-label={label}
          style={{ width: "100%", height: "auto", display: "block", borderRadius: 6 }}>
-      <rect x={-PAD} y={-PAD} width={size.length + 2 * PAD} height={W + 2 * PAD} fill={PITCH_BG} />
-      <g fill="none" stroke="rgba(233,237,243,.4)" strokeWidth="0.35">
-        {pitchLines(size, 200).map((l, i) => <path key={i} d={linePath(l, flip)} />)}
-      </g>
+      <Turf length={size.length} width={W} pad={PAD} />
       {children}
     </svg>
   );
@@ -40,9 +37,11 @@ function shorten([ax, ay]: XY, [bx, by]: XY, cut = 2.8): [XY, XY] | null {
   return [[ax + x, ay + y], [bx - x, by - y]];
 }
 
-export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, passes, paints }: {
+export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, passes, paints, soft = false }: {
   size: Size; dots: Dot[]; labelOf: (d: Dot) => string; isNamed: (no: number) => boolean; selected: number | null; onSelect: (no: number | null) => void;
   ball: BallAt | null; trail: XY[][]; passes: PassLine[]; paints: Paints;
+  /** 傳球的箭頭用半透明的白色（跟球的軌跡一樣），不用球隊的顏色：登入、選球隊、首頁的動畫 */
+  soft?: boolean;
 }) {
   const y = (v: number) => size.width - v;
   const rank = (d: Dot) => (d.no === selected ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
@@ -55,7 +54,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
           if (!line) return null;
           const [a, b] = line, turn = Math.atan2(y(b[1]) - y(a[1]), b[0] - a[0]), tip = (k: number) => `${(b[0] - 2 * Math.cos(turn + k)).toFixed(2)} ${(y(b[1]) - 2 * Math.sin(turn + k)).toFixed(2)}`;
           return (
-            <g key={p.key} stroke={paints[p.team].line} strokeOpacity={0.3 + (0.65 * (i + 1)) / passes.length} strokeWidth={0.55}>
+            <g key={p.key} {...(soft ? { stroke: "#FFFFFF", opacity: (0.55 * (i + 1)) / passes.length } : { stroke: paints[p.team].line, strokeOpacity: 0.3 + (0.65 * (i + 1)) / passes.length })} strokeWidth={0.55}>
               <path d={linePath([a, b], y)} strokeDasharray={p.air ? "1.6 1.5" : undefined} />
               <path d={`M${tip(0.45)}L${b[0].toFixed(2)} ${y(b[1]).toFixed(2)}L${tip(-0.45)}`} strokeLinejoin="round" />
             </g>

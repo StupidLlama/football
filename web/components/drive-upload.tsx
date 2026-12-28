@@ -188,7 +188,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
     } finally { void lock?.release().catch(() => undefined); }
   };
 
-  if (active && (step === "pick" || step === "ready" || step === "done")) return note ? <p role="alert" style={{ margin: 0, color: "var(--orange)" }}>{note}</p> : null;
+  if (active && (step === "pick" || step === "ready" || step === "done")) return note ? <p role="alert" style={{ margin: 0, color: "var(--acc)" }}>{note}</p> : null;
 
   const percent = file ? Math.floor((sent / file.size) * 100) : 0;
   return (
@@ -232,7 +232,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
       {file && (step === "sending" || step === "stopped") && (
         <>
           <div className="progress" role="progressbar" aria-label="上傳進度" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-            <span style={{ width: `${percent}%` }} />
+            <span style={{ transform: `scaleX(${percent / 100})` }} />
           </div>
           <div className="chips" style={{ alignItems: "center" }}>
             <span className="num">{step === "sending" ? `上傳中 ${label || "0%"}` : `停在 ${percent}%`}</span>
@@ -244,7 +244,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
         </>
       )}
       {cloud && quota && (step === "pick" || step === "ready") && (short
-        ? <p role="alert" style={{ margin: 0, color: "var(--orange)" }}>{short}急的話可以用下面的 Google Colab 自己分析。</p>
+        ? <p role="alert" style={{ margin: 0, color: "var(--acc)" }}>{short}急的話可以用下面的 Google Colab 自己分析。</p>
         : <p className="faint num" style={{ margin: 0, fontSize: 13 }}>{quotaText(quota)}</p>)}
       {account && (step === "pick" || step === "ready") && (
         <p className="faint" style={{ margin: 0, fontSize: 13, overflowWrap: "anywhere" }}>Google 帳號：{account}{" "}
@@ -262,7 +262,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
       {step === "done" && file && (
         <p style={{ margin: 0 }}>✓ 影片已經在你的 Google Drive 的「{DRIVE_FOLDER}」資料夾：{file.name}</p>
       )}
-      {note && <p role="alert" style={{ margin: 0, color: "var(--orange)" }}>{note}</p>}
+      {note && <p role="alert" style={{ margin: 0, color: "var(--acc)" }}>{note}</p>}
     </div>
   );
 }
