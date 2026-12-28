@@ -42,7 +42,7 @@ export function BroadcastHero() {
   return (
     <div ref={ref} className="tv" role="img" aria-label="球場圖動畫：A 隊對 B 隊，8 號傳 10 號、7 號前插接直塞射門中橫桿，10 號補射進球，比分變成 1 比 0">
       <div className="tv-sheet" aria-hidden="true">
-        <LivePitch size={FULL_SIZE} dots={dots} labelOf={labelOf} isNamed={nobody} selected={null} onSelect={nothing} paints={PAINTS}
+        <LivePitch size={FULL_SIZE} dots={dots} labelOf={labelOf} isNamed={nobody} selected={null} onSelect={nothing} paints={PAINTS} soft
           ball={{ at: flip([bx, by]), z, how: "seen" }} trail={[trailAt(t).map(flip)]}
           passes={passesAt(t).map((p) => ({ ...p, from: flip(p.from), to: flip(p.to), team: "ours" }))} />
       </div>

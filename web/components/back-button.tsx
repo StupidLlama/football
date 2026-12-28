@@ -2,12 +2,10 @@
 // 返回鍵。兩種：
 //  - BackButton：子頁用（比賽詳情、球員報告…）。有上一頁就回上一頁；沒有（例如直接開網址）就去 fallback 列表頁。
 //  - PanelBack＋useLeave：同一頁展開的編輯面板用。改過內容再按返回或取消，會跳出視窗問「放棄修改／繼續編輯」。
+import { IconButton } from "./icon-button";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "./icons";
 import { Pop } from "./pop";
-
-const CLASS = "btn btn-line btn-sm";
 
 export function BackButton({ fallback, label = "返回" }: { fallback: string; label?: string }) {
   const router = useRouter();
@@ -17,15 +15,14 @@ export function BackButton({ fallback, label = "返回" }: { fallback: string; l
     else router.push(fallback);
   };
   return (
-    <button type="button" className={CLASS} onClick={go} aria-label={`${label}（回到上一頁）`}
-      style={{ alignSelf: "flex-start" }}><Icon name="back" size={16} />{label}</button>
+    <IconButton icon="back" say={label} className="ib-back" onClick={go} aria-label={`${label}（回到上一頁）`} />
   );
 }
 
 /** 編輯面板最上面的返回鍵（離開前要不要確認由 useLeave 決定）。 */
 export function PanelBack({ onBack, disabled = false }: { onBack: () => void; disabled?: boolean }) {
   return (
-    <button type="button" className={CLASS} onClick={onBack} disabled={disabled} style={{ alignSelf: "flex-start" }}><Icon name="back" size={16} />返回</button>
+    <IconButton icon="back" say="返回" className="ib-back" onClick={onBack} disabled={disabled} />
   );
 }
 

@@ -1,5 +1,6 @@
 "use client";
 // 設定：個人資料、我的球隊（離隊）、我的生涯（哪幾隊放進生涯）、文字大小、隱私與帳號（同意紀錄、下載資料、刪除帳號）、網站管理員（建立隊伍；回饋管理在 /feedback）。
+import { IconButton, IconLink } from "@/components/icon-button";
 import Link from "next/link";
 import { SaveButton, useSaved } from "@/components/save-button";
 import { useRouter } from "next/navigation";
@@ -13,7 +14,6 @@ import { DATA_REGION, POLICY_VERSION } from "@/lib/policies";
 import { RequireLogin } from "@/components/guard";
 import { useLeaveGuard } from "@/components/back-button";
 import { ConfirmButton } from "@/components/confirm-button";
-import { Icon } from "@/components/icons";
 import { Pop } from "@/components/pop";
 import { InstallGuideLink } from "@/components/install-guide";
 import { dateLabel, ErrorBox, Footer, RoleBadge, Soon, useToast } from "@/components/ui";
@@ -56,7 +56,7 @@ function Settings() {
 
   return (
     <div className="page-stack" style={{ maxWidth: 720, margin: "0 auto", padding: "16px 20px 48px" }}>
-      <Link className="btn btn-line btn-sm" href={back} style={{ alignSelf: "flex-start" }}><Icon name="back" size={16} />返回</Link>
+      <IconLink icon="back" say="返回" className="ib-back" href={back} />
       <h1 style={{ margin: 0, fontSize: 24 }}>設定</h1>
       {error && <ErrorBox text={error} />}
 
@@ -292,7 +292,7 @@ function PrivacyAndAccount() {
       <div className="row" style={{ flexWrap: "wrap" }}>
         <span style={{ flex: "1 1 200px", minWidth: 0 }}><span style={{ display: "block" }}>下載我的資料</span>
           <span className="faint" style={{ fontSize: 14 }}>帳號、球隊、名單資料、每一次的能力自評、聯絡訊息（JSON 檔）</span></span>
-        <button type="button" className="btn btn-line btn-sm" onClick={download} disabled={busy}>下載</button>
+        <IconButton icon="download" say="下載" onClick={download} disabled={busy} />
       </div>
       <div className="row" style={{ flexWrap: "wrap" }}>
         <span style={{ flex: "1 1 200px", minWidth: 0 }}><span style={{ display: "block" }}>查詢、更正或其他個資要求</span>
@@ -322,7 +322,7 @@ function PrivacyAndAccount() {
         )}</Pop>
       )}
       <div className="row"><span style={{ flex: 1 }}>登出這台裝置</span>
-        <button type="button" className="btn btn-danger btn-sm" onClick={async () => { await auth.signOut(); router.replace("/"); }}>登出</button></div>
+        <IconButton icon="logout" say="登出" red onClick={async () => { await auth.signOut(); router.replace("/"); }} /></div>
     </section>
   );
 }

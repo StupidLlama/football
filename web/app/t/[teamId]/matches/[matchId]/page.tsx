@@ -1,5 +1,6 @@
 "use client";
 // 比賽詳情：完整資訊、出席登記（自己 + 球隊管理員可以幫全隊登記）、去排陣容。
+import { IconButton } from "@/components/icon-button";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -146,8 +147,8 @@ export default function MatchDetailPage() {
         <section className="sec" aria-labelledby="mng-h">
           <h2 id="mng-h">球隊管理員</h2>
           <div className="chips">
-            <button type="button" className="btn btn-line btn-sm" onClick={() => setEditing(true)}><Icon name="edit" size={16} />編輯比賽</button>
-            <ConfirmButton label="刪除這場比賽…" title="刪除這場比賽？" confirm="刪除比賽" onConfirm={onDelete}
+            <IconButton icon="edit" say="編輯比賽" onClick={() => setEditing(true)} />
+            <ConfirmButton icon="trash" label="刪除這場比賽" title="刪除這場比賽？" confirm="刪除比賽" onConfirm={onDelete}
               detail={<>
                 <p style={{ margin: "0 0 8px", color: "var(--text)" }}>vs {m.opponent} · {kickoffLabel(m.kickoff)}{done && ` · ${scoreLabel(m)}`}</p>
                 <b style={{ color: "var(--text)" }}>會一起刪掉</b>

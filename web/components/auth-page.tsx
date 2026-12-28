@@ -1,9 +1,9 @@
 "use client";
 // 登入、忘記密碼、新密碼、確認 Email 共用的版面。
+import { IconLink } from "./icon-button";
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import { CONTACT_EMAIL } from "@/lib/policies";
-import { Icon } from "./icons";
 import { LogoLink, Split } from "./split";
 
 export function AuthPage({ title, intro, back = "/login", backText = "回登入", announce = false, children }:
@@ -14,7 +14,7 @@ export function AuthPage({ title, intro, back = "/login", backText = "回登入"
   return (
     <Split>
       <header className="split-top"><LogoLink size={28} />
-        <Link className="btn btn-line btn-sm" href={back}><Icon name="back" size={16} />{backText}</Link>
+        <IconLink icon="back" say={backText} href={back} />
       </header>
       <div className="split-form">
       <h1 ref={head} tabIndex={announce ? -1 : undefined}>{title}</h1>

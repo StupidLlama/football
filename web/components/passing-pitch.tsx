@@ -40,7 +40,7 @@ export function PassingPitch() {
   return (
     <div ref={ref} className="tv" role="img" aria-label="球場圖動畫：藍隊在場上一直傳球">
       <div className="tv-sheet" aria-hidden="true">
-        <LivePitch size={FULL_SIZE} dots={dots} labelOf={labelOf} isNamed={nobody} selected={null} onSelect={nothing} paints={PAINTS}
+        <LivePitch size={FULL_SIZE} dots={dots} labelOf={labelOf} isNamed={nobody} selected={null} onSelect={nothing} paints={PAINTS} soft
           ball={{ at: ballOf(t), z: 0, how: "seen" }} trail={[]} passes={passesOf(t).map((p) => ({ ...p, team: "ours" }))} />
       </div>
     </div>

@@ -1,6 +1,7 @@
 "use client";
 // 管理專區：能力表進度、球員名單（新增、改姓名／背號／隊長）、成員（認領確認、解除封鎖、移出）、
 // Team ID 與管理員碼、球隊設定。還不是球隊管理員的人進來只看到「輸入管理員碼」（v2.6.1）。
+import { IconButton } from "@/components/icon-button";
 import { useParams } from "next/navigation";
 import { SaveButton, useSaved } from "@/components/save-button";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -164,7 +165,7 @@ function Roster() {
                 {p.accountId && v.data.members.some((m) => m.user_id === p.accountId && m.role === "coach") && <RoleBadge coach />}<CaptainBadge badge={p.badge} /></span>
               <span className="faint" style={{ display: "block", fontSize: 13 }}>{p.accountId ? `帳號：${v.data.profiles.find((x) => x.user_id === p.accountId)?.display_name?.trim() || "（還沒取名字）"}` : "還沒有帳號"}</span>
             </span>
-            <span role="cell"><button type="button" className="btn btn-ico" aria-label={`編輯 ${p.name}`} aria-haspopup="dialog" onClick={(e) => open(p.id, e.currentTarget)}><Icon name="edit" /></button></span>
+            <span role="cell"><IconButton icon="edit" say="編輯" aria-label={`編輯 ${p.name}`} aria-haspopup="dialog" onClick={(e) => open(p.id, e.currentTarget)} /></span>
           </div>
         ))}
       </FlowList>
@@ -310,7 +311,7 @@ function Progress() {
             <span role="cell" className={p.accountId ? "" : "faint"} style={{ fontSize: 14 }}>{p.accountId ? "已連結" : "還沒有"}</span>
             <span role="cell" style={{ fontSize: 14, color: p.scores ? "var(--ok)" : "var(--acc)" }}>{p.scores ? `✓ ${dateLabel(p.submittedAt)}` : "還沒填"}</span>
             <span role="cell" style={{ textAlign: "right" }}>
-              {!p.accountId && <ConfirmButton label="刪除" title={`從名單刪除 ${p.name}？`} confirm="刪除" onConfirm={() => removeName(p.id, p.name)}
+              {!p.accountId && <ConfirmButton icon="trash" label="刪除" title={`從名單刪除 ${p.name}？`} confirm="刪除" onConfirm={() => removeName(p.id, p.name)}
                 detail={<>{p.jersey_number ? `${p.jersey_number} 號，` : ""}還沒有連到帳號。{p.scores ? "他的能力自評會一起刪掉，" : ""}刪掉就救不回來。</>} />}
             </span>
           </div>
@@ -418,9 +419,9 @@ function Codes() {
       <section className="sec">
         <h2>Team ID</h2>
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>傳給隊友，他們輸入就能加入。</p>
-        <p className="num" style={{ margin: 0, fontSize: 32, lineHeight: 1.3, letterSpacing: "0.08em" }}>{v.data.team.code}</p>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}><p className="num" style={{ margin: 0, fontSize: 32, lineHeight: 1.3, letterSpacing: "0.08em" }}>{v.data.team.code}</p>
+          <IconButton icon="copy" say="複製 Team ID" onClick={() => copy(v.data.team.code)} /></div>
         <div className="chips">
-          <button type="button" className="btn btn-line" onClick={() => copy(v.data.team.code)}>複製 Team ID</button>
           <ConfirmButton label="重設 Team ID" title="重設 Team ID？" confirm="重設" className="btn btn-danger" disabled={busy} onConfirm={reset}
             detail={<>現在的 <b className="num">{v.data.team.code}</b> 會馬上失效，還沒加入的隊友要用新的。已經加入的人不受影響。</>} />
         </div>
@@ -442,7 +443,7 @@ function Codes() {
           <div role="status" className="box stack" style={{ gap: 10 }}>
             <b>新的管理員碼</b>
             <div className="acts"><SecretCode key={newCode} code={newCode} label="管理員碼" />
-              <button type="button" className="btn btn-main" style={{ minHeight: 48 }} onClick={() => copy(newCode)}>複製</button></div>
+              <IconButton icon="copy" say="複製" onClick={() => copy(newCode)} /></div>
             <span className="accent" style={{ fontSize: 14 }}>只會顯示這一次，請私訊給要當球隊管理員的人。</span>
           </div>
         )}

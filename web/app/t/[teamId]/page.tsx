@@ -1,5 +1,6 @@
 "use client";
 // 我的（進到球隊的預設頁）：我的球員卡、待辦、裁判任務；最上面按「編輯」改暱稱和給球隊的話，位置直接在球場上點。
+import { IconButton } from "@/components/icon-button";
 import Link from "next/link";
 import { SaveButton, useSaved } from "@/components/save-button";
 import { useParams } from "next/navigation";
@@ -18,7 +19,6 @@ import { TodoList } from "@/components/todos";
 import { AttendanceRateCard } from "@/components/attendance-rate";
 import { AnimatedNumber } from "@/components/anim";
 import { Avatar, CaptainBadge, Kpi, Radar, RoleBadge, useToast } from "@/components/ui";
-import { Icon } from "@/components/icons";
 import { PositionMap } from "@/components/position-map";
 
 export default function MePage() {
@@ -44,7 +44,7 @@ export default function MePage() {
           {p?.message && <p className="me-words">「{p.message}」</p>}
         </div>
         {p && !v.archived && (
-          <button type="button" className="btn btn-line btn-sm" aria-expanded={editing} onClick={() => setEditing(!editing)}><Icon name="edit" size={16} />編輯</button>
+          <IconButton icon="edit" say="編輯" aria-expanded={editing} onClick={() => setEditing(!editing)} />
         )}
       </header>
       {p && !v.archived && editing && <Intro p={p} onDone={() => setEditing(false)} />}
@@ -159,7 +159,7 @@ function MyPositions({ p }: { p: PlayerView }) {
             <span className="muted" style={{ fontSize: 14 }}>弱腳</span>
             <WeakFootPicker value={weak} onChange={setWeak} />
             <span className="me-btns">
-              <button type="button" className="btn btn-line btn-sm" onClick={() => { setPos(kept); setWeak(p.weak_side); }} disabled={busy || !dirty}>復原</button>
+              <IconButton icon="undo" say="復原" onClick={() => { setPos(kept); setWeak(p.weak_side); }} disabled={busy || !dirty} />
               <SaveButton size="sm" onClick={save} busy={busy} saved={saved} disabled={!dirty} />
             </span>
           </div>

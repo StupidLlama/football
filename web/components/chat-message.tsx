@@ -1,5 +1,6 @@
 "use client";
 // 一則聊天室貼文：作者、時間、類型標籤、附的陣容、置頂／編輯／刪除、回覆列表。
+import { IconButton } from "./icon-button";
 import Link from "next/link";
 import { SaveButton, useSaved } from "@/components/save-button";
 import { useState, type ReactNode } from "react";
@@ -22,9 +23,11 @@ export type Speaker = { name: string; coach: boolean; badge: Badge };
 
 const SHAPES = teamFormations(FORMATIONS);
 
-function Row({ m, teamId, myUserId, isCoach, speaker, lineups, now, onChanged, isReply }: {
+function Row({ m, teamId, myUserId, isCoach, speaker, lineups, now, onChanged, isReply, more }: {
   m: Message; teamId: string; myUserId: string; isCoach: boolean; speaker: (userId: string) => Speaker;
   lineups: LineupRow[]; now: Date; onChanged: () => void; isReply: boolean;
+  /** 打開回覆的按鈕，跟編輯、刪除排在同一列 */
+  more?: ReactNode;
 }) {
   const say = useToast();
   const [editing, setEditing] = useState(false);
@@ -63,7 +66,7 @@ function Row({ m, teamId, myUserId, isCoach, speaker, lineups, now, onChanged, i
   };
 
   if (m.deleted_at) {
-    return <p className="faint" style={{ margin: 0, fontSize: 14, fontStyle: "italic" }}>這則訊息已刪除</p>;
+    return <div className="cm-gone"><p className="faint" style={{ margin: 0, fontSize: 14, fontStyle: "italic" }}>這則訊息已刪除</p>{more}</div>;
   }
 
   return (
@@ -101,10 +104,11 @@ function Row({ m, teamId, myUserId, isCoach, speaker, lineups, now, onChanged, i
 
       {!editing && (
         <div className="cm-acts">
-          {canEditMessage(m, myUserId) && <button type="button" className="btn btn-text btn-sm" onClick={() => setEditing(true)}>編輯</button>}
-          {canDeleteMessage(m, myUserId, isCoach) && <ConfirmButton label="刪除" confirm="刪除" title={isReply ? "刪除這則回覆？" : "刪除這則訊息？"} className="btn btn-text btn-sm" onConfirm={onDelete}
+          {more}
+          {canEditMessage(m, myUserId) && <IconButton icon="edit" say="編輯" size={18} onClick={() => setEditing(true)} />}
+          {canDeleteMessage(m, myUserId, isCoach) && <ConfirmButton icon="trash" label="刪除" confirm="刪除" title={isReply ? "刪除這則回覆？" : "刪除這則訊息？"} onConfirm={onDelete}
             detail={<><span className="cm-text">「{m.body.length > 80 ? `${m.body.slice(0, 80)}…` : m.body}」</span><br />刪掉就救不回來{isReply ? "。" : "，回覆會留著。"}</>} />}
-          {isCoach && !isReply && <button type="button" className="btn btn-text btn-sm" onClick={togglePin}>{m.pinned_at ? "取消置頂" : "置頂"}</button>}
+          {isCoach && !isReply && <IconButton icon="pin" say={m.pinned_at ? "取消置頂" : "置頂"} size={18} className={m.pinned_at ? "on" : ""} onClick={togglePin} />}
         </div>
       )}
       </div>
@@ -120,10 +124,9 @@ export function ChatMessage({ thread, teamId, myUserId, isCoach, speaker, lineup
   const { post, replies } = thread;
   return (
     <article className="cm-thread" data-post={post.id}>
-      <Row m={post} teamId={teamId} myUserId={myUserId} isCoach={isCoach} speaker={speaker} lineups={lineups} now={now} onChanged={onChanged} isReply={false} />
-      <button type="button" className="btn btn-text btn-sm cm-more" aria-expanded={open} onClick={onToggleOpen}>
-        {open ? "收起回覆" : replies.length > 0 ? `${replies.length} 則回覆` : "回覆"}
-      </button>
+      <Row m={post} teamId={teamId} myUserId={myUserId} isCoach={isCoach} speaker={speaker} lineups={lineups} now={now} onChanged={onChanged} isReply={false} more={<IconButton icon="reply" say={open ? "收起回覆" : replies.length > 0 ? `${replies.length} 則回覆` : "回覆"} size={18} className="cm-more" aria-expanded={open} onClick={onToggleOpen}>
+        {replies.length > 0 && <span className="num">{replies.length}</span>}
+      </IconButton>} />
       {open && (
         <div className="cm-replies">
           {replies.map((r) => (

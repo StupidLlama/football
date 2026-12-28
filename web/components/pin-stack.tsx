@@ -2,6 +2,7 @@
 // 聊天室最上面的置頂：像一疊卡片，最新置頂的在最前面（最下面），舊的從上面露出一條邊，越舊越暗、越透明，到看不見。
 // 剛置頂的那一則會從聊天裡原本的位置滑上來疊好，其他的往後退一格。
 // 往下看訊息時這疊會停在畫面最上面；按一下整疊散開成清單，可以看完整內容、回覆、取消置頂。
+import { IconButton } from "./icon-button";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { relativeTime, type Thread } from "@/lib/chat";
 import type { Speaker } from "./chat-message";
@@ -96,7 +97,7 @@ export function PinStack({ pinned, now, mine, speaker, children }: {
       {/* 收起來時留著，寫到一半的回覆才不會不見 */}
       <div ref={panel} className="pin-list" hidden={!open} role="region" aria-label="置頂訊息">
         <div className="pin-head"><b>置頂 {pinned.length} 則</b>
-          <button ref={shut} type="button" className="btn btn-line btn-sm" onClick={close}>收起<Caret up /></button></div>
+          <IconButton ref={shut} icon="up" say="收起" onClick={close} /></div>
         <div className="pin-cards">
           {pinned.map((t, i) => <div key={t.post.id} className="pin-card" style={{ zIndex: Math.max(1, 90 - i) }}>{children(t)}</div>)}
         </div>

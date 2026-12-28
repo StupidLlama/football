@@ -22,10 +22,17 @@ const PATHS = {
   plus: "M12 5v14M5 12h14",
   check: "M5 12.5l4.5 4.5L19 7.5",
   pin: "M9 3h6l-1 6 4 4H6l4-4zM12 13v8",
-  trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14",
+  trash: "M6 7l1 14h10l1-14|M4 7h16M9 7V4h6v3",   // | 後面是蓋子，滑鼠停著時會掀開
   edit: "M4 20l1-4L16 5l3 3L8 19z",
   eye: "M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6",
   lock: "M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11",
+  copy: "M9 9h12v12H9zM5 15H3V3h12v2",
+  share: "M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v9h14v-9",
+  download: "M12 3v12M7.5 10.5L12 15l4.5-4.5M4 17v4h16v-4",
+  reply: "M10 5l-6 6 6 6M4 11h10a6 6 0 0 1 6 6v2",
+  undo: "M4 4v5h5M4.6 9A8 8 0 1 1 4 13",
+  sort: "M12 4v16M6 14l6 6 6-6",
+  up: "M5 15l7-7 7 7",
   swap: "M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7",
 } as const;
 export type IconName = keyof typeof PATHS;
@@ -34,7 +41,7 @@ export function Icon({ name, size = 20, width = 1.75 }: { name: IconName; size?:
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width}
       strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true" focusable="false" style={{ flex: "none", display: "block" }}>
-      <path d={PATHS[name]} />
+      {PATHS[name].split("|").map((d, i) => <path key={i} d={d} className={i ? "lid" : undefined} />)}
     </svg>
   );
 }

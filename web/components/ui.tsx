@@ -282,7 +282,7 @@ export function Radar({ abilities, series, max = 5, label, active, grow = false,
   const compact = boxWidth > 0 && boxWidth < 300;
   return (
     <div className={grow ? "radar-wrap grow" : "radar-wrap"}>
-      <div ref={boxRef} style={{ position: "relative", width: "100%", aspectRatio: "1 / 1" }} onMouseLeave={() => setHover(null)}>
+      <div ref={boxRef} className={hover !== null ? "radar-box look" : "radar-box"} onMouseLeave={() => setHover(null)}>
         {svg}
         {abilities.map((a, i) => {
           const far = compact ? 47 : 45, ang = -Math.PI / 2 + (i * 2 * Math.PI) / n + (turn * Math.PI) / 180;
@@ -291,11 +291,13 @@ export function Radar({ abilities, series, max = 5, label, active, grow = false,
           const c = Math.max(-1, Math.min(1, Math.cos(ang) / 0.3));
           const tx = -50 + 50 * c, ty = -50 + 50 * Math.sin(ang);
           return (
-            <span key={a.key} aria-hidden="true" style={{
-              position: "absolute", left: `${x.toFixed(1)}%`, top: `${y.toFixed(1)}%`, transform: `translate(${tx.toFixed(1)}%, ${ty.toFixed(1)}%)`,
-              fontSize: compact ? 10 : 11, lineHeight: 1.1, color: lit === i ? "#FFFFFF" : "var(--muted)", fontWeight: lit === i ? 700 : 400,
-              whiteSpace: "nowrap", pointerEvents: "none",
-            }}>{a.label}</span>
+            <span key={a.key} aria-hidden="true" className={["rl", lit === i && "on", named.length > 0 && "hot"].filter(Boolean).join(" ")}
+              // 能力的名字跟圖上的點一樣：滑鼠移過來、手指點都會亮起來、顯示分數
+              {...(named.length > 0 ? { onMouseEnter: () => setHover(i), onMouseLeave: () => setHover((h) => (h === i ? null : h)), onClick: () => setHover(i) } : {})}
+              style={{
+              left: `${x.toFixed(1)}%`, top: `${y.toFixed(1)}%`, transform: `translate(${tx.toFixed(1)}%, ${ty.toFixed(1)}%)`,
+              fontSize: compact ? 10 : 11,
+            }}><b style={{ transformOrigin: `${(-tx).toFixed(0)}% ${(-ty).toFixed(0)}%` }}>{a.label}</b></span>
           );
         })}
         {tip && (

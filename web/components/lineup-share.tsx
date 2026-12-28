@@ -1,5 +1,6 @@
 "use client";
 // 組隊：分享連結（編輯頁的設定面板）和分享頁本體（/l/[token]，不用登入）。
+import { IconButton } from "./icon-button";
 import { useEffect, useState, type ReactNode } from "react";
 import { getSharedLineup, setLineupShare, type LineupRow, type SharedLineup } from "@/lib/api";
 import { findFormation, formationsOf, type Formation } from "@/lib/lineup";
@@ -77,9 +78,9 @@ export function LineupShare({ row, printed, formation, from, onClose, onChanged 
               aria-label="分享頁和圖片顯示名字" onClick={() => act(true, !showNames)} />
             <span>顯示名字（沒開只顯示背號）</span>
           </div>
-          <div className="field" style={{ display: "flex", alignItems: "center", gap: 8, overflow: "hidden" }}>
-            <span className="num" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", fontSize: 14 }}>{shareUrl(token)}</span>
-            <button type="button" className="btn btn-line btn-sm" onClick={copy}>複製</button>
+          <div className="field" style={{ display: "flex", alignItems: "center", gap: 8, paddingRight: 2 }}>
+            <span className="num" style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontSize: 14 }}>{shareUrl(token)}</span>
+            <IconButton icon="copy" say="複製連結" onClick={copy} />
           </div>
           <div className="chips">
             <ConfirmButton safe label="換一個新連結" title="換一個新連結？" confirm="換新連結" className="btn btn-line btn-sm" disabled={busy}

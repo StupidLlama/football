@@ -1,5 +1,6 @@
 "use client";
 // 好幾支球隊：選要看哪一隊，名字下面是給你的提醒。版面跟登入頁一樣（components/split.tsx）。
+import { IconButton, IconLink } from "@/components/icon-button";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -47,8 +48,8 @@ function Picker() {
     <>
       <header className="split-top"><Logo size={28} text />
         <div style={{ display: "flex", gap: 8 }}>
-          <Link className="btn btn-line ico-tip" href="/settings" aria-label="設定" data-say="設定"><Icon name="settings" size={21} /></Link>
-          <button type="button" className="btn btn-danger ico-tip" onClick={auth.signOut} aria-label="登出" data-say="登出"><Icon name="logout" size={21} /></button>
+          <IconLink icon="settings" say="設定" size={24} href="/settings" />
+          <IconButton icon="logout" say="登出" size={24} red onClick={auth.signOut} />
         </div>
       </header>
       <div className="split-form tms">

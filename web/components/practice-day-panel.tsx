@@ -1,6 +1,7 @@
 "use client";
 // 月曆上點一天之後的詳細內容：那天的練習（完整資訊、自己的出席、全隊登記狀況、管理員可以編輯／刪除／代登記），
 // 以及那天的本隊比賽（只連過去，不能在這裡改）。
+import { IconButton } from "./icon-button";
 import Link from "next/link";
 import { useState } from "react";
 import { practiceEvent } from "@/lib/ics";
@@ -84,8 +85,8 @@ function PracticeCard({ p, canManage, now, onEdit }: { p: Practice; canManage: b
 
       {canManage && (
         <div className="chips" style={{ borderTop: "1px solid var(--line)", paddingTop: 10 }}>
-          <button type="button" className="btn btn-line btn-sm" onClick={() => onEdit(p)}>編輯這次</button>
-          <ConfirmButton label="刪除這次" title="刪除這次練習？" confirm="刪除" detail={`${dayLabel(practiceDay(p))} ${timeRange(p)} ${titleOf(p)}。大家的登記（${counts.in + counts.out} 位）會一起刪掉，沒辦法復原。${p.series_id ? "其他次的固定練習不受影響。" : ""}`} onConfirm={() => remove(false)} />
+          <IconButton icon="edit" say="編輯這次" onClick={() => onEdit(p)} />
+          <ConfirmButton icon="trash" label="刪除這次" title="刪除這次練習？" confirm="刪除" detail={`${dayLabel(practiceDay(p))} ${timeRange(p)} ${titleOf(p)}。大家的登記（${counts.in + counts.out} 位）會一起刪掉，沒辦法復原。${p.series_id ? "其他次的固定練習不受影響。" : ""}`} onConfirm={() => remove(false)} />
           {p.series_id && rest > 1 && (
             <ConfirmButton label={`刪除這次和之後 ${rest - 1} 次`} title={`刪除 ${rest} 次練習？`} confirm={`刪除 ${rest} 次`} detail={`從 ${dayLabel(practiceDay(p))} 開始，這一批固定練習後面的全部刪掉，大家的登記也會一起刪，沒辦法復原。更早的不受影響。`} onConfirm={() => remove(true)} />
           )}

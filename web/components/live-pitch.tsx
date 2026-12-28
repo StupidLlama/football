@@ -37,9 +37,11 @@ function shorten([ax, ay]: XY, [bx, by]: XY, cut = 2.8): [XY, XY] | null {
   return [[ax + x, ay + y], [bx - x, by - y]];
 }
 
-export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, passes, paints }: {
+export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, passes, paints, soft = false }: {
   size: Size; dots: Dot[]; labelOf: (d: Dot) => string; isNamed: (no: number) => boolean; selected: number | null; onSelect: (no: number | null) => void;
   ball: BallAt | null; trail: XY[][]; passes: PassLine[]; paints: Paints;
+  /** 傳球的箭頭用半透明的白色（跟球的軌跡一樣），不用球隊的顏色：登入、選球隊、首頁的動畫 */
+  soft?: boolean;
 }) {
   const y = (v: number) => size.width - v;
   const rank = (d: Dot) => (d.no === selected ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
@@ -52,7 +54,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
           if (!line) return null;
           const [a, b] = line, turn = Math.atan2(y(b[1]) - y(a[1]), b[0] - a[0]), tip = (k: number) => `${(b[0] - 2 * Math.cos(turn + k)).toFixed(2)} ${(y(b[1]) - 2 * Math.sin(turn + k)).toFixed(2)}`;
           return (
-            <g key={p.key} stroke={paints[p.team].line} strokeOpacity={0.3 + (0.65 * (i + 1)) / passes.length} strokeWidth={0.55}>
+            <g key={p.key} {...(soft ? { stroke: "#FFFFFF", opacity: (0.55 * (i + 1)) / passes.length } : { stroke: paints[p.team].line, strokeOpacity: 0.3 + (0.65 * (i + 1)) / passes.length })} strokeWidth={0.55}>
               <path d={linePath([a, b], y)} strokeDasharray={p.air ? "1.6 1.5" : undefined} />
               <path d={`M${tip(0.45)}L${b[0].toFixed(2)} ${y(b[1]).toFixed(2)}L${tip(-0.45)}`} strokeLinejoin="round" />
             </g>

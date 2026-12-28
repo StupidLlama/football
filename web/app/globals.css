@@ -66,7 +66,44 @@ h1, h2, h3 { line-height: 1.3; font-weight: 700; }
 .btn-danger { background: var(--bad); color: #F59AA8; }
 .btn-danger-fill { background: #E5566C; color: var(--ink); font-weight: 700; }
 .btn-text { background: transparent; color: var(--blue); padding: 0 6px !important; }
-.btn-ico { width: 44px; padding: 0 !important; background: transparent; color: var(--text); }
+/* 只有圖示的按鈕（components/icon-button.tsx）：看不到框，可以點的範圍一樣是 44×44；滑鼠停著（或鍵盤選到）時下面浮出名字 */
+.btn-ico { flex: none; min-width: 44px; min-height: 44px; padding: 0 !important; gap: 0; background: transparent; color: #C6CDD8; }
+.btn-ico.red { color: var(--red); }
+.btn-ico.on { color: var(--acc); }
+.btn-ico > svg, .btn-ico .lid { transition: transform var(--move) var(--ease); }
+.btn-ico .lid { transform-box: fill-box; transform-origin: 0 100%; }
+.btn-ico:active:not(:disabled) { transform: none; }
+.ib-back { align-self: flex-start; width: 44px; margin-left: -13px; }
+.page-stack > .ib-back.ib-back { margin-bottom: -14px !important; }
+.ib-ring { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; border-radius: 50%; border: 2px solid currentColor; opacity: 0; pointer-events: none; }
+.btn-ico[data-i="sort"].asc > svg { transform: rotate(180deg); }
+@keyframes say-in { from { opacity: 0; transform: translate(-50%, -5px); } }
+.btn-ico:focus-visible::after { content: attr(data-say); }
+.btn-ico::after { position: absolute; z-index: 30; inset: auto; top: calc(100% + 2px); left: 50%; transform: translate(-50%, 0); padding: 3px 9px; border-radius: 4px; background: #2F3846; color: #fff; font-size: 13px; font-weight: 400; line-height: 1.5; white-space: nowrap; pointer-events: none; animation: say-in var(--dur) var(--ease) 120ms backwards; }
+@media (hover: hover) {
+  .btn-ico:hover:not(:disabled) { color: #FFFFFF; }
+  .btn-ico.red:hover:not(:disabled) { color: #FF9DAC; }
+  .btn-ico.on:hover:not(:disabled) { color: #D3FF7A; }
+  .btn-ico:hover:not(:disabled)::after { content: attr(data-say); }
+}
+/* 每個圖示照自己的意思動：齒輪轉、垃圾桶掀蓋、箭頭往它指的方向走…… */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .btn-ico:hover:not(:disabled) > svg { transform: scale(1.18); }
+  .btn-ico[data-i="back"]:hover:not(:disabled) > svg { transform: translateX(-5px) scale(1.12); }
+  .btn-ico:is([data-i="next"], [data-i="logout"]):hover:not(:disabled) > svg { transform: translateX(4px) scale(1.12); }
+  .btn-ico:is([data-i="up"], [data-i="share"]):hover:not(:disabled) > svg { transform: translateY(-4px) scale(1.12); }
+  .btn-ico[data-i="download"]:hover:not(:disabled) > svg { transform: translateY(4px) scale(1.12); }
+  .btn-ico[data-i="settings"]:hover:not(:disabled) > svg { transform: rotate(90deg) scale(1.14); }
+  .btn-ico[data-i="close"]:hover:not(:disabled) > svg { transform: rotate(90deg) scale(1.1); }
+  .btn-ico[data-i="undo"]:hover:not(:disabled) > svg { transform: rotate(-70deg) scale(1.12); }
+  .btn-ico[data-i="edit"]:hover:not(:disabled) > svg { transform: translate(2px, -2px) rotate(-14deg) scale(1.16); }
+  .btn-ico[data-i="pin"]:hover:not(:disabled) > svg { transform: translateY(-3px) rotate(18deg) scale(1.14); }
+  .btn-ico[data-i="reply"]:hover:not(:disabled) > svg { transform: translateX(-3px) rotate(-14deg) scale(1.14); }
+  .btn-ico[data-i="copy"]:hover:not(:disabled) > svg { transform: translate(-2px, -2px) scale(1.16); }
+  .btn-ico[data-i="sort"]:hover:not(:disabled) > svg { transform: translateY(3px) scale(1.12); }
+  .btn-ico[data-i="sort"].asc:hover:not(:disabled) > svg { transform: translateY(-3px) rotate(180deg) scale(1.12); }
+  .btn-ico[data-i="trash"]:hover:not(:disabled) .lid { transform: translate(-1px, -2px) rotate(-16deg); }
+}
 .btn-sm { min-height: 36px; padding: 0 22px; font-size: 14px; gap: 6px; }
 .btn-sm:has(> svg:first-child):not(:has(> svg:only-child)) { padding-left: 16px; }
 .btn-lg { min-height: 52px; padding: 0 34px; font-size: 17px; }
@@ -76,7 +113,7 @@ h1, h2, h3 { line-height: 1.3; font-weight: 700; }
 @media (hover: hover) {
   .btn-main:hover { background: #5E99F8; color: var(--ink); }
   .btn-save:hover:not(:disabled) { background: #6FE79A; color: var(--ink); }
-  .btn-line:hover, .btn-ico:hover { background: var(--fill-2); color: var(--text); }
+  .btn-line:hover { background: var(--fill-2); color: var(--text); }
   .btn-danger:hover { background: #45212A; }
   .btn-danger-fill:hover { background: #F07788; color: var(--ink); }
   .btn-text:hover { color: #FFFFFF; }
@@ -560,6 +597,16 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .form-radar .radar-wrap { transform-origin: 50% 50%; }
 .radar-wrap.grow { transform: scale(1.06); }
 @media (max-width: 480px) { .radar-wrap { padding: 14px 34px; } }
+.radar-box { position: relative; width: 100%; aspect-ratio: 1; }
+/* 圖外圍的能力名稱：看到哪一項，那個名字變大變亮、其他的退到後面；用 scale，旁邊的字不會被擠開 */
+.rl { position: absolute; line-height: 1.1; white-space: nowrap; pointer-events: none; }
+.rl.hot { pointer-events: auto; cursor: pointer; }
+.rl.hot::before { content: ""; position: absolute; inset: -7px -10px; }
+.rl.on { z-index: 1; }
+.rl > b { display: block; font-weight: 400; color: var(--muted); transition: scale var(--dur) var(--ease), color var(--dur) var(--ease), opacity var(--dur) var(--ease); }
+.rl.on > b { font-weight: 700; color: #FFFFFF; scale: 1.15; }
+.look .rl > b { opacity: .5; }
+.look .rl.on > b { opacity: 1; scale: 1.42; color: var(--acc); text-shadow: 0 0 6px var(--bg), 0 0 3px var(--bg); }
 .career-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 160px) 44px; gap: 4px 12px; align-items: center; padding: 10px 0; }
 .career-row .tag { white-space: normal; }
 .career-bar { display: block; min-width: 0; }
@@ -681,17 +728,11 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .split::before { content: ""; position: absolute; z-index: -1; inset: -40%; background: radial-gradient(34% 40% at 34% 34%, rgba(59, 130, 246, .32), transparent 70%), radial-gradient(30% 36% at 66% 70%, rgba(0, 0, 0, .7), transparent 72%);
   animation: split-drift 14s ease-in-out infinite alternate; }
 @keyframes split-drift { from { transform: translate(-7%, -5%); } to { transform: translate(13%, 17%); } }
-.split-card { box-sizing: border-box; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); padding: 14px; }
+.split-card { box-sizing: border-box; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 /* 視窗真的太矮放不下時左邊才會捲；選球隊只有清單會捲 */
-.split-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 24px 0 14px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.split-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 22px 24px 0 28px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .split-main::-webkit-scrollbar { display: none; }
 .split-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-/* 只有圖示的按鈕：滑鼠停著（或用鍵盤選到）時下面浮出名字 */
-.ico-tip { position: relative; width: 44px; min-height: 44px; padding: 0 !important; }
-.ico-tip::after { content: attr(data-say); position: absolute; z-index: 3; top: calc(100% + 6px); left: 50%; padding: 3px 9px; border-radius: 4px; background: #2F3846; color: #fff; font-size: 13px; font-weight: 400; line-height: 1.5; white-space: nowrap; pointer-events: none;
-  opacity: 0; transform: translate(-50%, -4px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
-.ico-tip:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
-@media (hover: hover) { .ico-tip:hover::after { opacity: 1; transform: translate(-50%, 0); } }
 .split-form { width: 100%; max-width: 400px; margin: auto; padding: 24px 0 8px; }
 .split-form h1 { margin: 0 0 4px; font-size: 32px; text-align: center; outline: none; }
 .split-intro { margin: 0 0 24px; text-align: center; }
@@ -703,12 +744,12 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .pw-box .field { padding-right: 76px; }
 .pw-box .ok-mark { right: 46px; }
 .pw-box > .eye-btn { position: absolute; right: 2px; bottom: 2px; }
-.split-pic { user-select: none; position: relative; overflow: hidden; min-width: 0; border-radius: 14px; background: radial-gradient(120% 90% at 70% 20%, #1B3A2A, #0B1410 75%); }
+.split-pic { user-select: none; position: relative; overflow: hidden; min-width: 0; clip-path: url(#split-wave); background: radial-gradient(120% 90% at 70% 20%, #1B3A2A, #0B1410 75%); }
 .split-pic::after { content: ""; position: absolute; inset: 55% 0 0; background: linear-gradient(transparent, rgba(6, 10, 8, .88)); pointer-events: none; }
 .split-pic .tv { position: absolute; inset: 0; }
-.split-pic .tv-sheet { position: absolute; right: 0; top: 46%; width: 172%; margin: 0; transform: translateY(-50%); perspective: 190cqw; }
+.split-pic .tv-sheet { position: absolute; right: -6%; top: 46%; width: 172%; margin: 0; transform: translateY(-50%); perspective: 190cqw; }
 .split-pic .tv-sheet > svg { transform: rotateX(28deg) rotateZ(-4deg); }
-.split-say { position: absolute; z-index: 1; left: 28px; right: 28px; bottom: 26px; margin: 0; font-size: 22px; font-weight: 700; color: #fff; }
+.split-say { position: absolute; z-index: 1; left: 14%; right: 28px; bottom: 26px; margin: 0; font-size: 22px; font-weight: 700; color: #fff; }
 .split-main > .footer { position: static; flex: none; margin: 0; }
 .logo-link { display: inline-flex; color: var(--text); text-decoration: none; border-radius: 4px; transition: opacity var(--dur) var(--ease); }
 @media (hover: hover) { .logo-link:hover { opacity: .8; color: var(--text); } }
@@ -724,16 +765,17 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 }
 @media (max-width: 400px) { .split-top .logo { font-size: 12px !important; gap: 5px; } .split-top .logo img { width: 24px; height: 24px; } }
 /* 選球隊：一隊一塊，整塊一起變亮、都可以按（.tm-go::after 蓋滿整塊；提醒和舊賽季的連結疊在上面） */
-.split-form.tms { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* 招呼固定在上面、加入另一隊固定在下面，中間全部留給球隊清單：多一隊只是往下多一張，其他東西不動 */
+.split-form.tms { flex: 1 1 auto; min-height: 0; max-width: 460px; margin: 0 auto; padding: clamp(16px, 6dvh, 64px) 0 16px; display: flex; flex-direction: column; }
 .tms > * { flex: none; }
-.tms > .tm-list { flex: 0 1 auto; min-height: 150px; }
-.tm-list { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 10px; --a: 0px; --b: 0px;
+.tms > .tm-list { flex: 1 1 auto; min-height: 150px; }
+.tm-list { display: flex; flex-direction: column; gap: 16px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 10px; --a: 0px; --b: 0px;
   mask-image: linear-gradient(transparent, #000 var(--a), #000 calc(100% - var(--b)), transparent); }
 .tm-list::-webkit-scrollbar { display: none; }
 .tm-list[data-more~="up"] { --a: 36px; }
 .tm-list[data-more~="down"] { --b: 36px; }
 .tm { flex: none; position: relative; border-radius: 10px; background: #1E232A; overflow: hidden; transition: background-color var(--dur) var(--ease); }
-.tm-go { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 10px 16px; color: var(--text); text-decoration: none; }
+.tm-go { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 18px 12px 20px; color: var(--text); text-decoration: none; }
 .tm-go::after { content: ""; position: absolute; inset: 0; }
 .tm :is(.note, .tm-foot a) { position: relative; z-index: 1; }
 .tm-who { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -744,7 +786,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .tm:has(> .tm-go:active) { background: #323A46; }
 @media (hover: hover) { .tm:hover { background: #2C333E; } .tm-go:hover { color: var(--text); } .tm:hover .tm-in svg { transform: translateX(4px); } }
 .tm .note { width: auto; margin: 0 10px 6px; }
-.tm-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin: 0; padding: 0 16px 12px; font-size: 13px; color: var(--faint); }
+.tm-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin: 0; padding: 0 20px 16px; font-size: 13px; color: var(--faint); }
 
 /* 影片分析的球場圖：比分條放在邊線外面的草地上，不擋球員 */
 .map-face { position: relative; container-type: inline-size; }
@@ -915,11 +957,11 @@ details[data-fold="out"] > .fold::after { rotate: 0deg; }
 .cm-lineup-t { display: flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: 13px; color: var(--muted); }
 .cm-lineup-t svg { flex: none; }
 .cm-lineup-t > span { overflow-wrap: anywhere; }
-.cm-acts { display: flex; flex-wrap: wrap; gap: 0 14px; }
-.cm-acts .btn { padding: 0 !important; min-height: 36px; }
+.cm-acts { display: flex; margin: -4px 0 -8px -13px; }
 .cm.me .btn-text { color: #CFE0FF; }
-.cm-more { align-self: flex-start; margin-left: 50px; margin-top: -8px; padding: 0 !important; }
-.cm.me + .cm-more { align-self: flex-end; margin-left: 0; }
+.cm-gone { display: flex; align-items: center; gap: 8px; }
+.cm-more > .num { margin: 0 12px 0 -6px; font-size: 14px; }
+.cm.me .btn-ico:not(.red, .on) { color: #CFE0FF; }
 .pin-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--acc); }
 @media (max-width: 760px) { .cm-replies { margin-left: 24px; } }
 .cm-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
@@ -989,11 +1031,13 @@ details[data-fold="out"] > .fold::after { rotate: 0deg; }
 .code-cells i { position: relative; flex: none; width: 16px; height: 24px; line-height: 24px; text-align: center; font-style: normal; }
 .code-cells .hid::before, .code-cells .gap::before { content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 6px; height: 6px; border-radius: 50%; background: var(--text); }
 .code-cells .gap::before { width: 7px; height: 2px; border-radius: 1px; background: var(--faint); }
-.eye-btn { all: unset; box-sizing: border-box; flex: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); cursor: pointer; border-radius: 4px; -webkit-tap-highlight-color: transparent; }
+.eye-btn { all: unset; position: relative; box-sizing: border-box; flex: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); cursor: pointer; border-radius: 4px; -webkit-tap-highlight-color: transparent; }
 .eye-btn:focus-visible { outline: 2px solid var(--acc); outline-offset: -3px; }
 .eye-btn .slash { stroke-dasharray: 26; transition: stroke-dashoffset var(--move) var(--ease); }
 .eye-btn[aria-pressed="true"] .slash { stroke-dashoffset: 26; }
 @media (hover: hover) { .eye-btn:hover { color: #FFFFFF; } }
+.eye-btn > svg { transition: transform var(--move) var(--ease); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .eye-btn:hover > svg { transform: scale(1.18); } }
 
 /* 讀取中的輪廓（components/skeleton.tsx）：跟底色一起出現，資料到了內容再慢慢浮出來 */
 .bone { display: block; max-width: 100%; border-radius: 4px; background: #1F2329; animation: bone .9s var(--ease) infinite alternate; }

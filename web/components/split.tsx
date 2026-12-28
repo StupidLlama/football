@@ -12,6 +12,10 @@ export function Split({ children, foot }: { children: ReactNode; foot?: ReactNod
     <div className="split">
       <div className="split-card">
         <div className="split-main">{children}{foot}</div>
+        {/* 球場左邊的邊是一條 S 形的曲線，用比例畫，所以跟著視窗大小走 */}
+        <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute" }}>
+          <clipPath id="split-wave" clipPathUnits="objectBoundingBox"><path d="M.13 0C.02 .16 -.02 .32 .03 .5C.08 .68 .1 .84 .02 1L1 1L1 0Z" /></clipPath>
+        </svg>
         <div className="split-pic">
           <PassingPitch />
           <p className="split-say">你的球隊，一個地方全看得到</p>

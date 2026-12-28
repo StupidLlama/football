@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { groupSeasons } from "@/lib/seasons";
 import { useTeam } from "@/lib/team";
 import type { TeamView } from "@/lib/teamview";
+import { IconButton } from "./icon-button";
 import { Caret, Icon, type IconName } from "./icons";
 import { PullRefresh } from "./motion";
 import { slidingBox } from "./motion-kit";
@@ -238,9 +239,9 @@ export function TeamShell({ teamId, children }: { teamId: string; children: Reac
   return (
     <>
       <div className="mobilebar">
-        <button ref={menuBtn} type="button" className="btn btn-ico" onClick={() => setDrawer("open")} aria-label={waiting ? "打開選單（有還沒處理的事）" : "打開選單"} aria-expanded={drawer === "open"}>
-          <Icon name="menu" size={24} />{waiting && <span className="update-dot" />}
-        </button>
+        <IconButton ref={menuBtn} icon="menu" size={24} say="選單" onClick={() => setDrawer("open")} aria-label={waiting ? "打開選單（有還沒處理的事）" : "打開選單"} aria-expanded={drawer === "open"}>
+          {waiting && <span className="update-dot" />}
+        </IconButton>
         <span className="t">{title}</span>
         <RoleBadge coach={view.isCoach} />
       </div>
@@ -267,7 +268,7 @@ export function TeamShell({ teamId, children }: { teamId: string; children: Reac
           <div className="drawer-panel" role="dialog" aria-modal="true" aria-label="主選單">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 0 12px 8px" }}>
               <LogoLink size={26} onClick={shut} />
-              <button type="button" className="btn btn-ico" onClick={shut} aria-label="關閉選單" autoFocus><Icon name="close" /></button>
+              <IconButton icon="close" say="關閉選單" onClick={shut} autoFocus />
             </div>
             <TeamMenu v={view} onGo={shut} />
             <Menu teamId={teamId} items={items} path={path} onGo={() => setTimeout(shut, 180)} />

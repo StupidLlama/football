@@ -2,6 +2,7 @@
 // v3.0 「影片分析」（v3.3 起放在自己的一頁 /analyse，比賽頁只剩 MatchVideoLink）：狀態和進度（自動更新）、結果和白話原因；球隊管理員建立／取消分析。
 // 影片本身不經過網站：管理員在 Colab 筆記本貼上這裡給的連線碼，筆記本從自己的 Google Drive 讀影片。
 // v3.0.1：不用填檔名（Colab 回報真檔名）；連線碼只剩 pv_ 權杖；重新整理後可以「產生新連線碼」；三步驟說明。
+import { IconButton } from "./icon-button";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { cancelVideoJob, cloudReady, createVideoJob, getCloudQuota, renewVideoToken, subscribeVideos } from "@/lib/api";
@@ -141,8 +142,8 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
         <ol className="video-steps">
           <li>
             <span><b>複製連線碼</b>（只顯示這一次，7 天內有效；不要貼到聊天室）</span>
-            <code style={{ wordBreak: "break-all", fontSize: 13 }}>{token}</code>
-            <div className="chips"><button type="button" className="btn btn-sm" onClick={copy}>複製連線碼</button></div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}><code style={{ wordBreak: "break-all", fontSize: 13 }}>{token}</code>
+              <IconButton icon="copy" say="複製連線碼" onClick={copy} /></div>
           </li>
           <li>
             <span><b>打開 Colab 筆記本</b>，按那一格左邊的 ▶（第一次要允許 Google Drive，每個勾都要勾）</span>

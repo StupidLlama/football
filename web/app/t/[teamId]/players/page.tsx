@@ -1,5 +1,6 @@
 "use client";
 // 球員：球員列表（排行榜合併在這裡：可依平均、任一類別或能力排序，格子可以顯示分數或隊內名次）＋ 比較（和球員、全隊平均、同位置平均比）。
+import { IconButton } from "@/components/icon-button";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type CSSProperties } from "react";
@@ -157,8 +158,8 @@ function Overview() {
               {sorts.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </Select>
           </label>
-          <button type="button" className="btn btn-line" style={{ minHeight: 48 }} onClick={() => setDir(dir === "asc" ? "desc" : "asc")}
-            aria-label={`目前${dir === "asc" ? "由小到大" : "由大到小"}，點一下反過來`}>{dirLabel}</button>
+          <IconButton icon="sort" say={dirLabel} className={dir === "asc" ? "asc" : ""} onClick={() => setDir(dir === "asc" ? "desc" : "asc")}
+            aria-label={`目前${dir === "asc" ? "由小到大" : "由大到小"}，點一下反過來`} />
           <div role="radiogroup" aria-label="格子裡顯示什麼" className="seg">
             <Glide />
             <button type="button" role="radio" aria-checked={cell === "score"} onClick={() => setCell("score")}>分數</button>

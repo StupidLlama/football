@@ -1,6 +1,7 @@
 "use client";
 // 組隊（F3）：選賽制和陣型、自動排、拖曳／點選換人（替補在場邊，同一張圖）、鎖定重排、「為什麼是他」、存檔。
 // 分享連結和陣容圖片在 LineupShare（v2.4 D）。
+import { IconButton } from "@/components/icon-button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SaveButton, useSaved } from "@/components/save-button";
 import Link from "next/link";
@@ -316,8 +317,8 @@ export default function LineupPage() {
         {canEdit && <div className="acts">
           <button type="button" className="btn btn-line" onClick={() => applyAuto()}>自動排人</button>
           <SaveButton label="存檔" busyLabel="存檔中…" doneLabel="已存檔" onClick={save} busy={saving} saved={saved} />
-          <button type="button" className="btn btn-line"
-            onClick={(e) => { if (!currentRow || dirty) say("先存檔才能分享"); else setSharing(e.currentTarget); }}>分享</button>
+          <IconButton icon="share" say="分享" aria-haspopup="dialog"
+            onClick={(e) => { if (!currentRow || dirty) say("先存檔才能分享"); else setSharing(e.currentTarget); }} />
         </div>}
       </header>
 
@@ -406,7 +407,7 @@ export default function LineupPage() {
 
       {canEdit && currentId && currentRow && (
         <div className="acts">
-          <ConfirmButton label="刪除這組陣容" title="刪除這組陣容？" confirm="刪除" onConfirm={remove}
+          <ConfirmButton icon="trash" label="刪除這組陣容" title="刪除這組陣容？" confirm="刪除" onConfirm={remove}
             detail={<>{currentRow.name || "（未命名）"}・{currentRow.size} 人制 {currentRow.formation}{currentRow.kind === "official" ? "・正式陣容，全隊都會看不到" : "・草稿"}。{currentRow.share_token ? "分享連結也會失效。" : ""}刪掉就救不回來。</>} />
         </div>
       )}

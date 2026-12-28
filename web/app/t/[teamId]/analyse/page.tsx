@@ -1,6 +1,7 @@
 "use client";
 // v3.3 影片分析：先選比賽 → 沒有影片就上傳、影片已經在 Drive 就直接開始、分析好了就看結果（Evan 2026-12-26 的點子）。
 // 只給電腦、平板用：手機畫面太小，看不清楚影片和球場圖，只顯示進度。網址 ?match= 是選到的比賽（從比賽頁也連得過來）。
+import { IconButton } from "@/components/icon-button";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -71,7 +72,7 @@ export default function AnalysePage() {
   if (match) return (
     <section className="stack" style={{ gap: 14 }}>
       <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 14px" }}>
-        <button type="button" className="btn btn-line btn-sm" onClick={() => go(null)}><Icon name="back" size={16} />換一場比賽</button>
+        <IconButton icon="back" say="換一場比賽" className="ib-back" onClick={() => go(null)} />
         <h1 style={{ margin: 0, fontSize: 24 }}>vs {match.opponent}</h1>
         <span className="muted num">{kickoffLabel(match.kickoff)}</span>
       </header>

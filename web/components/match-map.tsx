@@ -2,6 +2,7 @@
 // v3.2 影片＋即時球場圖：影片播到哪，球場圖就顯示那一刻每個人在哪。
 // 兩個檔案（影片、.stitched.csv）只在這個瀏覽器裡打開，不上傳、不進資料庫；場地校正的點存在 localStorage。
 // v3.3 直接從使用者自己的 Google Drive 讀（雲端分析完就放在那裡）；Colab 跑的或別的情況一樣可以自己選檔案。
+import { IconButton } from "./icon-button";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type ReactNode } from "react";
 import { assignVideoTracks, collectResult, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
 import { ballAt, lastTouches, readBall } from "@/lib/ball";
@@ -24,7 +25,6 @@ import { clock, isOpponent, maySaveStill, noResultText, notPlayer, type HintQues
 import { HeatMap, type Person } from "./heat-map";
 import { LivePitch, type PassLine } from "./live-pitch";
 import { Magnifier } from "./magnifier";
-import { Icon } from "./icons";
 import { ScoreBug } from "./turf";
 import { PlayBar } from "./play-bar";
 import { PitchPoints } from "./pitch-points";
@@ -519,7 +519,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
                     <span><b className="num">{clock(notice.t)}</b> {notice.text}</span>
                     <span className="chips" style={{ gap: 4 }}>
                       <button type="button" className="btn btn-main btn-sm" onClick={() => (playing ? lookAt(notice) : answerAt(notice))}>{playing ? "停下來看" : "去回答"}</button>
-                      <button type="button" className="btn btn-ico btn-sm" onClick={() => setAlertId(null)} aria-label="關掉提醒"><Icon name="close" size={16} /></button>
+                      <IconButton icon="close" say="關掉提醒" size={16} onClick={() => setAlertId(null)} />
                     </span>
                   </div>
                 )}
@@ -622,7 +622,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
                   {selTrack && !notPlayer(selTrack) && !selTrack.player_id && (
                     <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => { void settle(() => moveVideoTracks([selTrack.id], "other"), true); }}>不是球員</button>
                   )}
-                  <button type="button" className="btn btn-text btn-sm" onClick={() => { setSelected(null); setSkipped(new Set()); }}>關掉</button>
+                  <IconButton icon="close" say="關掉" onClick={() => { setSelected(null); setSkipped(new Set()); }} />
                 </div>
               </div>
             )}

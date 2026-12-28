@@ -3,6 +3,7 @@
 //   FeedbackForm  回饋表單（浮動按鈕的視窗和 /contact 頁共用）
 //   FeedbackFab   每一頁右下角的「回饋」按鈕（登入後才出現；正在打字時自動藏起來，不擋住送出鍵）
 //   useFeedbackBadge / FeedbackNavLink  側邊欄「意見回饋」的小圓點：自己沒看過的回覆（網站管理員再加上新的回饋）
+import { IconButton } from "./icon-button";
 import Link from "next/link";
 import { SaveButton, useSaved } from "@/components/save-button";
 import { usePathname } from "next/navigation";
@@ -139,7 +140,7 @@ export function FeedbackFab() {
               {dialog}
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <h2 id="fb-h" style={{ margin: 0, fontSize: 22, flex: 1 }}>意見回饋</h2>
-                <button type="button" className="btn btn-ico" onClick={dirty ? leave : () => close()} aria-label="關閉"><Icon name="close" /></button>
+                <IconButton icon="close" say="關閉" onClick={dirty ? leave : () => close()} />
               </div>
               <p className="muted" style={{ margin: 0 }}>網站哪裡怪怪的、想要什麼功能，都可以直接告訴網站管理員。</p>
               <FeedbackForm page={page} autoFocus onDirty={setDirty} />
