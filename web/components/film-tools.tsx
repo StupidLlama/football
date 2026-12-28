@@ -55,7 +55,7 @@ export function Lens({ video, onClose }: { video: RefObject<HTMLVideoElement | n
   };
   const step = (n: number) => setZoom((z) => ZOOMS[between(ZOOMS.indexOf(z) + n, 0, ZOOMS.length - 1)]);
   return (
-    <div ref={box} className="lens" data-no-zoom tabIndex={0} role="group" aria-label={`放大鏡，${zoom} 倍，可以拖，也可以用方向鍵移動`} style={{ left: `${at.u * 100}%`, top: `${at.v * 100}%`, aspectRatio: `${LENS.w} / ${LENS.h}` }}
+    <div ref={box} className="lens" tabIndex={0} role="group" aria-label={`放大鏡，${zoom} 倍，可以拖，也可以用方向鍵移動`} style={{ left: `${at.u * 100}%`, top: `${at.v * 100}%`, aspectRatio: `${LENS.w} / ${LENS.h}` }}
          onPointerDown={down} onPointerMove={drag} onPointerUp={() => { grab.current = null; }} onPointerCancel={() => { grab.current = null; }} onKeyDown={key}>
       <canvas ref={glass} width={LENS.w * 2} height={LENS.h * 2} aria-hidden />
       <div className="lens-keys">
@@ -84,7 +84,7 @@ export function BallView({ video, ball, holder, name, tick }: { video: RefObject
     return () => look.disconnect();
   }, []);
   const px = ball?.px ?? (holder ? { u: holder.u, v: holder.v - holder.h * 0.2 } : null);
-  const u = px?.u, v = px?.v, lost = px === null, seen = Boolean(ball?.px);
+  const u = px?.u, v = px?.v, lost = px === null, stay = ball?.how === "stay", seen = Boolean(ball?.px) && !stay;
   useEffect(() => {
     const el = video.current, c = canvas.current?.getContext("2d");
     if (!el || !c || !size.w || !size.h || !el.videoWidth) return;
@@ -102,7 +102,7 @@ export function BallView({ video, ball, holder, name, tick }: { video: RefObject
   return (
     <figure className="ball-view">
       <canvas ref={canvas} width={size.w * 2} height={size.h * 2} aria-hidden />
-      <figcaption>{seen ? "球" : holder ? `大概在 ${name} 腳下` : "看不到球"}</figcaption>
+      <figcaption>{seen ? "球" : stay ? "球應該還在這裡" : holder ? `大概在 ${name} 腳下` : "看不到球"}</figcaption>
     </figure>
   );
 }

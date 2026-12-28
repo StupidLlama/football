@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import type { BallAt } from "@/lib/ball";
 import type { Dot, Team } from "@/lib/livemap";
-import type { Size, XY } from "@/lib/pitch";
+import { gridMarks, type Size, type XY } from "@/lib/pitch";
 import type { Paints } from "@/lib/team-color";
 import { Turf } from "./turf";
 
@@ -26,17 +26,10 @@ export function PitchBase({ size, children, label }: { size: Size; children: Rea
   );
 }
 
-const TENS = (n: number) => Array.from({ length: Math.ceil(n / 10) - 1 }, (_, i) => (i + 1) * 10);
-function Grid({ size: { length: L, width: W } }: { size: Size }) {
-  return (
-    <g pointerEvents="none" aria-hidden>
-      <path d={TENS(L).map((x) => `M${x} 0V${W}`).join("") + TENS(W).map((y) => `M0 ${W - y}H${L}`).join("")} fill="none" stroke="#FFFFFF" strokeOpacity={0.2} strokeWidth={0.18} />
-      <g className="num" fontSize={2.3} fill="#FFFFFF" fillOpacity={0.6}>
-        {TENS(L).map((x) => <text key={`x${x}`} x={x} y={W + 3.2} textAnchor="middle">{x}</text>)}
-        {TENS(W).map((y) => <text key={`y${y}`} x={-1} y={W - y} textAnchor="end" dominantBaseline="central">{y}</text>)}
-      </g>
-    </g>
-  );
+function Grid({ size }: { size: Size }) {
+  const { length: L, width: W } = size, { x, y } = gridMarks(size);
+  return <path d={x.map((v) => `M${v} 0V${W}`).join("") + y.map((v) => `M0 ${W - v}H${L}`).join("")} pointerEvents="none" aria-hidden
+               fill="none" stroke="#FFFFFF" strokeOpacity={0.3} strokeWidth={0.18} strokeDasharray="1.2 0.8" />;
 }
 
 /** 一次傳球：從誰的位置到誰的位置。air = 飛在空中（畫虛線）。 */
@@ -55,7 +48,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
   ball: BallAt | null; trail: XY[][]; passes: PassLine[]; paints: Paints;
   /** 傳球的箭頭用半透明的白色（跟球的軌跡一樣），不用球隊的顏色：登入、選球隊、首頁的動畫 */
   soft?: boolean;
-  /** 每 10 公尺一條格線，邊上寫幾公尺（v3.4，Evan 2026-12-29） */
+  /** 格線：對齊禁區、球門區的線（v3.4，Evan 2026-12-29） */
   grid?: boolean;
 }) {
   const y = (v: number) => size.width - v;
@@ -94,7 +87,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
       {ball && (
         <g transform={`translate(${ball.at[0].toFixed(2)} ${y(ball.at[1]).toFixed(2)})`} pointerEvents="none">
           {high && <circle r={big + 0.9} fill="none" stroke="#FFFFFF" strokeWidth={0.5} />}
-          {ball.how === "near" || ball.how === "guess"
+          {ball.how === "near" || ball.how === "stay" || ball.how === "guess"
             ? <circle r={1.1} fill={DARK} fillOpacity={0.6} stroke="#FFFFFF" strokeWidth={0.4} strokeDasharray="0.8 0.6" />
             : <circle r={big} fill="#FFFFFF" stroke={DARK} strokeWidth="0.3" />}
           {high && <text className="num" y={-big - 1.9} textAnchor="middle" fontSize="3" fontWeight="600" fill="#FFFFFF" stroke={DARK} strokeWidth="0.7" paintOrder="stroke">{Math.round(ball.z)} m</text>}

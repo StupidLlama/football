@@ -27,7 +27,6 @@ import { clock, isOpponent, maySaveStill, noResultText, notPlayer, type HintQues
 import { BallView, Divider, Lens } from "./film-tools";
 import { HeatMap, type Person } from "./heat-map";
 import { LivePitch, type PassLine } from "./live-pitch";
-import { Magnifier } from "./magnifier";
 import { ScoreBug } from "./turf";
 import { PlayBar } from "./play-bar";
 import { PitchPoints } from "./pitch-points";
@@ -39,7 +38,7 @@ import { Glide } from "./glide";
 const SPLIT = { top: [36, 100], side: [28, 72] } as const;
 const usual = (aspect: number) => (aspect < 2.2 ? 50 : aspect > 3 ? 80 : 64);
 
-/** 10 公尺格線照鏡頭畫回影片上。 */
+/** 格線（對齊禁區、球門區）照鏡頭畫回影片上。 */
 function gridOnFrame(fit: NonNullable<ReturnType<typeof calibrate>>, H: number): string {
   return gridLines(fit.camera.size).map((line) => {
     let d = "", pen = false;
@@ -93,8 +92,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const [speed, setSpeed] = useState(1);
   const [tags, setTags] = useState(true);
   const [passesOn, setPassesOn] = useState(true);
-  const [zoomOn, setZoomOn] = useState(true);        // 滑鼠停在影片上時放大
-  const [grid, setGrid] = useState(true);            // 每 10 公尺一條格線（球場圖和影片上）
+  const [grid, setGrid] = useState(true);            // 對齊禁區、球門區的格線（球場圖和影片上）
   const [lens, setLens] = useState(false);           // 可以拖的放大鏡
   const [ballOn, setBallOn] = useState(true);        // 球的特寫
   const [split, setSplit] = useState<{ top?: number; side?: number }>({});
@@ -586,7 +584,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
             <div className="film-row">
             {frame(
               <svg viewBox={`0 0 1000 ${H}`} className="frame-svg" aria-hidden>
-                {grid && <path d={lines} fill="none" stroke="#FFFFFF" strokeOpacity={0.45} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
+                {grid && <path d={lines} fill="none" stroke="#FFFFFF" strokeOpacity={0.5} strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />}
                 {tags && dots.map((d) => (
                   <g key={d.no} transform={`translate(${d.u * 1000} ${d.v * H})`}>
                     <ellipse rx={d.h * H * 0.32} ry={d.h * H * 0.12} fill="none" stroke={d.no === selected ? "#FFFFFF" : paints[d.team].line}
@@ -594,14 +592,13 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
                     {(d.no === selected || d.keeper || d.assistant || d.team === "referee") && <text className="num" y={-d.h * H - 4} textAnchor="middle" fontSize="16" fill="#FFFFFF" stroke="#0A0B0D" strokeWidth="3" paintOrder="stroke">{labelOf(d)}</text>}
                   </g>
                 ))}
-                {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" stroke="#FFFFFF" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
+                {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" stroke="#FFFFFF" strokeWidth={2} strokeDasharray={ball.how === "stay" ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />}
               </svg>,
               <>
                 <button type="button" className="frame-pad" style={{ cursor: "pointer" }} onClick={toggle} aria-label={playing ? "暫停" : "播放"} />
-                {zoomOn && !lens && <Magnifier video={video} />}
                 {lens && <Lens video={video} onClose={() => setLens(false)} />}
                 {notice && (
-                  <div key={notice.id} className="unsure" role="status" data-no-zoom>
+                  <div key={notice.id} className="unsure" role="status">
                     <span><b className="num">{clock(notice.t)}</b> {notice.text}</span>
                     <span className="chips" style={{ gap: 4 }}>
                       <button type="button" className="btn btn-main btn-sm" onClick={() => (playing ? lookAt(notice) : answerAt(notice))}>{playing ? "停下來看" : "去回答"}</button>
@@ -754,9 +751,6 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
             <div className="chips" style={{ alignItems: "center" }}>
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14 }}>
                 <input type="checkbox" checked={tags} onChange={(e) => setTags(e.target.checked)} style={{ width: 18, height: 18 }} />影片上也圈出來
-              </label>
-              <label className="hover-only" style={{ alignItems: "center", gap: 6, fontSize: 14 }}>
-                <input type="checkbox" checked={zoomOn} onChange={(e) => setZoomOn(e.target.checked)} style={{ width: 18, height: 18 }} />滑鼠停在影片上就放大
               </label>
               <button type="button" className="btn btn-line btn-sm" onClick={() => { video.current?.pause(); setMarking(true); }}>調整場地的點</button>
             </div>

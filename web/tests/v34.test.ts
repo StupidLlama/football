@@ -6,7 +6,7 @@ import { gapOf, toPlayed, toResult } from "../lib/film-time.ts";
 import { findKeepers, keeperAt } from "../lib/keeper.ts";
 import type { Path } from "../lib/livemap.ts";
 import { PLAYER, readMarks } from "../lib/match-roles.ts";
-import { calibrate, FULL_SIZE, gridLines, LANDMARKS, toFrame, type XY } from "../lib/pitch.ts";
+import { calibrate, FULL_SIZE, gridLines, gridMarks, LANDMARKS, toFrame, type XY } from "../lib/pitch.ts";
 import { paleGround, teamShirt, type Pixels, type RGB } from "../lib/shirt.ts";
 import { findExtras, findFlips } from "../lib/squads.ts";
 import { unsureSpots } from "../lib/unsure.ts";
@@ -95,9 +95,18 @@ test("看不到球的那一秒：先留在最後碰到的人腳下，來得及�
   assert.ok(Math.abs(ballAt(play, 2.199, feet)!.at[0] - 37) < 0.1);
 });
 
-test("格線：每 10 公尺一條，不含邊線", () => {
-  const lines = gridLines({ length: 105, width: 68 });
-  assert.equal(lines.length, 10 + 6);
-  assert.deepEqual([lines[0][0], lines[0].at(-1)], [[10, 0], [10, 68]]);
-  assert.equal(at0("nl")[0], 0);
+test("球在同一個地方再出現 → 中間一直停在那裡；離太遠或不見太久就說看不到", () => {
+  const seg = (from: number, to: number, at: XY) => ({ from, to, spots: [], start: null, end: { no: 9, at }, pos: () => [...at, 0.11], top: 0 });
+  const play = (gap: number, x: number) => ({ flights: [seg(0, 1, [30, 30]), seg(1 + gap, 40 + gap, [x, 30])], touches: [], seen: 1 }) as unknown as BallPlay, walks = (): XY => [44, 30];
+  for (const t of [1.5, 5, 8.9]) assert.deepEqual([ballAt(play(8, 31), t, walks)?.how, ballAt(play(8, 31), t, walks)?.at], ["stay", [30, 30]]);
+  assert.equal(ballAt(play(8, 36), 5, walks), null);
+  assert.equal(ballAt(play(50, 31), 20, walks), null);
+});
+
+test("格線對齊場上原本的線：禁區、球門區的角都在格線上，左右、上下對稱", () => {
+  const { x, y } = gridMarks(FULL_SIZE), on = (list: number[], v: number) => list.some((w) => Math.abs(w - v) < 1e-9);
+  for (const id of ["lpn", "lpf", "rpn", "rpf"]) assert.ok(on(x, at0(id)[0]) && on(y, at0(id)[1]), id);
+  for (const id of ["lgn", "rgf"]) assert.ok(on(y, at0(id)[1]), id);
+  assert.ok(x.every((v) => on(x, 105 - v)) && y.every((v) => on(y, 68 - v)));
+  assert.equal(gridLines(FULL_SIZE).length, x.length + y.length);
 });

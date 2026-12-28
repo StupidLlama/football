@@ -57,11 +57,18 @@ export function pitchLines(s: Size, step = 2): XY[][] {
   ];
 }
 
-/** 每 every 公尺一條的格線（不含邊線），跟 pitchLines 一樣切成小段。從左邊、靠鏡頭的那一邊開始數。 */
-export function gridLines(s: Size, every = 10, step = 2): XY[][] {
+/** 格線的位置：把場上本來就有的線（禁區、球門區）延長到整個球場，中線兩邊再各補一條（Evan 2026-12-29：要對齊原本的線）。
+ *  x = 從左邊底線、y = 從靠鏡頭的邊線算起的公尺；中線本來就畫了，不重複。 */
+export function gridMarks(s: Size): { x: number[]; y: number[] } {
+  const m = mid(s), between = (PA_DEEP + s.length / 2) / 2;
+  return { x: [PA_DEEP, between, s.length - between, s.length - PA_DEEP], y: [m - PA_HALF, m - GA_HALF, m + GA_HALF, m + PA_HALF] };
+}
+
+/** 格線，跟 pitchLines 一樣切成小段。 */
+export function gridLines(s: Size, step = 2): XY[][] {
   const line = (n: number, at: (k: number) => XY) => Array.from({ length: Math.ceil(n / step) + 1 }, (_, i) => at(Math.min(n, i * step)));
-  const marks = (n: number) => Array.from({ length: Math.ceil(n / every) - 1 }, (_, i) => (i + 1) * every);
-  return [...marks(s.length).map((x) => line(s.width, (y) => [x, y])), ...marks(s.width).map((y) => line(s.length, (x) => [x, y]))];
+  const { x, y } = gridMarks(s);
+  return [...x.map((v) => line(s.width, (k) => [v, k])), ...y.map((v) => line(s.length, (k) => [k, v]))];
 }
 
 // ---------- 鏡頭模型 ----------

@@ -829,10 +829,6 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .map-face .tv-score { min-width: 0; }
 .map-face .tv-team i { width: .7em; height: .7em; margin-right: .4em; border-radius: 50%; }
 /* 放大鏡：滑鼠旁邊的大畫面，和影片上被放大的那一小塊 */
-.zoom-lens, .zoom-area { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity var(--dur) var(--ease); }
-.zoom-lens { z-index: 3; border-radius: 6px; box-shadow: 0 0 0 1.5px #fff, 0 8px 24px rgba(0, 0, 0, .6); }
-.zoom-area { z-index: 2; border: 1.5px solid #fff; border-radius: 3px; }
-.zoom-lens.on, .zoom-area.on { opacity: 1; }
 /* 播到 AI 沒把握的地方：影片上面滑出一條提醒，不擋下面的播放鍵 */
 .unsure { position: absolute; z-index: 4; left: 8px; right: 8px; top: 8px; width: fit-content; max-width: calc(100% - 16px); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 8px 8px 8px 14px; border-radius: 6px;
   background: #23272E; color: #fff; font-size: 14px; line-height: 1.45; box-shadow: 0 4px 16px rgba(0, 0, 0, .5); animation: unsure-in var(--move) var(--ease); }
