@@ -1,5 +1,5 @@
 "use client";
-// 能力表（F9）：21 項能力 1–5 分（分 5 步，一個類別一步）＋ 位置、弱腳、暱稱、給球隊的話。
+// 能力表（F9）：21 項能力 1–5 分（分 5 步，一個類別一步）＋ 位置、弱腳。暱稱和給球隊的話在「我的」改，送出時照現在的原樣帶過去。
 // 每改一次就存草稿在這台裝置，關掉再回來會接著填；送出後草稿清掉。目標：手機 3 分鐘內填完。
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -21,7 +21,7 @@ import { burst } from "@/components/motion-kit";
 import { ScoreSlider } from "@/components/score-slider";
 
 const SCALE = ["很弱", "偏弱", "普通", "不錯", "很強"];
-type Draft = { scores: Scores; pos: PosChoice; weak: "" | "left" | "right"; nick: string; msg: string; step: number; savedAt: string; touched: string[]; passed: number[] };
+type Draft = { scores: Scores; pos: PosChoice; weak: "" | "left" | "right"; step: number; savedAt: string; touched: string[]; passed: number[] };
 
 export default function FormPage() {
   const { teamId } = useParams<{ teamId: string }>();
@@ -55,7 +55,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
   const draftKey = `fap:form:${teamId}:${p.id}`;
   const fresh = (): Draft => ({
     scores: { ...(p.scores ?? {}) }, pos: toChoice(p.good_positions, p.bad_positions), weak: p.weak_side,
-    nick: p.nickname, msg: p.message, step: 0, savedAt: "", touched: [], passed: [],
+    step: 0, savedAt: "", touched: [], passed: [],
   });
   const [d, setD] = useState<Draft>(fresh);
   const [restored, setRestored] = useState(false);
@@ -87,13 +87,13 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
   };
 
   const touch = (key: string) => { if (!d.touched.includes(key)) update({ touched: addOnce(d.touched, key) }); };
-  /** 全部重填：只清掉分數，位置和介紹留著。以前送出的紀錄不受影響。 */
+  /** 全部重填：只清掉分數，位置和弱腳留著。以前送出的紀錄不受影響。 */
   const refillAll = () => {
     update({ scores: () => ({}), touched: [], passed: [], step: 0 });
     setItem(""); setGrow(false); setRestored(false); setCleared(true); setError("");
   };
 
-  const steps = [...RULES.categories.map((c) => c.name), "位置和介紹"];
+  const steps = [...RULES.categories.map((c) => c.name), "位置"];
   const last = steps.length - 1;
   const refill = !!p.scores;
   const answered = RULES.categories.reduce((n, c, i) => n + c.abilities.filter((a) => itemReady(d, a.key, i, refill)).length, 0);
@@ -128,7 +128,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
     setBusy(true); setError("");
     const { good, bad } = fromChoice(d.pos);
     const scores = Object.fromEntries(ABILITIES.map((a) => [a.key, d.scores[a.key]]));
-    const r = await actions.submitRating(teamId, { scores, good, bad, weakSide: d.weak, nickname: d.nick.trim(), message: d.msg.trim() });
+    const r = await actions.submitRating(teamId, { scores, good, bad, weakSide: d.weak, nickname: p.nickname, message: p.message });
     if (r.status === "ok") {
       write(draftKey, null);
       await v.reload();
@@ -160,7 +160,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
         <h1 style={{ margin: 0, fontSize: 24 }}>{p.scores ? "重新填能力表" : "能力表"}</h1>
         <ConfirmButton safe className="btn btn-line btn-sm" disabled={missing === ABILITIES.length} label={<><Icon name="updates" size={16} />全部重填</>}
           title="把分數清空，從頭填？" confirm="清空重填" onConfirm={refillAll}
-          detail={<>21 項分數會變回「還沒選」，位置和介紹留著。{p.scores ? "送出新的之前，隊友看到的還是你上次的分數。" : ""}</>} />
+          detail={<>21 項分數會變回「還沒選」，位置和弱腳留著。{p.scores ? "送出新的之前，隊友看到的還是你上次的分數。" : ""}</>} />
       </div>
       <p className="muted" style={{ margin: "0 0 12px" }}>
         {v.data.team.name}{v.data.team.season ? `（${v.data.team.season}）` : ""}・照你現在的程度誠實填，沒有對錯。每一步都會自動存在這台裝置。
@@ -189,7 +189,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
             const c = RULES.categories[i], full = ready[i];
             return (
               <button key={s} type="button" aria-current={i === d.step ? "step" : undefined} aria-label={`${s}，${full ? "填完了" : "還沒填完"}`} onClick={() => go(i)}>
-                <span className={full ? "sb full" : "sb"}><i /></span><span>{c ? s : "位置"}</span>
+                <span className={full ? "sb full" : "sb"}><i /></span><span>{s}</span>
               </button>
             );
           })}
@@ -218,12 +218,6 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
                 <p style={{ margin: "0 0 8px", fontWeight: 700 }}>弱腳是哪一腳</p>
                 <WeakFootPicker value={d.weak} onChange={(weak) => update({ weak })} />
               </div>
-              <label className="label">暱稱（希望別人怎麼叫你，可以空白）
-                <input className="field" value={d.nick} maxLength={20} onChange={(e) => update({ nick: e.target.value })} placeholder="例如：阿成" />
-              </label>
-              <label className="label">有什麼是你希望球隊上的人知道的？（可以空白）
-                <textarea className="field" value={d.msg} maxLength={300} onChange={(e) => update({ msg: e.target.value })} placeholder="例如：想多練弱腳、週三晚上不能練球" />
-              </label>
               {missing === 0 && ready.slice(0, -1).includes(false) && (
                 <p className="faint" style={{ margin: 0, fontSize: 14 }}>灰色的步驟這次還沒看過，直接送出會沿用上次的分數。</p>
               )}
