@@ -31,15 +31,21 @@ export const isEmptyKey = (key: string) => key.startsWith("slot:");
 export type Ring = { name: string; score: string | null; detail: string; options: { label: string; href?: string; run?: () => void }[] };
 const R_OUT = 92, R_IN = 37;      // 像素：外圈、中間留給球員的洞
 
-/** 第 i 片（共 n 片）的形狀和字的位置。第一片在最上面，順時針；片跟片中間留 4 像素。 */
-function slice(i: number, n: number): { path: string; x: number; y: number } {
+/** 一片的外框：外圈、內圈半徑，side = 每一邊往裡面縮多少像素（兩片中間的縫）。 */
+function wedge(i: number, n: number, out: number, inn: number, side: number): string {
   const mid = -Math.PI / 2 + (i * 2 * Math.PI) / n, half = Math.PI / n, c = R_OUT;
   const at = (r: number, a: number) => `${(c + r * Math.cos(a)).toFixed(1)} ${(c + r * Math.sin(a)).toFixed(1)}`;
-  const mean = (R_OUT + R_IN) / 2;
-  if (n === 1) return { path: `M${at(R_OUT, 0)}A${R_OUT} ${R_OUT} 0 1 1 ${at(R_OUT, Math.PI)}A${R_OUT} ${R_OUT} 0 1 1 ${at(R_OUT, 0)}ZM${at(R_IN, 0)}A${R_IN} ${R_IN} 0 1 0 ${at(R_IN, Math.PI)}A${R_IN} ${R_IN} 0 1 0 ${at(R_IN, 0)}Z`, x: c, y: c + mean };
-  const o = half - 2 / R_OUT, k = half - 2 / R_IN;
-  return { path: `M${at(R_OUT, mid - o)}A${R_OUT} ${R_OUT} 0 0 1 ${at(R_OUT, mid + o)}L${at(R_IN, mid + k)}A${R_IN} ${R_IN} 0 0 0 ${at(R_IN, mid - k)}Z`,
-    x: c + mean * Math.cos(mid), y: c + mean * Math.sin(mid) };
+  if (n === 1) return `M${at(out, 0)}A${out} ${out} 0 1 1 ${at(out, Math.PI)}A${out} ${out} 0 1 1 ${at(out, 0)}ZM${at(inn, 0)}A${inn} ${inn} 0 1 0 ${at(inn, Math.PI)}A${inn} ${inn} 0 1 0 ${at(inn, 0)}Z`;
+  const o = half - side / out, k = half - side / inn, big = half > Math.PI / 2 ? 1 : 0;
+  return `M${at(out, mid - o)}A${out} ${out} 0 ${big} 1 ${at(out, mid + o)}L${at(inn, mid + k)}A${inn} ${inn} 0 ${big} 0 ${at(inn, mid - k)}Z`;
+}
+const ROUND = 6;   // 圓角：形狀先往裡面縮 6 像素，再用一樣顏色、圓頭的 12 像素粗線補回來
+
+/** 第 i 片（共 n 片）：看得到的形狀、可以點的範圍（沒有縫、變大也包得住，滑鼠移過去不會閃）、字的位置。第一片在最上面，順時針。 */
+function slice(i: number, n: number): { path: string; hit: string; x: number; y: number } {
+  const mid = -Math.PI / 2 + (i * 2 * Math.PI) / n, mean = (R_OUT + R_IN) / 2;
+  return { path: wedge(i, n, R_OUT - ROUND, R_IN + ROUND, 2 + ROUND), hit: wedge(i, n, R_OUT + 7, R_IN, 0),
+    x: R_OUT + (n === 1 ? 0 : mean * Math.cos(mid)), y: R_OUT + (n === 1 ? mean : mean * Math.sin(mid)) };
 }
 
 const cut = (s: string) => (s.length > 8 ? `${s.slice(0, 7)}…` : s);
@@ -276,8 +282,14 @@ export function Pitch({ formation, men, bench = true, picked = null, editable = 
             <span className="hub num" aria-hidden="true">{shownMan?.number ?? "–"}</span>
             {inside.options.map((o, i, all) => {
               const s = slice(i, all.length), wide = Math.abs(s.x - R_OUT) < 20;
-              const look = { clipPath: `path(evenodd, "${s.path}")`, "--i": i } as CSSProperties;
-              const text = <span style={{ left: s.x, top: s.y, width: wide ? 80 : o.label.length === 3 ? 46 : 32 }}>{o.label}</span>;
+              const look = { "--i": i } as CSSProperties;
+              const text = <>
+                <svg className="hit" viewBox="0 0 184 184" aria-hidden="true"><path d={s.hit} /></svg>
+                <span className="pc">
+                  <svg viewBox="0 0 184 184" aria-hidden="true"><path d={s.path} strokeWidth={ROUND * 2} /></svg>
+                  <span style={{ left: s.x, top: s.y, width: wide ? 80 : o.label.length === 3 ? 46 : 32 }}>{o.label}</span>
+                </span>
+              </>;
               return o.href ? <Link key={o.label} className="sl" href={o.href} style={look}>{text}</Link>
                 : <button key={o.label} type="button" className="sl" onClick={o.run} style={look}>{text}</button>;
             })}
