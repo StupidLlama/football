@@ -38,7 +38,8 @@ def test_extra_formations_stay_out_of_video_analysis():
     """只給組隊用的陣型不能混進影片分析用的那一份（會猜錯場上的陣型）。"""
     for rel, src in TSX.items():
         if "more-formations" in src:
-            assert rel in ("app/t/[teamId]/lineup/page.tsx", "components/lineup-share.tsx", "components/lineup-pitch.tsx"), rel
+            assert rel in ("app/t/[teamId]/lineup/page.tsx", "components/lineup-share.tsx", "components/lineup-pitch.tsx",
+                           "components/chat-message.tsx")  # 聊天室只是畫出存好的陣容, rel
     assert "more-formations" not in (WEB / "lib/match-roles.ts").read_text(encoding="utf-8")
 
 
