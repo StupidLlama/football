@@ -1,23 +1,22 @@
 "use client";
-// 登入和選球隊的版面：一張大卡片，左邊是內容、右邊是會動的球場（跟首頁同一段動畫，拉近看進攻那半場）。
-// 手機和窄的視窗只留左邊；動畫看不到時會自己暫停（BroadcastHero 用 useInView）。
+// 登入和選球隊的版面：剛好一整個畫面、不捲動，左邊是內容、右邊是會動的球場（藍隊一直傳球，沒有比分和時間）。
+// 手機和窄的視窗只留左邊；動畫看不到時會自己暫停。
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
-import { BroadcastHero } from "./broadcast-hero";
+import { PassingPitch } from "./passing-pitch";
 import { Logo } from "./ui";
 
 export function Split({ children, foot }: { children: ReactNode; foot?: ReactNode }) {
   return (
     <div className="split">
       <div className="split-card">
-        <div className="split-main">{children}</div>
+        <div className="split-main">{children}{foot}</div>
         <div className="split-pic">
-          <BroadcastHero />
+          <PassingPitch />
           <p className="split-say">你的球隊，一個地方全看得到</p>
         </div>
       </div>
-      {foot}
     </div>
   );
 }

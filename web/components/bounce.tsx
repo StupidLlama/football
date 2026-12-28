@@ -8,7 +8,7 @@ import { isCalm } from "./motion-kit";
 const APPLE = /Mac|iPhone|iPad/;
 
 /** 要移動的那一塊：側邊欄、上下的工具列、聊天室的輸入框和置頂都不動。 */
-const target = () => document.querySelector<HTMLElement>(".main.chat .cm-list, .main:not(.chat), .page, .narrow, .split-card") ?? document.querySelector<HTMLElement>(".footer")?.parentElement ?? document.querySelector<HTMLElement>("main");
+const target = () => document.querySelector(".split") ? null : document.querySelector<HTMLElement>(".main.chat .cm-list, .main:not(.chat), .page, .narrow") ?? document.querySelector<HTMLElement>(".footer")?.parentElement ?? document.querySelector<HTMLElement>("main");
 
 /** 滑鼠下面是自己會捲的東西（選單、視窗、側邊欄）：不是在捲整頁。 */
 function inner(el: Element | null): boolean {

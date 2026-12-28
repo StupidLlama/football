@@ -2,7 +2,7 @@
 // 好幾支球隊：選要看哪一隊，名字下面是給你的提醒。版面跟登入頁一樣（components/split.tsx）。
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getTeamNotes, type TeamNote } from "@/lib/api";
 import { displayName, useAuth } from "@/lib/auth";
 import { todayISO } from "@/lib/nav";
@@ -33,6 +33,15 @@ function Picker() {
     getTeamNotes(teams, todayISO()).then(setNotes).catch(() => setNotes({}));
   }, [teams, router]);
 
+  // 只有球隊清單會捲：上面或下面還有的時候，那一邊淡出
+  const list = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState("");
+  const look = useCallback(() => {
+    const e = list.current;
+    if (e) setMore([e.scrollTop > 2 && "up", e.scrollTop + e.clientHeight < e.scrollHeight - 2 && "down"].filter(Boolean).join(" "));
+  }, []);
+  useEffect(() => { look(); window.addEventListener("resize", look); return () => window.removeEventListener("resize", look); }, [look, notes, groups.length]);
+
   const news = notes !== null && groups.some((g) => notes[g.current.team.id]?.length);
   return (
     <>
@@ -42,13 +51,13 @@ function Picker() {
           <button type="button" className="btn btn-line btn-sm" onClick={auth.signOut}>登出</button>
         </div>
       </header>
-      <div className="split-form">
+      <div className="split-form tms">
         <h1>嗨 {displayName(auth)}</h1>
         <p className="muted split-intro">今天看哪一隊？{news && "點提醒可以直接處理。"}</p>
-        <div className="tm-list">
+        <div ref={list} className="tm-list" data-more={more} onScroll={look}>
           {groups.map(({ current, past }) => {
             const { team, membership } = current;
-            const list = notes?.[team.id] ?? [];
+            const tips = notes?.[team.id] ?? [];
             return (
               <article key={team.id} className="tm">
                 <Link className="tm-go" href={`/t/${team.id}`}>
@@ -62,7 +71,7 @@ function Picker() {
                   </span>
                   <span className="tm-in">進入<Icon name="next" size={18} /></span>
                 </Link>
-                {list.map((n) => {
+                {tips.map((n) => {
                   const s = NOTE_STYLE[n.kind];
                   return (
                     <Link key={n.kind + n.text} className="note" href={n.href}>
@@ -74,7 +83,7 @@ function Picker() {
                   );
                 })}
                 <p className="tm-foot">
-                  {notes === null ? "讀取提醒中…" : list.length === 0 && "沒有新消息"}
+                  {notes === null ? "讀取提醒中…" : tips.length === 0 && "沒有新消息"}
                   {past.length > 0 && <span>舊賽季（只能看）：{past.map((p, i) => (
                     <span key={p.team.id}>{i > 0 && "、"}<Link href={`/t/${p.team.id}`}>{p.team.season ?? p.team.name}</Link></span>
                   ))}</span>}
