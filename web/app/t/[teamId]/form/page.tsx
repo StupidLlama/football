@@ -12,7 +12,7 @@ import { message } from "@/lib/status";
 import { useTeamView } from "@/lib/team";
 import type { PlayerView } from "@/lib/teamview";
 import { fromChoice, PositionPicker, toChoice, WeakFootPicker, type PosChoice } from "@/components/position-picker";
-import { ErrorBox, Radar } from "@/components/ui";
+import { ErrorBox, Radar, type RadarSeries } from "@/components/ui";
 import { Bump, Swap } from "@/components/motion";
 import { burst } from "@/components/motion-kit";
 import { ScoreSlider } from "@/components/score-slider";
@@ -92,6 +92,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
   // 雷達圖跟著正在填的那一項：換一步就轉到那一步的第一項；按著滑桿時放大，放開再變回來
   const [item, setItem] = useState("");
   const [grow, setGrow] = useState(false);
+  const feed = useRef<(key: string, v: number) => void>(() => {});
   const rest = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (rest.current) clearTimeout(rest.current); }, []);
   const hold = (key: string, on: boolean) => {
@@ -177,7 +178,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
               <p className="faint" style={{ margin: "0 0 4px", fontSize: 13 }}>1 {SCALE[0]}・2 {SCALE[1]}・3 {SCALE[2]}・4 {SCALE[3]}・5 {SCALE[4]}</p>
               {cat.abilities.map((a) => (
                 <ScoreSlider key={a.key} label={a.label} words={SCALE} value={d.scores[a.key] ?? null}
-                  onHold={(on) => hold(a.key, on)}
+                  onHold={(on) => hold(a.key, on)} onLive={(n) => feed.current(a.key, n)}
                   onChange={(n) => update({ scores: (cur) => ({ ...cur, [a.key]: n }) })} />
               ))}
             </>
@@ -218,7 +219,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
         </section>
         <figure className="form-radar">
           <figcaption className="faint" style={{ fontSize: 13, marginBottom: 4 }}>你的雷達圖：正在填的那一項會轉到最左邊（灰色虛線是全隊平均）</figcaption>
-          <Radar abilities={ABILITIES} active={at < 0 ? undefined : at} grow={grow} label="目前填的能力雷達圖" series={[
+          <LiveRadar feed={feed} held={item} active={at < 0 ? undefined : at} grow={grow} series={[
             ...(v.rated.length ? [{ values: ABILITIES.map((a) => v.teamScores[a.key] ?? 0), color: "var(--faint)", dashed: true, width: 0.6, name: "全隊平均" }] : []),
             { values: radarValues, color: "var(--main)", fill: "rgba(59,130,246,.22)", width: 1, name: "你" },
           ]} />
@@ -226,4 +227,18 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
       </div>
     </div>
   );
+}
+
+/** 跟著滑桿動的雷達圖。拉的時候只重畫這一塊，不重畫整張表單，手機才跟得上手指。 */
+function LiveRadar({ feed, held, active, grow, series }: {
+  feed: { current: (key: string, v: number) => void }; held: string; active?: number; grow: boolean; series: RadarSeries[];
+}) {
+  const [live, setLive] = useState<{ i: number; v: number } | null>(null);
+  const now = useRef(held);
+  now.current = held;
+  useEffect(() => {
+    feed.current = (key, v) => { if (key === now.current) setLive({ i: ABILITIES.findIndex((a) => a.key === key), v }); };
+    return () => { feed.current = () => {}; };
+  }, [feed]);
+  return <Radar abilities={ABILITIES} active={active} grow={grow} live={live && live.i === active ? live : null} label="目前填的能力雷達圖" series={series} />;
 }

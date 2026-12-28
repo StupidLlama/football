@@ -197,26 +197,28 @@ export function Bar({ frac, color = "var(--main)", height = 8, delay = 0 }: { fr
 // name：滑鼠移到（或手指點）某項能力時，提示框裡顯示的名字。
 export type RadarSeries = { values: number[]; color: string; fill?: string; dashed?: boolean; width?: number; name?: string };
 
-/** 一條雷達圖的線：進場時從中心長出來，數值改變（換球員、換比較對象）時平滑變形。 */
-function RadarShape({ s, max, delay, seen }: { s: RadarSeries; max: number; delay: number; seen: boolean }) {
-  const values = useTween(seen ? s.values : s.values.map(() => 0), { duration: 420, delay });
+/**
+ * 一條雷達圖的線：進場時從中心長出來，數值改變（換球員、換比較對象）時平滑變形。
+ * dot：正在看的那一項的白點，跟線用同一組數字畫，所以永遠貼在線的轉角上。
+ * live：滑桿現在拉到哪（可以是小數），線和點直接跟著，不等動畫。
+ */
+function RadarShape({ s, max, delay, seen, dot, live }: { s: RadarSeries; max: number; delay: number; seen: boolean; dot: number | null; live?: { i: number; v: number } | null }) {
+  const slow = useTween(seen ? s.values : s.values.map(() => 0), { duration: 420, delay });
+  const values = live ? slow.map((v, i) => (i === live.i ? live.v : v)) : slow;
+  const r = dot === null ? 0 : (40 * Math.max(0, Math.min(values[dot] ?? 0, max))) / max, ang = -Math.PI / 2 + ((dot ?? 0) * 2 * Math.PI) / values.length;
   return (
-    <polygon points={radarPoints(values, max)} fill={s.fill ?? "none"} stroke={s.color}
-      strokeWidth={s.width ?? 0.8} strokeDasharray={s.dashed ? "1.6 1.2" : undefined} strokeLinejoin="round" />
+    <>
+      <polygon points={radarPoints(values, max)} fill={s.fill ?? "none"} stroke={s.color}
+        strokeWidth={s.width ?? 0.8} strokeDasharray={s.dashed ? "1.6 1.2" : undefined} strokeLinejoin="round" />
+      {r > 0 && <circle className="radar-dot" cx={(50 + r * Math.cos(ang)).toFixed(2)} cy={(50 + r * Math.sin(ang)).toFixed(2)} r={1.5} fill="#FFFFFF" stroke={s.color} strokeWidth={0.6} />}
+    </>
   );
 }
 
-/** 正在看的那一項的白點：跟著線一起滑到新的分數。 */
-function RadarDot({ i, n, v, max, color }: { i: number; n: number; v: number; max: number; color: string }) {
-  const [r] = useTween([(40 * Math.max(0, Math.min(v, max))) / max], { duration: 420, from: [(40 * Math.max(0, Math.min(v, max))) / max] });
-  const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
-  return <circle cx={50 + r * Math.cos(ang)} cy={50 + r * Math.sin(ang)} r={1.5} fill="#FFFFFF" stroke={color} strokeWidth={0.6} />;
-}
-
 /** 21 項能力的雷達圖。labels = 每個軸的名字（放在圖外圍，用 HTML 文字比較清楚）。滑鼠移到軸上（手機用點的）會顯示分數。
- * active：正在填的那一項（第幾個），圖會轉到讓它停在最左邊；grow：正在拉分數，整張圖往右放大很多（左邊不動），放開就變回來。 */
-export function Radar({ abilities, series, max = 5, label, active, grow = false }: {
-  abilities: Ability[]; series: RadarSeries[]; max?: number; label: string; active?: number; grow?: boolean;
+ * active：正在填的那一項（第幾個），圖會轉到讓它停在最左邊；grow：正在拉分數，整張圖稍微放大（左邊不動），放開就變回來；live：滑桿拉到一半的分數。 */
+export function Radar({ abilities, series, max = 5, label, active, grow = false, live }: {
+  abilities: Ability[]; series: RadarSeries[]; max?: number; label: string; active?: number; grow?: boolean; live?: { i: number; v: number } | null;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -260,9 +262,8 @@ export function Radar({ abilities, series, max = 5, label, active, grow = false 
       ))}
       <path d={spokes} stroke="var(--line-2)" strokeWidth={0.3} />
       {lit !== null && (() => { const [x, y] = axis(lit, 40); return <line x1={50} y1={50} x2={x} y2={y} stroke="var(--edge)" strokeWidth={0.35} />; })()}
-      {series.map((s, i) => <RadarShape key={i} s={s} max={max} delay={i * 60} seen={seen} />)}
-      {lit !== null && named.map((s, i) => (hover === null && s.dashed) || !s.values[lit] ? null
-        : <RadarDot key={`${lit} ${i}`} i={lit} n={n} v={s.values[lit]} max={max} color={s.color} />)}
+      {series.map((s, i) => <RadarShape key={i} s={s} max={max} delay={i * 60} seen={seen}
+        dot={s.name && !(hover === null && s.dashed) ? lit : null} live={s.dashed ? null : live} />)}
       {named.length > 0 && abilities.map((a, i) => {
         // 點擊一律顯示這一項（不切換）：滑鼠移進來已經先顯示，切換會讓第一次點擊反而把提示框關掉
         // 透明的扇形感應區：滑鼠移過去、手指點下去都會顯示這一項的分數

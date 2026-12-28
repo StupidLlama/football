@@ -7,15 +7,17 @@ import { bump, ease, isCalm } from "./motion-kit";
 const MIN = 1, MAX = 5;
 const near = (v: number) => Math.max(MIN, Math.min(MAX, Math.round(v)));
 
-export function ScoreSlider({ label, words, value, onChange, onHold }: {
+export function ScoreSlider({ label, words, value, onChange, onHold, onLive }: {
   label: string; words: string[]; value: number | null; onChange: (v: number) => void;
   /** 手指按著滑桿（true）、放開（false）；按數字、用鍵盤改也會各叫一次 */
   onHold?: (on: boolean) => void;
+  /** 圓點現在的位置（可以是小數）：拉的時候和放開後靠過去的每一格都會叫 */
+  onLive?: (v: number) => void;
 }) {
   const input = useRef<HTMLInputElement | null>(null);
   const raf = useRef(0);
   const touching = useRef(false);
-  const paint = (v: number) => input.current?.style.setProperty("--f", `${((v - MIN) / (MAX - MIN)) * 100}%`);
+  const paint = (v: number) => { input.current?.style.setProperty("--f", `${((v - MIN) / (MAX - MIN)) * 100}%`); onLive?.(v); };
   /** 圓點慢慢靠到那一分。 */
   const settle = (to: number) => {
     const el = input.current;

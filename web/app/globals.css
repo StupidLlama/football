@@ -518,16 +518,9 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 
 /* v2.3 圖表 */
 .radar-wrap { max-width: 520px; margin: 0 auto; padding: 8px 52px; transition: transform var(--travel) var(--ease); }
-/* 正在拉分數：放大到右半邊跑出螢幕，左邊（正在填的那一項）留在滑桿旁邊不動；.app 會把超出去的剪掉，頁面不能左右捲 */
+/* 正在拉分數：稍微放大，左邊（正在填的那一項）留在原地 */
 .form-radar .radar-wrap { transform-origin: 0 50%; }
-.form-radar:has(.grow) { z-index: 6; }
-.form-radar figcaption { transition: opacity var(--travel) var(--ease); }
-.form-radar:has(.grow) figcaption { opacity: 0; }
-/* 放大的圖會伸到步驟列後面：步驟列先變淡，字才不會疊在一起 */
-.step-bars { transition: opacity var(--travel) var(--ease); }
-div:has(+ .form-cols .grow) .step-bars { opacity: .12; }
-.radar-wrap.grow { transform: scale(1.9); }
-@media (max-width: 900px) { .radar-wrap.grow { transform: scale(1.4); } }
+.radar-wrap.grow { transform: scale(1.06); }
 @media (max-width: 480px) { .radar-wrap { padding: 14px 34px; } }
 .career-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 160px) 44px; gap: 4px 12px; align-items: center; padding: 10px 0; }
 .career-row .tag { white-space: normal; }
