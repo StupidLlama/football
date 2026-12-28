@@ -962,42 +962,61 @@ details[data-fold="out"] > .fold::after { rotate: 0deg; }
 .cm-gone { display: flex; align-items: center; gap: 8px; }
 .cm-more > .num { margin: 0 12px 0 -6px; font-size: 14px; }
 .cm.me .btn-ico:not(.red, .on) { color: #CFE0FF; }
+@media (max-width: 760px) { .pin-top > .tag { display: none; } }
 .pin-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--acc); }
 @media (max-width: 760px) { .cm-replies { margin-left: 24px; } }
 .cm-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 
 /* 置頂：停在最上面的一疊卡片，最新的在最前面，舊的從上面露出一條邊，越舊越暗越透明（components/pin-stack.tsx）。
    上面固定留三條邊的位置，置頂變多變少時下面的聊天不會跳 */
-.pins { --card: #2F3846; position: sticky; top: var(--bar-top); z-index: 5; padding: 42px 0 8px; background: var(--bg); }
+.pins { --card: #2F3846; position: sticky; top: var(--bar-top); z-index: 5; padding: 42px 0 8px; }
+.pins::before { content: ""; position: absolute; inset: 0; background: var(--bg); transition: opacity var(--travel) var(--ease); }
+/* 置頂的都在畫面上：那一疊是空的，位置留著、看不到也點不到。訊息很少時連位置都不留 */
+.pins.none { pointer-events: none; }
+.pins.none::before { opacity: 0; }
+.pins.none > .pin-stack { visibility: hidden; }
+.pins.flat { height: 0; padding: 0; }
+.pins.flat::before { inset: 0 0 -129px; }
+.pins.flat > .pin-stack { transform: translateY(42px); }
+/* 正在飛的卡片 */
+.pin-l.pin-fly { position: fixed; left: 0; top: 0; box-sizing: border-box; align-items: flex-start; pointer-events: none; opacity: 1; transition: none; animation: none; will-change: transform, clip-path; }
+.pin-l.pin-fly[aria-hidden] > * { opacity: 1; transition: none; }
+.pin-fly > .av { margin-top: 3px; }
+.pin-fly > .pin-n { align-self: flex-start; min-height: 42px; }
 .chat-page > .pins { margin-top: -26px !important; }
 .pins.open, .pins:has(> .pin-list:not([hidden])) { z-index: 8; }
-.pin-stack { all: unset; box-sizing: border-box; isolation: isolate; display: grid; width: 100%; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.pin-l { grid-area: 1 / 1; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 16px; border-radius: 16px; background: var(--card); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 -2px 6px rgba(0, 0, 0, .4);
-  transform: translateY(calc(var(--i) * -12px)); transition: transform 300ms var(--ease), opacity 300ms var(--ease), background-color 300ms var(--ease); }
+.pin-stack { all: unset; box-sizing: border-box; isolation: isolate; position: relative; display: grid; min-height: 79px; width: 100%; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pin-l { grid-area: 1 / 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 12px 16px; border-radius: 16px; background: var(--card); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 -2px 6px rgba(0, 0, 0, .4);
+  transform: translateY(calc(var(--i) * -12px)); transition: transform 300ms var(--ease), opacity 300ms var(--ease), filter 300ms var(--ease), background-color 300ms var(--ease); }
 .pin-l > * { transition: opacity 240ms var(--ease); }
 .pin-l[aria-hidden="true"] > * { opacity: 0; }
-.pin-l:nth-child(2) { background: #28313F; opacity: .9; }
-.pin-l:nth-child(3) { background: #222B39; opacity: .7; }
-.pin-l:nth-child(4) { background: #1D2532; opacity: .45; }
-.pin-l:nth-child(5) { background: #161C26; opacity: 0; }
+.pin-l.me { background: var(--dark); color: #fff; }
+.pin-l.me .faint { color: #B9CCEF; }
+.pin-l:nth-child(2) { filter: brightness(.86); opacity: .9; }
+.pin-l:nth-child(3) { filter: brightness(.72); opacity: .7; }
+.pin-l:nth-child(4) { filter: brightness(.6); opacity: .45; }
+.pin-l:nth-child(5) { filter: brightness(.45); opacity: 0; }
 .pins:has(> .pin-list:not([hidden])) > .pin-stack { visibility: hidden; }
-.pin-in { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.pin-top { display: flex; align-items: center; gap: 7px; font-size: 14px; min-width: 0; }
-.pin-top svg { flex: none; color: var(--acc); }
-.pin-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pin-in { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* 字的大小、間距跟聊天裡的 .cm-top 一樣，變形的時候字才不會跳 */
+.pin-top { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
+.pin-top > * { flex: none; }
+.pin-top > b { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pin-top .faint { flex: none; font-size: 13px; }
 .pin-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .pin-n { flex: none; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
 .pin-stack:focus-visible .pin-l:first-child { outline: 2px solid var(--acc); outline-offset: 2px; }
-.pin-stack:active .pin-l:first-child { background: #3A4556; }
-@media (hover: hover) { .pin-stack:hover .pin-l:first-child { background: #374151; } }
-.pin-shade { position: fixed; inset: 0; background: rgba(0, 0, 0, .62); opacity: 0; pointer-events: none; transition: opacity var(--travel) var(--ease); }
+.pin-stack:active .pin-l:first-child { filter: brightness(1.25); }
+@media (hover: hover) { .pin-stack:hover .pin-l:first-child { filter: brightness(1.15); } }
+.pin-shade { position: fixed; inset: 0; background: rgba(0, 0, 0, .74); opacity: 0; pointer-events: none; transition: opacity var(--travel) var(--ease); }
 .pins.open .pin-shade { opacity: 1; pointer-events: auto; }
-.pin-list { position: absolute; z-index: 1; left: 0; right: 0; top: 42px; max-height: calc(100dvh - var(--y, 0px) - var(--bar-bottom) - 28px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.pin-list { position: absolute; z-index: 1; left: 0; right: 0; top: 42px; max-height: calc(100dvh - var(--y, 0px) - var(--bar-bottom) - 28px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: 16px; }
 .pin-list::-webkit-scrollbar { display: none; }
-.pin-head { position: sticky; top: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; margin-bottom: 8px; border-radius: 16px; background: var(--card); }
-.pin-cards { display: flex; flex-direction: column; gap: 8px; }
-.pin-card { position: relative; padding: 14px 16px; border-radius: 16px; background: var(--card); }
+.pin-head { position: sticky; top: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line); background: #12151A; }
+.pin-cards { display: flex; flex-direction: column; }
+/* 散開的清單：跟聊天裡一模一樣的訊息，只有一條線隔開，不再另外包一個框 */
+.pin-card { position: relative; padding: 16px; background: #12151A; }
+.pin-card + .pin-card { border-top: 1px solid var(--line); }
 .pin-card > .cm-thread { padding: 0; border: 0; }
 
 /* 輸入框固定在最下面，一打開就看得到最新的和要打字的地方 */

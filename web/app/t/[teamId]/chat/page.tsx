@@ -115,7 +115,9 @@ export default function ChatPage() {
 
   if (messages === null) return error ? <ErrorBox text={error} onRetry={load} /> : <ChatSkeleton />;
 
-  const { pinned, others } = splitPinned(threadsOf(messages));
+  // 置頂的在聊天裡也留在原本的位置（捲到那裡，最上面的卡片會縮回去）
+  const threads = threadsOf(messages), { pinned } = splitPinned(threads);
+  const inOrder = [...threads].sort((a, b) => a.post.created_at.localeCompare(b.post.created_at));
   const myId = v.me.user_id;
   const speaker = (id: string) => ({
     name: v.nameOf(id), coach: v.data.members.some((m) => m.user_id === id && m.role === "coach"),
@@ -133,13 +135,13 @@ export default function ChatPage() {
           {(t) => (
             <ChatMessage thread={t} teamId={teamId} myUserId={myId} isCoach={v.isCoach}
               speaker={speaker} lineups={lineups} now={now} onChanged={load}
-              open={open.has(t.post.id)} onToggleOpen={() => toggle(t.post.id)}
+              open={open.has(`pin ${t.post.id}`)} onToggleOpen={() => toggle(`pin ${t.post.id}`)}
               reply={<ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={[]} parentId={t.post.id} onPosted={posted} />} />
           )}
         </PinStack>
       )}
 
-      {pinned.length === 0 && others.length === 0 && (
+      {threads.length === 0 && (
         <p className="faint">還沒有人發言，第一句話留給你。</p>
       )}
 
@@ -149,7 +151,7 @@ export default function ChatPage() {
         </button>
       )}
       <FlowList className="cm-list">
-        {[...others].reverse().map((t) => (
+        {inOrder.map((t) => (
           <ChatMessage key={t.post.id} thread={t} teamId={teamId} myUserId={myId} isCoach={v.isCoach}
             speaker={speaker} lineups={lineups} now={now} onChanged={load}
             open={open.has(t.post.id)} onToggleOpen={() => toggle(t.post.id)}
