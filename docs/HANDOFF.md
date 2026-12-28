@@ -30,7 +30,7 @@
 | 資料庫 | Supabase，migration **0001–0021 都已執行**（v3.2 沒有 migration）；**下一個編號是 0022** |
 | 隱私權政策 | `POLICY_VERSION = 2026-12-24`（v3.2 不用重新同意；v3.3 要升） |
 | GitHub 標籤 | 遠端有到 `v3.1`。使用者要打 `v3.1.1`（`0c7650b`）、`v3.1.2`（`4a4afcd`）、`v3.2`；有同名分支，所以用指令打：`git tag <名字> <commit>` → `git push origin refs/tags/<名字>`，Release 標題只寫版本號 |
-| 分支 | `v3.3` 進行中；**`v3.1.3` 做好沒合併**（Colab 斷線接著跑、不用 GPU 重算編號；v3.3 可能取代它的大部分用途，要先問使用者還要不要）；`v3.1.2-split` 沒採用，可以刪（寫 `refs/heads/`） |
+| 分支 | `v3.3` 進行中；**`v3.1.3` 做好沒合併**（Colab 斷線接著跑、不用 GPU 重算編號；v3.3 可能取代它的大部分用途，要先問使用者還要不要）；`v3.1.2.1`（原名 `v3.1.2-split`）沒採用，可以刪（寫 `refs/heads/`） |
 | 建置 | `web/package.json` 的 build 和 dev 都用 `--webpack`（Turbopack 抓 Google 字體會失敗） |
 | 測試資料 | 只用「測試隊」，不要動「資訊系足」 |
 
