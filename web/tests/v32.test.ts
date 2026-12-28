@@ -19,7 +19,8 @@ const ASPECT = 4096 / 1080;
 const click = (id: string, from = id): Click => ({ id, u: PANO[from][0] / 4096, v: PANO[from][1] / 1080 });
 const real = (id: string) => LANDMARKS.find((l) => l.id === id)!.at(FULL_SIZE);
 const gap = (a: XY, b: XY) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const camera = () => calibrate(TEN.map((id) => click(id)), ASPECT)!.camera;
+const CAMERA = calibrate(TEN.map((id) => click(id)), ASPECT)!.camera;      // 算一次就好：row() 每一行都要用
+const camera = () => CAMERA;
 
 test("真的全景畫面：點 10 個，沒點的交點平均差不到 0.6 公尺", () => {
   const cam = camera(), rest = Object.keys(PANO).filter((id) => !TEN.includes(id));
@@ -88,13 +89,12 @@ test("腳的位置：前後平均不抖；超過 0.25 秒沒看到就不畫", ()
   assert.ok(footAt(p, 2));
 });
 
-test("這一刻每個人在球場上哪裡；場外遠處的人和不動的備用球不畫", () => {
+test("這一刻每個人在球場上哪裡；場外遠處的人不畫，球另外算（lib/ball.ts）", () => {
   const t = [0, 0.5, 1, 1.5, 2], cam = camera();
   const paths = read(HEAD + t.map((s) => row(s, 1, [30, 20]) + row(s, 2, [52, -3]) + row(s, 3, [52, -9]) + row(s, 8, [80, 5], "", "ball") + row(s, 9, [40 + 5 * s, 34], "", "ball")).join(""));
   const dots = dotsAt(paths, 1, cam, [], () => "other");
-  assert.deepEqual(dots.filter((d) => !d.ball).map((d) => d.no).sort(), [1, 2]);
+  assert.deepEqual(dots.map((d) => d.no).sort(), [1, 2]);
   assert.ok(gap(dots.find((d) => d.no === 1)!.at, [30, 20]) < 0.1);
-  assert.deepEqual(dots.filter((d) => d.ball).map((d) => d.no), [9]);
 });
 
 test("切過的編號：切點以後換成新編號，切兩次也對", () => {
@@ -130,6 +130,18 @@ test("一直在邊線或場外的人：邊審、替補挑得出來，球員不�
     + walk(5, (s) => [20 + 4 * s, 67.5])                       // 沿著邊線跑過半場：不是邊審
     + secs.filter((s) => s < 3).map((s) => row(s, 6, [40, 0])).join(""));   // 丟球：時間太短不猜
   assert.deepEqual([...sideRoles(paths, cam, [])], [[1, "assistant"], [2, "outside"], [5, "outside"]]);
+});
+
+test("邊審站斜對角：站錯半場的不是，站著沒跑的也認得；同一條線同時只有一個", () => {
+  const cam = camera(), secs = Array.from({ length: 101 }, (_, i) => i * 0.4);   // 40 秒
+  const walk = (no: number, at: (s: number) => XY, from = 0, to = 40) => secs.filter((s) => s >= from && s <= to).map((s) => row(s, no, at(s))).join("");
+  const paths = read(HEAD
+    + walk(1, (s) => [60 + s, -0.5])                           // 近邊線、右半
+    + walk(2, (s) => [10 + s, 67.5], 0, 15)                    // 遠邊線、左半
+    + walk(3, () => [45, 67.2], 18, 40)                        // 同一個人換了編號，站著等
+    + walk(4, () => [30, 68.5], 20, 38)                        // 同時站在旁邊的替補
+    + walk(5, (s) => [60 + s, 67.5], 0, 20));                  // 遠邊線、右半熱身的人
+  assert.deepEqual([...sideRoles(paths, cam, [])].sort((a, b) => a[0] - b[0]), [[1, "assistant"], [2, "assistant"], [3, "assistant"], [4, "outside"], [5, "outside"]]);
 });
 
 test("切開的編號分開看：前半是球員、後半是場邊的人", () => {

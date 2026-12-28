@@ -83,10 +83,10 @@ export function oddness(s: Lab, kits: { A: Kit; B: Kit }): number {
 type Seen = { path: number; at: XY; score: number };
 
 /** 每一秒主審在哪個編號上，接成一段一段。 */
-export function findReferee(paths: Path[], cam: Camera, tracks: VideoTrack[]): RefSpan[] {
+export function findReferee(paths: Path[], cam: Camera, tracks: VideoTrack[], side: ReadonlyMap<number, unknown> = sideRoles(paths, cam, tracks)): RefSpan[] {
   const kits = teamKits(paths, tracks);
   if (!kits) return [];
-  const { length: L, width: W } = cam.size, side = sideRoles(paths, cam, tracks);
+  const { length: L, width: W } = cam.size;
   let end = 0;
   for (const p of paths) end = Math.max(end, Math.floor(p.t[p.t.length - 1] ?? 0));
   const secs: Seen[][] = Array.from({ length: end + 1 }, () => []);

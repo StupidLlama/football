@@ -2,11 +2,13 @@
 // 讀資料用一般查詢（RLS 決定看得到哪些列）；加入、認領、送出能力表這類「動作」呼叫資料庫函式（rpc）。
 // 注意：不用 PostgREST 的 embed（例如 teams(*)），每張表分開查再在這裡合併，比較好懂也好測。
 import { supabase } from "./supabase";
+import { everyRow } from "./pages";
 import type { RpcResult } from "./status";
 import type { Scores } from "./rating";
 import type { CareerResult } from "./career";
 import type { ProgressResult, TeamProgressResult } from "./progress";
 import type { PracticeRow } from "./practice-import";
+import type { CloudQuota } from "./cloud";
 import type { MatchVideo, OurSide, VideoHint, VideoThumb, VideoTrack } from "./video";
 
 export type Role = "player" | "coach";
@@ -99,7 +101,7 @@ const COLS = {
   practice: "id, team_id, starts_at, ends_at, meet_at, location, title, content, note, series_id, created_by, created_at, updated_at",
   practiceAttendance: "practice_id, player_id, team_id, status, note, updated_by, updated_at",
   message: "id, team_id, author_id, parent_id, kind, body, lineup_id, pinned_at, edited_at, deleted_at, created_at",
-  video: "id, team_id, match_id, file_name, status, progress, grade, reasons, width, height, fps, seconds, error, our_side, created_at, updated_at",
+  video: "id, team_id, match_id, file_name, status, progress, grade, reasons, width, height, fps, seconds, error, our_side, runner, created_at, updated_at",
   track: "id, video_id, team_id, track_no, team_side, color, first_s, last_s, seen_s, x, y, player_id, assigned_at, role, split_from, split_at",
   hint: "id, video_id, team_id, a_no, b_no, kind, t, score, answer, answered_by, answered_at",
   thumb: "video_id, track_no, idx, t, jpeg",
@@ -143,18 +145,20 @@ export async function getMyTeams(userId: string): Promise<MyTeam[]> {
 // ---------- 一支球隊的全部資料 ----------
 export async function getTeamData(teamId: string, userId: string): Promise<TeamData | null> {
   const db = supabase();
+  const chatMeta = getChatMeta(teamId, userId);   // 跟下面同時開始，不用排隊
+  chatMeta.catch(() => {});                       // 錯誤在下面 await 時才處理
   const [team, members, players, ratings, fixtures, duties, guards, matches, attendance, practices, practiceAttendance, videos] = await Promise.all([
     db.from("teams").select(COLS.team).eq("id", teamId).maybeSingle(),
     db.from("memberships").select(COLS.membership).eq("team_id", teamId).order("joined_at", { ascending: true }),
     db.from("players").select(COLS.player).eq("team_id", teamId).order("name", { ascending: true }),
-    db.from("ability_ratings").select(COLS.rating).eq("team_id", teamId).order("submitted_at", { ascending: false }),
+    everyRow((a, b) => db.from("ability_ratings").select(COLS.rating).eq("team_id", teamId).order("submitted_at", { ascending: false }).order("id").range(a, b)),
     db.from("fixtures").select(COLS.fixture).eq("team_id", teamId).order("day", { ascending: true }),
     db.from("duties").select(COLS.duty).eq("team_id", teamId),
     db.from("coach_code_guard").select(COLS.guard).eq("team_id", teamId),
     db.from("matches").select(COLS.match).eq("team_id", teamId).order("kickoff", { ascending: true }),
-    db.from("attendance").select(COLS.attendance).eq("team_id", teamId),
+    everyRow((a, b) => db.from("attendance").select(COLS.attendance).eq("team_id", teamId).order("match_id").order("player_id").range(a, b)),
     db.from("practices").select(COLS.practice).eq("team_id", teamId).order("starts_at", { ascending: true }),
-    db.from("practice_attendance").select(COLS.practiceAttendance).eq("team_id", teamId),
+    everyRow((a, b) => db.from("practice_attendance").select(COLS.practiceAttendance).eq("team_id", teamId).order("practice_id").order("player_id").range(a, b)),
     db.from("match_videos").select(COLS.video).eq("team_id", teamId).order("created_at", { ascending: true }),
   ]);
   if (team.error) throw new Error(`讀取球隊失敗：${team.error.message}`);
@@ -163,8 +167,8 @@ export async function getTeamData(teamId: string, userId: string): Promise<TeamD
   const me = ms.find((m) => m.user_id === userId);
   if (!me) return null;
   const ids = ms.map((m) => m.user_id);
-  const profiles = must<Profile[]>(await db.from("profiles").select(COLS.profile).in("user_id", ids), "成員名稱");
-  const chat = await getChatMeta(teamId, userId);
+  const [names, chat] = await Promise.all([db.from("profiles").select(COLS.profile).in("user_id", ids), chatMeta]);
+  const profiles = must<Profile[]>(names, "成員名稱");
   return {
     team: team.data as unknown as Team, me, members: ms, profiles,
     players: must<Player[]>(players, "球員"), ratings: must<Rating[]>(ratings, "能力自評"),
@@ -197,10 +201,37 @@ async function getChatMeta(teamId: string, userId: string): Promise<ChatMeta> {
 }
 
 // ---------- 隊伍聊天室（v2.6 F6）----------
-/** 這一隊全部的訊息（含已刪除的殼，回覆才看得懂上下文），照發文時間舊到新。 */
-export async function getMessages(teamId: string): Promise<Message[]> {
-  return must<Message[]>(await supabase().from("messages").select(COLS.message).eq("team_id", teamId)
-    .order("created_at", { ascending: true }), "聊天室訊息");
+export const CHAT_POSTS = 30;      // 一次讀幾則貼文
+const RECENT_REPLIES = 50;
+const IDS = 100;                   // 網址長度有限，id 一次最多放這麼多
+
+/**
+ * 聊天室最新的 posts 則貼文。另外一定會有：全部的置頂、最近有人回覆的舊貼文，和這些貼文底下全部的回覆，
+ * 所以新的內容不會因為貼文比較舊就看不到。hasMore = 還有更早的貼文。照時間舊到新（含已刪除的殼）。
+ */
+export async function getMessages(teamId: string, posts = CHAT_POSTS): Promise<{ messages: Message[]; hasMore: boolean }> {
+  const db = supabase();
+  const all = () => db.from("messages").select(COLS.message).eq("team_id", teamId);
+  const newest = (from: number, to: number) => all().is("parent_id", null)
+    .order("created_at", { ascending: false }).order("id").range(from, Math.min(to, posts));
+  const [postRes, pinRes, replyRes] = await Promise.all([
+    everyRow(newest),              // 多讀一則，才知道還有沒有更早的
+    everyRow((a, b) => all().is("parent_id", null).not("pinned_at", "is", null).order("id").range(a, b)),
+    all().not("parent_id", "is", null).order("created_at", { ascending: false }).order("id").limit(RECENT_REPLIES),
+  ]);
+  const latest = must<Message[]>(postRes, "聊天室訊息");
+  const recent = must<Message[]>(replyRes, "聊天室訊息");
+  const byId = new Map([...latest.slice(0, posts), ...must<Message[]>(pinRes, "聊天室訊息")].map((m) => [m.id, m]));
+  const answered = [...new Set(recent.map((m) => m.parent_id!))];
+  const chunks = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / IDS) }, (_, k) => ids.slice(k * IDS, (k + 1) * IDS));
+  const wanted = [...new Set([...byId.keys(), ...answered])];
+  const rest = await Promise.all([
+    ...chunks(answered.filter((id) => !byId.has(id))).map((ids) => all().in("id", ids).order("id")),
+    ...chunks(wanted).map((ids) => everyRow((a, b) => all().in("parent_id", ids).order("created_at").order("id").range(a, b))),
+  ]);
+  for (const r of rest) for (const m of must<Message[]>(r, "聊天室訊息")) byId.set(m.id, m);
+  const messages = [...byId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+  return { messages, hasMore: latest.length > posts };
 }
 
 /** 即時訂閱這一隊的訊息變化（新發文、編輯、刪除、置頂）；回傳取消訂閱的函式。 */
@@ -597,6 +628,51 @@ export type ContactMessage = {
   version: string; device: string; reply: string; replied_at: string | null; reply_read_at: string | null;
 };
 export const CONTACT_CATEGORIES: [string, string][] = [["bug", "網站壞掉了"], ["suggestion", "建議"], ["privacy", "個資、帳號"], ["other", "其他"]];
+
+/** v3.3 網站的雲端分析設定好了嗎（沒設定就只顯示 Colab 的做法）。 */
+export async function cloudReady(): Promise<boolean> {
+  try { return ((await (await fetch("/api/analyse")).json()) as { ready?: boolean }).ready === true; } catch { return false; }
+}
+
+/** 呼叫網站自己的 /api/analyse：雲端的鑰匙不能給瀏覽器看到，所以經過伺服器。 */
+async function callAnalyse<T extends RpcResult>(body: object): Promise<T | RpcResult> {
+  const { data } = await supabase().auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return { status: "unauthenticated" };
+  try {
+    const r = await fetch("/api/analyse", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+    return (await r.json()) as T;
+  } catch {
+    return { status: "error", detail: "連不到網站的伺服器，請稍後再試。" };
+  }
+}
+
+/** v3.3 請雲端開始分析 Drive 裡的影片。 */
+/** consent：上傳的人勾了「影片裡的球員都同意」；沒勾伺服器不收。 */
+export const startCloudJob = (match: string, file: string, google: string): Promise<RpcResult> => callAnalyse({ match, file, google, consent: true });
+
+/** v3.3 分析跑完時 Google 的允許已經過期，結果先留在雲端：請雲端現在放進 Drive。saved = 真的有一份在等。 */
+export const collectResult = (match: string, video: string, file: string, google: string): Promise<RpcResult & { saved?: boolean }> =>
+  callAnalyse<RpcResult & { saved?: boolean }>({ collect: true, match, video, file, google });
+
+/** v3.3 這一隊還剩多少雲端額度（球隊管理員才問得到）；讀不到就回 null，不擋人，開始的時候資料庫還會再檢查。 */
+export async function getCloudQuota(team: string): Promise<CloudQuota | null> {
+  try {
+    const r = await rpc("get_cloud_quota", { team });
+    return r.status === "ok" ? (r as unknown as CloudQuota) : null;
+  } catch { return null; }
+}
+
+/** v3.3 上傳之前先問：雲端連得到、鑰匙對嗎？不建立分析、不開顯示卡。 */
+export const pingCloud = (match: string): Promise<RpcResult> => callAnalyse({ check: true, match });
+
+export type CloudCheck = RpcResult & { drive?: string; reply?: string; site?: boolean };
+/** v3.3 測試連線：雲端讀 Drive 裡的小檔、寫一個回來、連一次網站的資料庫。不建立分析、不開顯示卡。 */
+export const checkCloud = (match: string, file: string, google: string): Promise<CloudCheck> => callAnalyse<CloudCheck>({ check: true, match, file, google });
 
 /** 送出回饋：經過網站自己的伺服器（存進資料庫，再通知網站管理員的 Discord）。 */
 export async function sendContact(category: string, body: string, page: string, version = "", device = ""): Promise<RpcResult> {

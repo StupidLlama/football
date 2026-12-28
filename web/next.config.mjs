@@ -14,6 +14,10 @@ function origin(raw) {
   }
 }
 const supabase = origin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+// v3.3：有設定 Google 用戶端編號（開放上傳到自己的 Drive）才允許連 Google Drive。不載入 Google 的程式，所以 script-src 不用開。
+const drive = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "").trim() ? " https://www.googleapis.com" : "";
+// v3.3.2：有設定機器人檢查（Cloudflare Turnstile）才允許載入它的程式和框框
+const robot = (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "").trim() ? " https://challenges.cloudflare.com" : "";
 const supabaseWs = supabase.replace(/^https:/, "wss:");
 
 // 內容安全政策（CSP）：網頁只能載入我們允許的來源。就算有人在頁面裡塞了奇怪的程式，也連不到別的網站。
@@ -23,12 +27,13 @@ const supabaseWs = supabase.replace(/^https:/, "wss:");
 // - frame-ancestors 'none'：不讓別的網站把我們嵌進框框（防點擊劫持）
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline'${robot}${dev ? " 'unsafe-eval'" : ""}`,
+  `frame-src 'self'${robot}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",   // v3.2 使用者自己選的影片在瀏覽器裡播（blob:），不上傳
   "font-src 'self' data:",
-  `connect-src 'self' ${supabase} ${supabaseWs}${dev ? " ws://localhost:* http://localhost:*" : ""}`,
+  `connect-src 'self' ${supabase} ${supabaseWs}${drive}${dev ? " ws://localhost:* http://localhost:*" : ""}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -39,6 +44,8 @@ const csp = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // v3.3.2：選單先準備好的頁面留多久。頁面是空的外殼（資料另外讀），留久一點，放著再回來點還是馬上換
+  experimental: { staleTimes: { static: 3600 } },
   async headers() {
     return [{
       source: "/:path*",

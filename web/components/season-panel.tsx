@@ -11,12 +11,13 @@ import { message } from "@/lib/status";
 import { useTeamView } from "@/lib/team";
 import { useLeaveGuard } from "@/components/back-button";
 import { ConfirmButton } from "@/components/confirm-button";
-import { ErrorBox, Loading } from "@/components/ui";
+import { Loading } from "@/components/skeleton";
+import { ErrorBox } from "@/components/ui";
 
 export function SeasonPanel() {
   const v = useTeamView();
   return (
-    <div className="stack" style={{ gap: 20 }}>
+    <div className="page-stack">
       <NewSeason />
       {!v.archived && <Rates />}
       <Ranking />
@@ -35,9 +36,9 @@ function Rates() {
   const name = (id: string) => v.players.find((p) => p.id === id)?.name ?? "?";
   const cols = "minmax(0, 1fr) 88px 88px";
   return (
-    <section className="panel pad" aria-labelledby="rates-h">
-      <h2 id="rates-h" style={{ margin: "0 0 4px", fontSize: 20 }}>全隊出席率</h2>
-      <p className="faint" style={{ margin: "0 0 8px", fontSize: 13 }}>
+    <section className="sec" aria-labelledby="rates-h">
+      <h2 id="rates-h">全隊出席率</h2>
+      <p className="faint" style={{ margin: 0, fontSize: 13 }}>
         只有球隊管理員看得到全隊；球員只看得到自己的。排序：練習出席率低的在前面。只算已經結束的場次，請假不算進去，已結束卻沒回覆的算沒到。
       </p>
       <div className="tbl" role="table" aria-label="全隊出席率">
@@ -76,9 +77,9 @@ function Ranking() {
   const cols = "28px minmax(0, 1fr) 64px 64px 72px";
 
   return (
-    <section className="panel pad" aria-labelledby="rank-h">
-      <h2 id="rank-h" style={{ margin: "0 0 4px", fontSize: 20 }}>全隊進步排行</h2>
-      <p className="faint" style={{ margin: "0 0 8px", fontSize: 13 }}>
+    <section className="sec" aria-labelledby="rank-h">
+      <h2 id="rank-h">全隊進步排行</h2>
+      <p className="faint" style={{ margin: 0, fontSize: 13 }}>
         每個人「最新一季」跟「上一季」的平均能力差；只有一季有能力表的人不排。只有球隊管理員看得到這張表。
       </p>
       {error && <ErrorBox text={error} onRetry={() => setTries((t) => t + 1)} />}
@@ -99,7 +100,7 @@ function Ranking() {
                 <span role="cell">{name(r.playerId)}</span>
                 <span role="cell" className="num faint" style={{ textAlign: "right" }}>{r.from.toFixed(2)}</span>
                 <span role="cell" className="num" style={{ textAlign: "right" }}>{r.to.toFixed(2)}</span>
-                <span role="cell" className="num" style={{ textAlign: "right", color: kind === "up" ? "#2DD4BF" : kind === "down" ? "#F59E0B" : "#8A97AD" }}>
+                <span role="cell" className="num" style={{ textAlign: "right", color: kind === "up" ? "var(--ok)" : kind === "down" ? "var(--red)" : "var(--faint)" }}>
                   <span aria-hidden="true">{kind === "up" ? "▲" : kind === "down" ? "▼" : "＝"} </span>{r.delta > 0 ? "+" : ""}{r.delta.toFixed(2)}
                 </span>
               </div>
@@ -108,7 +109,7 @@ function Ranking() {
         </div>
       )}
       {rank && rank.noData.length > 0 && rank.rows.length > 0 && (
-        <p className="faint" style={{ margin: "8px 0 0", fontSize: 13 }}>另外 {rank.noData.length} 人只有一季有能力表，沒有排進去。</p>
+        <p className="faint" style={{ margin: 0, fontSize: 13 }}>另外 {rank.noData.length} 人只有一季有能力表，沒有排進去。</p>
       )}
     </section>
   );
@@ -136,8 +137,8 @@ function NewSeason() {
 
   if (t.archived_at) {
     return (
-      <section className="panel pad">
-        <h2 style={{ margin: "0 0 4px", fontSize: 20 }}>開新賽季</h2>
+      <section className="sec">
+        <h2>開新賽季</h2>
         <p className="muted" style={{ margin: 0 }}>這一季已經封存了，只能看。要開新的一季，請到最新的賽季的管理專區。</p>
       </section>
     );
@@ -146,10 +147,10 @@ function NewSeason() {
 
   if (done) {
     return (
-      <section className="panel pad" role="status">
-        <h2 style={{ margin: "0 0 4px", fontSize: 20 }}>新賽季開好了</h2>
+      <section className="sec" role="status">
+        <h2>新賽季開好了</h2>
         <p style={{ margin: "0 0 8px" }}>帶過去 {done.players} 位球員、{done.members} 個帳號{done.chat ? "；已在新賽季的聊天室發出通知" : ""}。舊賽季已經封存（只能看）。</p>
-        <p className="faint" style={{ margin: "0 0 12px", fontSize: 14 }}>新賽季的 Team ID：<b className="num" style={{ color: "#E9EDF3", letterSpacing: "0.06em" }}>{done.code}</b>（舊的 Team ID 不能再用來加入）。</p>
+        <p className="faint" style={{ margin: 0, fontSize: 14 }}>新賽季的 Team ID：<b className="num" style={{ color: "var(--text)", letterSpacing: "0.06em" }}>{done.code}</b>（舊的 Team ID 不能再用來加入）。</p>
         <Link className="btn btn-main" href={`/t/${done.id}/coach?tab=roster`}>進入新賽季，檢查名單</Link>
       </section>
     );
@@ -169,10 +170,10 @@ function NewSeason() {
   const ready = seasonName.length >= 1 && seasonName.length <= 20 && seasonName !== (t.season ?? "").trim();
 
   return (
-    <section className="panel pad" aria-labelledby="ns-h">
+    <section className="sec" aria-labelledby="ns-h">
       {guard}
-      <h2 id="ns-h" style={{ margin: "0 0 4px", fontSize: 20 }}>開新賽季</h2>
-      <p className="muted" style={{ margin: "0 0 12px", fontSize: 14 }}>
+      <h2 id="ns-h">開新賽季</h2>
+      <p className="muted" style={{ margin: 0, fontSize: 14 }}>
         一季結束後，把這一季封存、開新的一季。名單（{v.players.length} 位）和所有帳號會自動帶過去，不用重新加入；
         比賽、練習、聊天室、陣容留在舊賽季。能力表<b>不</b>複製：新賽季大家重填，舊的留著，之後在球員報告的「進步」分頁比較。
       </p>
@@ -197,7 +198,7 @@ function NewSeason() {
             <label className="check"><input type="checkbox" checked={discord} onChange={(e) => setDiscord(e.target.checked)} /> 也推到 Discord（要先在「球隊設定」設好 Webhook）</label>
           </>
         )}
-        <div className="panel" style={{ padding: "12px 16px", background: "var(--panel-2)" }}>
+        <div className="box" >
           <p style={{ margin: 0, fontWeight: 700 }}>按下去會發生什麼</p>
           <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 14 }}>
             <li>建立「{seasonName || "新賽季"}」，產生新的 Team ID</li>
@@ -206,8 +207,8 @@ function NewSeason() {
             <li>這個動作不能復原</li>
           </ul>
         </div>
-        <ConfirmButton className="btn btn-main" label={busy ? "建立中…" : "開新賽季"} confirm="再按一次確認：封存這一季、開新的一季" disabled={busy || !ready}
-          onConfirm={submit} />
+        <ConfirmButton className="btn btn-main" label={busy ? "建立中…" : "開新賽季"} title={`開新賽季「${seasonName}」？`} confirm="開新賽季" safe disabled={busy || !ready}
+          onConfirm={submit} detail={<>「{t.season || t.name}」會封存，之後<b>只能看、不能改</b>；{v.players.length} 位球員和 {v.data.members.length} 個帳號會帶到新賽季。這個動作不能復原。</>} />
         {!ready && seasonName !== "" && <p className="faint" style={{ margin: 0, fontSize: 13 }}>新賽季的名稱要 1–20 個字，而且不能跟這一季一樣。</p>}
       </form>
     </section>

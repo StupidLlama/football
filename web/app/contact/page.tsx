@@ -1,6 +1,7 @@
 "use client";
 // 聯絡我們（v2.9 起和「意見回饋」是同一個東西）：回報問題、建議、個資或帳號的要求。
 // 訊息存在資料庫，並通知網站管理員的 Discord；回覆會出現在「我的回饋」（/feedback）。
+import { IconLink } from "@/components/icon-button";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CONTACT_EMAIL } from "@/lib/policies";
@@ -17,8 +18,8 @@ function Contact() {
 
   return (
     <div style={{ maxWidth: 560, margin: "0 auto", padding: "24px 20px 48px" }}>
-      <Link className="btn btn-line btn-sm" href="/teams">返回</Link>
-      <h1 style={{ margin: "16px 0 4px", fontSize: 30 }}>聯絡我們</h1>
+      <IconLink icon="back" say="返回" className="ib-back" href="/teams" />
+      <h1 style={{ margin: "16px 0 4px", fontSize: 24 }}>聯絡我們</h1>
       <p className="muted" style={{ margin: "0 0 20px" }}>
         網站壞掉、有建議，或想查詢、刪除你的個資，都可以從這裡告訴網站管理員。回覆會出現在 <Link href="/feedback">我的回饋</Link>。
       </p>

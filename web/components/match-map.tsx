@@ -1,21 +1,38 @@
 "use client";
-// v3.2 影片＋即時球場圖：選自己電腦上的影片和 Colab 存的 .stitched.csv，影片播到哪，球場圖就顯示那一刻每個人在哪。
-// 兩個檔案都只在這個瀏覽器裡打開（blob: 網址、File 物件），不上傳、不進資料庫；場地校正的點存在 localStorage。
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import { assignVideoTracks, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
-import { dotsAt, matchRate, PathReader, pathTeams, sideRoles, splitNumber, type Dot, type Path } from "@/lib/livemap";
+// v3.2 影片＋即時球場圖：影片播到哪，球場圖就顯示那一刻每個人在哪。
+// 兩個檔案（影片、.stitched.csv）只在這個瀏覽器裡打開，不上傳、不進資料庫；場地校正的點存在 localStorage。
+// v3.3 直接從使用者自己的 Google Drive 讀（雲端分析完就放在那裡）；Colab 跑的或別的情況一樣可以自己選檔案。
+import { IconButton } from "./icon-button";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type ReactNode } from "react";
+import { assignVideoTracks, collectResult, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
+import { ballAt, lastTouches, readBall } from "@/lib/ball";
+import { spotAt, steady } from "@/lib/covered";
+import { findKeepers, keeperAt } from "@/lib/keeper";
+import { FORMATIONS } from "@/lib/config";
+import { pairOf } from "@/lib/drive";
+import { DriveError, askDrive, driveReady, freshToken, matchFiles, readResult } from "@/lib/drive-client";
+import { driveVideoUrl } from "@/lib/drive-video";
+import { findSides, STEP, type Spot } from "@/lib/heatmap";
+import { dotsAt, matchRate, footAt, PathReader, pathTeams, sideRoles, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
+import { CODES, findRoles, isOfficial, OFFICIAL, readMarks, sidesFromKeepers, type Chosen, type Marks } from "@/lib/match-roles";
+import { justReached, nextUnsure, stillNear, unsureSpots, type Unsure } from "@/lib/unsure";
 import { clearMoment, doubles, toName } from "@/lib/naming";
-import { calibrate, FULL_SIZE, type Click, type Size } from "@/lib/pitch";
+import { calibrate, FULL_SIZE, toPitch, type Click, type Size, type XY } from "@/lib/pitch";
 import { findReferee, refereeAt, refereePlan, sideOf, type RefPlan } from "@/lib/referee";
 import { useTeamView } from "@/lib/team";
-import { clock, isOpponent, notPlayer, type OurSide, type VideoTrack } from "@/lib/video";
-import { LivePitch, TEAM_COLOR } from "./live-pitch";
+import { teamPaints, type Shirts } from "@/lib/team-color";
+import { clock, isOpponent, maySaveStill, noResultText, notPlayer, type HintQuestion, type MatchVideo, type OurSide, type VideoTrack } from "@/lib/video";
+import { HeatMap, type Person } from "./heat-map";
+import { LivePitch, type PassLine } from "./live-pitch";
+import { Magnifier } from "./magnifier";
+import { ScoreBug } from "./turf";
+import { PlayBar } from "./play-bar";
 import { PitchPoints } from "./pitch-points";
 import { useToast } from "./ui";
 import { CloseUp, PlayerChoices } from "./who-is-this";
+import { Glide } from "./glide";
 
-type Clip = { url: string; name: string; key: string };
-const SPEEDS = [0.5, 1, 2, 4];
+type Clip = { url: string; name: string; key: string; drive?: boolean };
 
 /** 記住這支影片點過的點（同一個檔名＋大小就是同一支）。 */
 function loadPoints(key: string): { clicks: Click[]; size: Size } | null {
@@ -26,9 +43,22 @@ function loadPoints(key: string): { clicks: Click[]; size: Size } | null {
   } catch { return null; }
 }
 
-export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId: string; fileName: string; tracks: VideoTrack[]; our: OurSide | null; onMoved: () => void }) {
+/** 可以從 Drive 直接打開時，自己選檔案收在下面。 */
+function Pick({ fold, children }: { fold: boolean; children: ReactNode }) {
+  if (!fold) return <>{children}</>;
+  return (
+    <details>
+      <summary className="faint" style={{ cursor: "pointer", fontSize: 14 }}>自己選電腦裡的檔案</summary>
+      <div className="stack" style={{ gap: 6, marginTop: 8 }}>{children}</div>
+    </details>
+  );
+}
+
+export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved }: { matchId: string; run: MatchVideo; tracks: VideoTrack[]; questions: HintQuestion[]; our: OurSide | null; shirts: Shirts; onMoved: () => void }) {
+  const { id: videoId, file_name: fileName } = run;
   const { data, isCoach, archived } = useTeamView();
   const say = useToast();
+  const paints = useMemo(() => teamPaints(shirts, our), [shirts, our]);      // 圓圈用球衣的顏色
   const [busy, setBusy] = useState(false);
   const [clip, setClip] = useState<Clip | null>(null);
   const [paths, setPaths] = useState<Path[] | null>(null);
@@ -38,17 +68,36 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const [clicks, setClicksRaw] = useState<Click[]>([]);
   const [size, setSizeRaw] = useState<Size>(FULL_SIZE);
   const [marking, setMarking] = useState(true);
+  const [sorting, setSorting] = useState(false);     // 整場比賽要算幾秒鐘：先把「整理中」畫出來再開始算
   const [time, setTime] = useState(0);
   const [length, setLength] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [tags, setTags] = useState(true);
+  const [passesOn, setPassesOn] = useState(true);
+  const [zoomOn, setZoomOn] = useState(true);        // 滑鼠停在影片上時放大
+  const [heat, setHeat] = useState(false);           // 球場圖那一格：即時位置，還是熱區圖
   const [selected, setSelected] = useState<number | null>(null);
   const [tick, setTick] = useState(0);               // 影片畫面真的換好了（跳時間之後）：放大畫面要重畫
   const [skipped, setSkipped] = useState<Set<number>>(new Set());
+  const [spotNames, setSpotNames] = useState(true);  // 圓圈裡寫位置（ST、CM…），還是號碼
+  const [marks, setMarks] = useState<Marks>({});     // 手動標的位置、裁判：只存在這個瀏覽器
+  const [chosen, setChosen] = useState<Chosen>({});  // 自己選的陣型
   const video = useRef<HTMLVideoElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
 
-  useEffect(() => () => { if (clip) URL.revokeObjectURL(clip.url); }, [clip]);
+  useEffect(() => () => { if (clip && !clip.drive) URL.revokeObjectURL(clip.url); }, [clip]);
+
+  useEffect(() => {
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(`fap.roles.${videoId}`); } catch { /* 無痕模式 */ }
+    const old = readMarks(raw);
+    setMarks(old.marks); setChosen(old.chosen);
+  }, [videoId]);
+  const saveMarks = (m: Marks, c: Chosen) => {
+    setMarks(m); setChosen(c);
+    try { localStorage.setItem(`fap.roles.${videoId}`, JSON.stringify({ marks: m, chosen: c })); } catch { /* 無痕模式：這次用得到，下次要重標 */ }
+  };
 
   const save = (c: Click[], s: Size) => {
     if (clip) try { localStorage.setItem(`fap.pitch.${clip.key}`, JSON.stringify({ clicks: c, size: s })); } catch { /* 無痕模式：這次用得到，下次要重點 */ }
@@ -56,26 +105,74 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
   const setClicks = (c: Click[]) => { setClicksRaw(c); save(c, size); };
   const setSize = (s: Size) => { setSizeRaw(s); save(clicks, s); };
 
+  const openFilm = (url: string, name: string, bytes: number, drive = false) => {
+    const key = `${name}.${bytes}`, old = loadPoints(key);
+    setClip({ url, name, key, drive });
+    setAspect(0); setTime(0); setPlaying(false); setSelected(null);
+    setClicksRaw(old?.clicks ?? []); setSizeRaw(old?.size ?? FULL_SIZE); setMarking(!old || old.clicks.length < 6);
+  };
+  const readPaths = async (stream: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<Path[]> => {
+    const reader = new PathReader(), text = stream.pipeThrough(new TextDecoderStream()).getReader();
+    for (;;) { const { done, value } = await text.read(); if (done) break; reader.push(value); }
+    const got = reader.done();
+    if (got.length === 0) throw new Error("not-tracks");
+    return got;
+  };
+
+  // ---------- 從自己的 Google Drive 打開 ----------
+  const [opening, setOpening] = useState("");          // 現在做到哪（空的 = 沒有在開）
+  const [expired, setExpired] = useState(false);       // 看到一半 Google 的允許過期（1 小時）
+  const fromDrive = driveReady() && isCoach && !archived;
+  const began = useRef(false);
+  const alive = useRef(true);                          // 離開這一頁就不要再等
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const openDrive = async () => {
+    began.current = true;
+    setProblem(""); setOpening("等 Google 的允許…");
+    try {
+      const { token } = await askDrive(new AbortController().signal);      // 要在按下按鈕後馬上開視窗；還沒過期就不會跳
+      setOpening("在你的 Drive 找影片…");
+      let pair = pairOf(await matchFiles(token, matchId), videoId);
+      if (!pair) throw new DriveError("你的 Google Drive 裡沒有這場的影片。可能是別的帳號或別的球隊管理員上傳的。");
+      if (!pair.result) {      // 跑完時允許已經過期：結果還在雲端等
+        // 雲端才有結果可以拿。剛完成的話，雲端可能還在存檔：每 5 秒看一次，最多等 2 分鐘
+        const until = Date.now() + (maySaveStill(run) ? 120_000 : 0);
+        for (let n = 0; run.runner === "cloud"; n++) {
+          setOpening("把分析結果放進你的 Drive…");
+          if (n % 4 === 0) await collectResult(matchId, videoId, pair.video.id, token);
+          pair = pairOf(await matchFiles(token, matchId), videoId) ?? pair;
+          if (pair.result || !alive.current || Date.now() >= until) break;
+          await new Promise((ok) => setTimeout(ok, 5000));
+        }
+        if (!alive.current) return;
+      }
+      if (!pair.result) throw new DriveError(noResultText(run.runner));
+      setOpening("讀追蹤結果…");
+      const [url, got] = await Promise.all([driveVideoUrl(pair.video), readResult(token, pair.result.id).then(readPaths)]);
+      setPaths(got);
+      openFilm(url, pair.video.name, Number(pair.video.size), true);
+    } catch (e) { setProblem(e instanceof DriveError ? e.message : "打不開，請再試一次。"); }
+    setOpening("");
+  };
+  const goOn = async () => {
+    try { await askDrive(new AbortController().signal); } catch (e) { setProblem(e instanceof DriveError ? e.message : "沒有成功，請再試一次。"); return; }
+    setExpired(false); setProblem("");
+    video.current?.load();      // 讀到影片資訊之後會回到剛剛的時間（onLoadedMetadata）
+  };
+  // 剛剛上傳、允許還有效：分析好了就自己打開，不用按
+  useEffect(() => {
+    if (!began.current && fromDrive && freshToken()) void openDrive();
+  });
+
   const choose = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])];
     e.target.value = "";
     setProblem("");
     const csv = files.find((f) => /\.csv$/i.test(f.name)), film = files.find((f) => !/\.csv$/i.test(f.name));
-    if (film) {
-      const key = `${film.name}.${film.size}`, old = loadPoints(key);
-      setClip({ url: URL.createObjectURL(film), name: film.name, key });
-      setAspect(0); setTime(0); setPlaying(false); setSelected(null);
-      setClicksRaw(old?.clicks ?? []); setSizeRaw(old?.size ?? FULL_SIZE); setMarking(!old || old.clicks.length < 6);
-    }
+    if (film) openFilm(URL.createObjectURL(film), film.name, film.size);
     if (csv) {
       setPaths(null); setReading(csv.name);
-      try {
-        const reader = new PathReader(), stream = csv.stream().pipeThrough(new TextDecoderStream()).getReader();
-        for (;;) { const { done, value } = await stream.read(); if (done) break; reader.push(value); }
-        const got = reader.done();
-        if (got.length === 0) throw new Error("not-tracks");
-        setPaths(got);
-      } catch { setProblem(`「${csv.name}」不是追蹤結果。要選 Colab 存在影片旁邊、檔名結尾是 .stitched.csv 的檔`); }
+      try { setPaths(await readPaths(csv.stream())); } catch { setProblem(`「${csv.name}」不是追蹤結果。要選 Colab 存在影片旁邊、檔名結尾是 .stitched.csv 的檔`); }
       setReading(null);
     }
   };
@@ -97,40 +194,153 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
 
   const fit = useMemo(() => (aspect ? calibrate(clicks, aspect, size) : null), [clicks, aspect, size]);
   const rate = useMemo(() => (paths ? matchRate(paths, tracks) : 1), [paths, tracks]);
+  // 寫名字不會改變誰站在哪、誰是裁判：下面幾個整場的計算（一場要好幾秒）只有隊伍、角色、切開的地方變了才重算
+  const shape = tracks.map((t) => [t.track_no, t.team_side, t.role, t.split_from, t.split_at].join()).join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const basis = useMemo(() => tracks, [shape]);
   // 看球場位置猜的：一直在邊線或場外的編號。對應過球員的不動
-  const sides = useMemo(() => (paths && fit && !marking && rate >= 0.5 ? sideRoles(paths, fit.camera, tracks) : null), [paths, fit, marking, rate, tracks]);
+  const sides = useMemo(() => (paths && fit && !marking && rate >= 0.5 ? sideRoles(paths, fit.camera, basis) : null), [paths, fit, marking, rate, basis]);
+  // 扣掉場邊的人，場內穿得跟兩隊都不一樣的那一個 = 主審（一段一段，追蹤編號會換）
+  const refs = useMemo(() => (sides && paths && fit ? findReferee(paths, fit.camera, basis, sides) : []), [sides, paths, fit, basis]);
+  // 手動標的裡會改變「誰是裁判、誰是球員」的那些（只改位置的不算）：整場的計算只有這些變了才重算
+  const refNos = useMemo(() => new Set(refs.map((x) => x.no)), [refs]);
+  const dutyKey = Object.entries(marks).flatMap(([no, c]) => (isOfficial(c) || c === "GK" ? [`${no}:${c}`] : sides?.has(Number(no)) || refNos.has(Number(no)) ? [`${no}:P`] : [])).join();
+  const duty = useMemo<Marks>(() => Object.fromEntries(dutyKey.split(",").filter(Boolean).map((x) => x.split(":"))), [dutyKey]);
+  // 場邊的人裡，寫過名字的還是算球員
+  const nameKey = tracks.filter((t) => t.player_id && sides?.has(t.track_no)).map((t) => t.track_no).join();
   const teamOf = useMemo(() => {
     if (!paths) return null;
     const base = pathTeams(paths, tracks, our), named = new Set(tracks.filter((t) => t.player_id).map((t) => t.track_no));
-    return (p: Path, t: number) => { const no = splitNumber(p.no, t, tracks); return sides?.has(no) && !named.has(no) ? "other" : base(p, t); };
-  }, [paths, tracks, our, sides]);
-  // 扣掉場邊的人，場內穿得跟兩隊都不一樣的那一個 = 主審（一段一段，追蹤編號會換）
-  const refs = useMemo(() => (sides && paths && fit ? findReferee(paths, fit.camera, tracks) : []), [sides, paths, fit, tracks]);
+    return (p: Path, t: number) => { const no = splitNumber(p.no, t, tracks); return isOfficial(duty[no]) || (sides?.has(no) && !named.has(no) && !duty[no]) ? "other" : base(p, t); };
+  }, [paths, tracks, our, sides, duty]);
   const plan = useMemo<RefPlan>(() => (refs.length && paths ? refereePlan(refs, paths, tracks) : { whole: [], cuts: [] }), [refs, paths, tracks]);
-  const wrong = tracks.filter((t) => !t.player_id && !notPlayer(t) && (sides?.has(t.track_no) || plan.whole.includes(t)));
+  const wrong = tracks.filter((t) => !t.player_id && !notPlayer(t) && (marks[t.track_no] ? isOfficial(marks[t.track_no]) : sides?.has(t.track_no) || plan.whole.includes(t)));
   const live = Boolean(clip && paths && aspect && fit && !marking);
+  // 開始看球場圖時捲到剛好：影片和球場圖一起在畫面裡
+  useEffect(() => { if (live) stage.current?.scrollIntoView({ block: "start", behavior: "auto" }); }, [live]);
+  // 手動標的主審在場上的那幾秒：這時候自動找到的主審就不算（主審只有一個）
+  const told = useMemo(() => {
+    const secs = new Set<number>();
+    if (Object.values(duty).includes("R")) for (const p of paths ?? []) if (!p.ball) for (const t of p.t) if (!secs.has(Math.round(t)) && duty[splitNumber(p.no, t, basis)] === "R") secs.add(Math.round(t));
+    return secs;
+  }, [paths, duty, basis]);
+  /** 第 t 秒，no 號是不是主審：手動標的優先，沒標過的才看自動找的。 */
+  const isRef = useCallback((no: number, t: number) => (duty[no] ? duty[no] === "R" : refereeAt(refs, t) === no && !told.has(Math.round(t))), [duty, refs, told]);
+  const notOurs = useCallback((no: number, t: number) => isRef(no, t) || (duty[no] ? duty[no] === "AR" : Boolean(sides?.has(no))), [sides, duty, isRef]);
+  const keepers = useMemo(() => (live && paths && fit ? findKeepers(paths, fit.camera, basis, notOurs) : []), [live, paths, fit, basis, notOurs]);
+  const play = useMemo(() => (live && paths && fit ? readBall(paths, fit.camera, basis, notOurs) : null), [live, paths, fit, basis, notOurs]);
+  // 被前面的人擋住的那幾秒：不跟著近的人飄，從最後看到的地方走到再出現的地方
+  const calm = useMemo(() => (live && paths ? steady(paths, aspect) : null), [live, paths, aspect]);
   const dots = useMemo(() => {
-    if (!live || !paths || !fit || !teamOf) return [];
-    const ref = refereeAt(refs, time);
-    return dotsAt(paths, time, fit.camera, tracks, teamOf).map((d) => (d.no === ref && !d.ball ? { ...d, team: "referee" as const } : d));
-  }, [live, paths, fit, teamOf, tracks, refs, time]);
+    if (!live || !paths || !fit || !teamOf || !calm) return [];
+    const teamName = (side: "A" | "B"): Team => (our !== "A" && our !== "B" ? side : side === our ? "ours" : "theirs");
+    return dotsAt(paths, time, fit.camera, tracks, teamOf, (p, t) => spotAt(calm.get(p)!, t)).map((d) => {
+      const mark = marks[d.no], k = keeperAt(keepers, d.no, time);
+      if (isRef(d.no, time)) return { ...d, team: "referee" as const };
+      if (mark === "AR") return { ...d, assistant: true };
+      if (mark && mark !== "GK") return d;
+      if (k || mark) return { ...d, keeper: true, team: k?.team ? teamName(k.team) : d.team };
+      return d.team === "other" && sides?.get(d.no) === "assistant" ? { ...d, assistant: true } : d;
+    });
+  }, [live, paths, fit, calm, teamOf, tracks, isRef, marks, keepers, sides, our, time]);
+
+  // ---- 球：現在在哪、剛剛怎麼飛、最近幾次是誰碰到 ----
+  /** 某個編號第 t 秒的腳在球場哪裡。 */
+  const feet = useCallback((no: number, t: number): XY | null => {
+    for (const p of paths ?? []) {
+      if (p.ball || splitNumber(p.no, t, tracks) !== no) continue;
+      const f = footAt(p, t);
+      if (f && fit) return toPitch(fit.camera, f.u, f.v);
+    }
+    return null;
+  }, [paths, tracks, fit]);
+  const ball = play ? ballAt(play, time, feet) : null;
+  const trail = useMemo(() => {
+    const lines: XY[][] = [[]];
+    if (play && passesOn) for (let t = Math.max(0, time - 2.5); t <= time; t += 0.1) {
+      const b = ballAt(play, t, feet);
+      if (b) lines[lines.length - 1].push(b.at); else if (lines[lines.length - 1].length) lines.push([]);
+    }
+    return lines.filter((l) => l.length > 1);
+  }, [play, passesOn, time, feet]);
+  const touches = useMemo(() => (play ? lastTouches(play, time) : []), [play, time]);
+  const teamAt = (no: number, t: number): Team => {
+    const k = keeperAt(keepers, no, t)?.team, p = paths?.find((x) => !x.ball && splitNumber(x.no, t, tracks) === no && footAt(x, t));
+    return k ? (our !== "A" && our !== "B" ? k : k === our ? "ours" : "theirs") : p && teamOf ? teamOf(p, t) : "other";
+  };
+  const passes: PassLine[] = passesOn ? touches.slice(1).map((b, i) => {
+    const a = touches[i];
+    return { key: `${a.no}-${a.to}`, from: a.at, to: b.at, team: teamAt(a.no, a.to), air: a.air > 1 };
+  }) : [];
+
+  // ---- 熱區圖和猜位置用的：每 0.5 秒記一次兩隊每個人在哪（裁判、場邊的人不算）----
+  const spots = useMemo<Spot[] | null>(() => {
+    if (!(heat || spotNames) || !live || !paths || !fit || !calm) return null;
+    const team = pathTeams(paths, basis, null), out: Spot[] = [], named = new Set(nameKey.split(",").map(Number));
+    const end = paths.reduce((n, p) => (p.ball || !p.t.length ? n : Math.max(n, p.t[p.t.length - 1])), 0);
+    for (const p of paths) {
+      if (p.ball || !p.t.length) continue;
+      for (let t = Math.ceil(p.t[0] / STEP) * STEP; t <= Math.min(end, p.t[p.t.length - 1]); t += STEP) {
+        const no = splitNumber(p.no, t, basis);
+        if (isRef(no, t) || (duty[no] ? duty[no] === "AR" : sides?.has(no) && !named.has(no))) continue;
+        const f = spotAt(calm.get(p)!, t), at = f && toPitch(fit.camera, f.u, f.v), k = keeperAt(keepers, no, t), s = k?.team ?? team(p, t);
+        if (at && (s === "A" || s === "B")) out.push({ t, no, side: s, at, keeper: duty[no] ? duty[no] === "GK" : k !== null });
+      }
+    }
+    return out;
+  }, [heat, spotNames, live, paths, fit, calm, basis, isRef, duty, nameKey, sides, keepers]);
+  // ---- 猜每個人踢什麼位置 ----
+  const settled = useDeferredValue(tracks);          // 寫名字時先讓名字出現，位置晚一點再重猜
+  const personOf = useCallback((no: number) => settled.find((t) => t.track_no === no)?.player_id ?? `#${no}`, [settled]);
+  const roles = useMemo(() => {
+    if (!spotNames || !spots) return null;
+    const way = findSides(spots) ?? sidesFromKeepers(keepers);
+    const fixed = new Map(Object.entries(marks).filter(([, c]) => !isOfficial(c) && c !== "GK").map(([no, c]) => [personOf(Number(no)), c]));
+    return way && findRoles(spots, size, way, FORMATIONS, personOf, fixed, chosen);
+  }, [spotNames, spots, keepers, marks, chosen, personOf, size]);
+  /** 第 t 秒他踢什麼位置：手動標的 → 猜的 → 不知道。 */
+  const placeOf = useCallback((no: number) => marks[no] ?? roles?.at(personOf(no), time) ?? null, [marks, roles, personOf, time]);
+  const people = useMemo<Person[]>(() => data.players.flatMap((p) => {
+    const numbers = tracks.filter((t) => t.player_id === p.id).map((t) => t.track_no);
+    return numbers.length ? [{ id: p.id, label: `${p.jersey_number ? `#${p.jersey_number} ` : ""}${p.name}`, numbers }] : [];
+  }), [data.players, tracks]);
 
   const playerOf = useCallback((no: number) => {
     const id = tracks.find((t) => t.track_no === no)?.player_id;
     return id ? data.players.find((p) => p.id === id) ?? null : null;
   }, [tracks, data.players]);
-  const labelOf = useCallback((d: Dot) => { if (d.team === "referee") return "裁"; const p = playerOf(d.no); return p ? String(p.jersey_number ?? p.name.slice(0, 1)) : String(d.no); }, [playerOf]);
+  const labelOf = useCallback((d: Dot) => { if (d.team === "referee") return "R"; if (d.keeper) return "GK"; const p = playerOf(d.no); if (!p && d.assistant) return "AR"; const place = spotNames ? placeOf(d.no) : null; return place ? place : p ? String(p.jersey_number ?? p.name.slice(0, 1)) : String(d.no); }, [playerOf, spotNames, placeOf]);
 
   const seek = (t: number) => { const el = video.current; if (!el) return; el.currentTime = t; setTime(t); };
+  /** 前後跳幾秒：從影片真正的時間算，畫面上的時間可能慢一點點（剛按播放、連按兩下的時候）。 */
+  const jump = (s: number) => { const el = video.current; if (el) seek(Math.max(0, Math.min(length || Infinity, el.currentTime + s))); };
   const toggle = () => { const el = video.current; if (!el) return; if (el.paused) void el.play().catch(() => setProblem("這個瀏覽器播不了這支影片")); else el.pause(); };
   const known = our === "A" || our === "B";
   const manage = isCoach && !archived;
   const nameOf = (id: string) => { const p = data.players.find((x) => x.id === id); return p ? `${p.jersey_number ? `#${p.jersey_number} ` : ""}${p.name}` : "？"; };
 
   // ---- 幫編號寫名字：一次問一個，跳到他旁邊沒有人的那一刻 ----
-  const waiting = useMemo(() => toName(tracks, our, new Set([...(sides?.keys() ?? []), ...plan.whole.map((t) => t.track_no)])), [tracks, our, sides, plan]);
+  const waiting = useMemo(() => toName(tracks, our, new Set([...[...(sides?.keys() ?? []), ...plan.whole.map((t) => t.track_no)].filter((no) => !marks[no]), ...tracks.filter((t) => isOfficial(marks[t.track_no])).map((t) => t.track_no)])), [tracks, our, sides, plan, marks]);
   const named = tracks.filter((t) => t.player_id).length;
   const twice = useMemo(() => (live && paths && fit ? doubles(paths, tracks, fit.camera) : []), [live, paths, fit, tracks]);
+  // ---- 播到 AI 沒把握的地方就提醒一次（只給球隊管理員，回答還是用下面原本的問題）----
+  const unsure = useMemo(() => (manage && live ? unsureSpots(questions, twice, plan.cuts) : []), [manage, live, questions, twice, plan]);
+  const [alertId, setAlertId] = useState<string | null>(null);
+  const before = useRef(0);
+  useEffect(() => {
+    const from = before.current;
+    before.current = time;
+    const hit = justReached(unsure, from, time);
+    if (hit) setAlertId(hit.id);
+  }, [time, unsure]);
+  const found = unsure.find((x) => x.id === alertId), notice = found && stillNear(found, time) ? found : null;
+  const lookAt = (x: Unsure) => { video.current?.pause(); seek(x.t); setSelected(x.no); setAlertId(x.id); };
+  const answerAt = (x: Unsure) => {
+    const el = document.getElementById(x.anchor) ?? document.getElementById("ask-list");
+    if (!el) return;
+    video.current?.pause();
+    el.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
   const goNext = (done: Set<number>) => {
     if (!paths) return;
     for (const next of waiting) {
@@ -180,32 +390,22 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
                if (el.currentTime !== time) el.currentTime = time;   // 校正和看圖切換時 <video> 會重建，回到剛剛的時間和速度
                el.playbackRate = speed;
              }}
-             onError={() => setProblem("這個瀏覽器播不了這支影片，請用 H.264 的 mp4")}
+             onError={() => (clip?.drive && !freshToken() ? setExpired(true) : setProblem("這個瀏覽器播不了這支影片，請用 H.264 的 mp4"))}
              onPlay={() => setPlaying(true)} onPause={(e) => { setPlaying(false); setTime(e.currentTarget.currentTime); }}
              onSeeked={(e) => { setTime(e.currentTarget.currentTime); setTick((n) => n + 1); }} onLoadedData={() => setTick((n) => n + 1)} onRateChange={(e) => setSpeed(e.currentTarget.playbackRate)} />
       {overlay}{cover}
     </div>
   );
   const controls = (
-    <div className="play-row">
-      <button type="button" className="btn btn-main btn-sm" onClick={toggle}>{playing ? "暫停" : "播放"}</button>
-      <button type="button" className="btn btn-line btn-sm num" aria-label="倒退 5 秒" onClick={() => seek(Math.max(0, time - 5))}>−5</button>
-      <button type="button" className="btn btn-line btn-sm num" aria-label="快轉 5 秒" onClick={() => seek(Math.min(length || time + 5, time + 5))}>+5</button>
-      <input type="range" min={0} max={length || 1} step={0.1} value={Math.min(time, length || 1)} aria-label="影片時間" aria-valuetext={clock(time)}
-             onChange={(e) => seek(Number(e.target.value))} />
-      <span className="num" style={{ fontSize: 14 }}>{clock(time)} / {clock(length)}</span>
-      <select className="field" style={{ width: 84 }} aria-label="播放速度" value={speed}
-              onChange={(e) => { if (video.current) video.current.playbackRate = Number(e.target.value); }}>
-        {SPEEDS.map((s) => <option key={s} value={s}>{s} 倍</option>)}
-      </select>
-    </div>
+    <PlayBar playing={playing} time={time} length={length} speed={speed} onToggle={toggle} onSeek={seek} onJump={jump}
+             onSpeed={(x) => { if (video.current) video.current.playbackRate = x; }} />
   );
 
   const sel = selected === null ? null : dots.find((d) => d.no === selected) ?? null;
   const selPlayer = selected === null ? null : playerOf(selected);
   const selTrack = selected === null ? null : tracks.find((t) => t.track_no === selected) ?? null;
   /** 這一刻已經在場上（別的編號）的球員 */
-  const here = new Set(dots.filter((d) => !d.ball && d.no !== selected).flatMap((d) => { const p = playerOf(d.no); return p ? [p.id] : []; }));
+  const here = new Set(dots.filter((d) => d.no !== selected).flatMap((d) => { const p = playerOf(d.no); return p ? [p.id] : []; }));
   /** 一個編號前後是不同的人（球員和主審）：切開，主審那段移到「不是場上球員」，球員那段放回他那隊、名字留給他。 */
   const cut = async ({ track, at, refFirst }: RefPlan["cuts"][number]) => {
     if (!paths) return;
@@ -222,8 +422,22 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
       say(`切好了：${clock(at)} ${refFirst ? "之前" : "之後"}是主審`);
     } finally { setBusy(false); onMoved(); }
   };
-  const teamName = (d: Dot) => (d.team === "referee" ? "主審" : d.team === "other" ? (sides?.get(d.no) === "assistant" ? "可能是邊審" : sides?.has(d.no) ? "一直在場邊，不是場上球員" : "不確定或不是球員") : d.team === "ours" ? "我們" : d.team === "theirs" ? "對手" : `${d.team} 隊`);
+  const teamName = (d: Dot) => (d.team === "referee" ? "主審" : d.keeper ? `守門員${d.team === "ours" ? "（我們）" : d.team === "theirs" ? "（對手）" : d.team === "other" ? "" : `（${d.team} 隊）`}` : d.team === "other" ? (sides?.get(d.no) === "assistant" ? "可能是邊審" : sides?.has(d.no) ? "一直在場邊，不是場上球員" : "不確定或不是球員") : d.team === "ours" ? "我們" : d.team === "theirs" ? "對手" : `${d.team} 隊`);
+  /** 標位置或裁判；null = 改回自動。寫過名字的球員，他的每個編號一起標（裁判只標這一個編號）。 */
+  const mark = (no: number, code: string | null) => {
+    const who = playerOf(no), same = who && !isOfficial(code ?? undefined) ? tracks.filter((t) => t.player_id === who.id).map((t) => t.track_no) : [no], next = { ...marks };
+    for (const n of same) if (code) next[n] = code; else delete next[n];
+    saveMarks(next, chosen);
+  };
+  const guess = selected === null ? null : roles?.at(personOf(selected), time) ?? null, mine = selected === null ? undefined : marks[selected];
   const H = aspect ? 1000 / aspect : 1;
+  const what = (
+    <div role="radiogroup" aria-label="球場圖要看什麼" className="seg" style={{ justifySelf: "start", alignSelf: "flex-start" }}>
+      <Glide />
+      <button type="button" role="radio" aria-checked={!heat} onClick={() => setHeat(false)}>即時位置</button>
+      <button type="button" role="radio" aria-checked={heat} onClick={() => setHeat(true)}>熱區圖</button>
+    </div>
+  );
 
   return (
     <div className="stack" style={{ gap: 12 }}>
@@ -235,13 +449,23 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
             return <li key={name} className={i === step ? "now" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}><i className="num" aria-hidden>{i < step ? "✓" : i + 1}</i>{name}</li>;
           })}
         </ol>
+        {fromDrive && !(clip && paths) && (opening
+          ? <p role="status" style={{ margin: 0 }}>{opening}</p>
+          : <div><button type="button" className="btn btn-main" onClick={() => void openDrive()}>打開影片和球場圖</button></div>)}
+        {expired && (
+          <div className="chips" style={{ alignItems: "center" }}>
+            <span role="alert" style={{ color: "var(--orange)" }}>Google 的允許過了 1 小時，影片停住了。</span>
+            <button type="button" className="btn btn-sm" onClick={() => void goOn()}>接著看</button>
+          </div>
+        )}
+        <Pick fold={fromDrive}>
         {!(clip && paths) && (
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>
             先從你的 Google Drive 下載兩個檔案（在同一個資料夾）：影片 <b>{fileName || "比賽影片"}</b> 和追蹤結果 <b style={{ overflowWrap: "anywhere" }}>{csvName}</b>，再一起選。
           </p>
         )}
         <div className="chips" style={{ alignItems: "center" }}>
-          <label className={`btn btn-sm ${clip && paths ? "btn-line" : "btn-main"} file-btn`}>
+          <label className={`btn btn-sm ${fromDrive || (clip && paths) ? "btn-line" : "btn-main"} file-btn`}>
             {clip && paths ? "換檔案" : clip ? "選追蹤結果（.stitched.csv）" : paths ? "選影片" : "選影片和追蹤結果"}
             <input type="file" multiple accept="video/*,.csv,text/csv" className="sr-only" onChange={(e) => { void choose(e); }} />
           </label>
@@ -250,6 +474,7 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
         {(clip || paths || reading) && !(clip && paths) && (
           <p className="faint" style={{ margin: 0, fontSize: 13 }}>影片：{clip ? `✓ ${clip.name}` : "還沒選"}　追蹤結果：{paths ? "✓" : reading ? `讀取 ${reading}…` : "還沒選"}</p>
         )}
+        </Pick>
         {problem && <p role="alert" style={{ margin: 0, color: "var(--red)" }}>{problem}</p>}
         {paths && tracks.length > 0 && rate < 0.5 && (
           <p style={{ margin: 0, color: "var(--orange)" }}>這個追蹤結果好像不是這次分析的（編號對不起來），隊伍和名字可能是錯的。請選最新的 .stitched.csv。</p>
@@ -259,47 +484,116 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
       {clip && marking && (
         <>
           <PitchPoints video={video} aspect={aspect || 16 / 9} clicks={clicks} setClicks={setClicks} size={size} setSize={setSize} fit={fit}
-                       onDone={() => setMarking(false)} frame={(overlay, cover) => <>{frame(overlay, cover)}{controls}</>} />
+                       onDone={() => { setSorting(true); setTimeout(() => { setMarking(false); setSorting(false); }, 50); }} sorting={sorting} frame={(overlay, cover) => <>{frame(overlay, cover)}{controls}</>} />
           {fit && !paths && <p className="muted" style={{ margin: 0 }}>還差追蹤結果（.stitched.csv）才看得到球員。</p>}
         </>
       )}
 
       {clip && !marking && (
-        <div className={`live-view${aspect && aspect < 2.2 ? " side" : ""}`}
-             onKeyDown={(e) => {   // 左右鍵 = 前後 5 秒（在輸入欄、時間軸、選單裡不搶）
-               if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || (e.target as HTMLElement).closest("input,select")) return;
+        <div className="live-wrap" ref={stage}>
+        <div className={`live-view${aspect && aspect < 2.2 ? " side" : ""}`} style={{ "--ar": aspect || 16 / 9, "--pr": (size.length + 10) / (size.width + 10) } as CSSProperties}
+             onKeyDown={(e) => {   // 左右鍵 = 前後 5 秒，空白鍵 = 播放／暫停（在輸入欄、時間軸、選單、按鈕上不搶）
+               const on = e.target as HTMLElement, arrow = e.key === "ArrowLeft" || e.key === "ArrowRight";
+               if (on.closest("input,select") || (!arrow && (e.key !== " " || on.closest("button,summary,a")))) return;
                e.preventDefault();
-               seek(Math.max(0, Math.min(length || 0, time + (e.key === "ArrowLeft" ? -5 : 5))));
+               if (!arrow) toggle();
+               else jump(e.key === "ArrowLeft" ? -5 : 5);
              }}>
           <div className="stack" style={{ gap: 8 }}>
             {frame(
               <svg viewBox={`0 0 1000 ${H}`} className="frame-svg" aria-hidden>
-                {tags && dots.filter((d) => !d.ball).map((d) => (
+                {tags && dots.map((d) => (
                   <g key={d.no} transform={`translate(${d.u * 1000} ${d.v * H})`}>
-                    <ellipse rx={d.h * H * 0.32} ry={d.h * H * 0.12} fill="none" stroke={d.no === selected ? "#FFFFFF" : TEAM_COLOR[d.team]}
-                             strokeWidth={d.no === selected ? 2.5 : 1.5} vectorEffect="non-scaling-stroke" />
-                    {d.no === selected && <text className="num" y={-d.h * H - 4} textAnchor="middle" fontSize="16" fill="#FFFFFF" stroke="#0B1220" strokeWidth="3" paintOrder="stroke">{labelOf(d)}</text>}
+                    <ellipse rx={d.h * H * 0.32} ry={d.h * H * 0.12} fill="none" stroke={d.no === selected ? "#FFFFFF" : paints[d.team].line}
+                             strokeWidth={d.no === selected ? 2.5 : 1.5} strokeDasharray={d.unseen ? "3 3" : undefined} vectorEffect="non-scaling-stroke" />
+                    {(d.no === selected || d.keeper || d.assistant || d.team === "referee") && <text className="num" y={-d.h * H - 4} textAnchor="middle" fontSize="16" fill="#FFFFFF" stroke="#0A0B0D" strokeWidth="3" paintOrder="stroke">{labelOf(d)}</text>}
                   </g>
                 ))}
+                {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" stroke="#FFFFFF" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
               </svg>,
-              <button type="button" className="frame-pad" style={{ cursor: "pointer" }} onClick={toggle} aria-label={playing ? "暫停" : "播放"} />,
+              <>
+                <button type="button" className="frame-pad" style={{ cursor: "pointer" }} onClick={toggle} aria-label={playing ? "暫停" : "播放"} />
+                {zoomOn && <Magnifier video={video} />}
+                {notice && (
+                  <div key={notice.id} className="unsure" role="status" data-no-zoom>
+                    <span><b className="num">{clock(notice.t)}</b> {notice.text}</span>
+                    <span className="chips" style={{ gap: 4 }}>
+                      <button type="button" className="btn btn-main btn-sm" onClick={() => (playing ? lookAt(notice) : answerAt(notice))}>{playing ? "停下來看" : "去回答"}</button>
+                      <IconButton icon="close" say="關掉提醒" size={16} onClick={() => setAlertId(null)} />
+                    </span>
+                  </div>
+                )}
+              </>,
             )}
             {controls}
           </div>
-          <div className="live-map">
-            {fit && <LivePitch size={size} dots={dots} labelOf={labelOf} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected} />}
-            <div className="stack" style={{ gap: 8 }}>
-            <div className="legend-row">
-              <span><i style={{ background: TEAM_COLOR.ours }} />{known ? "我們" : "A 隊"}</span>
-              <span><i style={{ background: TEAM_COLOR.theirs }} />{known ? "對手" : "B 隊"}</span>
-              {refs.length > 0 && <span><i style={{ background: TEAM_COLOR.referee }} />主審</span>}
-              <span><i style={{ background: TEAM_COLOR.other }} />不確定、邊審、門將</span>
-              <span><i style={{ background: "#FFFFFF" }} />球</span>
-            </div>
+          {heat && fit && spots && <div className="live-map"><HeatMap head={what} paints={paints} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
+          {!heat && <div className="live-map">
+            {fit && <div className="map-face"><LivePitch size={size} dots={dots} labelOf={labelOf} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected}
+                               ball={ball} trail={trail} passes={passes} paints={paints} />
+              <ScoreBug label="影片時間" left={<><i style={{ background: paints.ours.fill }} />{known ? "我們" : "A 隊"}</>} middle="vs" right={<><i style={{ background: paints.theirs.fill }} />{known ? "對手" : "B 隊"}</>} clock={clock(time)} />
+            </div>}
+            <div className="stack live-side" style={{ gap: 8 }}>
+            {what}
             <p style={{ margin: 0, minHeight: 26 }} role="status">
-              {selected === null ? <span className="faint" style={{ fontSize: 13 }}>點一個人看是誰。白框＝對應好的球員，寫背號；沒有白框的寫追蹤編號。</span>
-                : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? teamName(sel) : "這一刻看不到"}</>}
+              {selected === null ? <span className="faint" style={{ fontSize: 13 }}>{manage ? "點一個人，可以改他的位置，或標成主審、邊審。" : "點一個人看是誰。"}白框＝寫好名字的球員。{spotNames ? "" : "沒有白框的寫追蹤編號。"}</span>
+                : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? `${teamName(sel)}${mine && !isOfficial(mine) && mine !== "GK" ? ` · ${mine}` : !mine && guess && !sel.keeper && sel.team !== "referee" && sel.team !== "other" ? ` · ${guess}（猜的）` : ""}${sel.unseen ? "，這一刻被前面的人擋住" : ""}` : "這一刻看不到"}</>}
             </p>
+            {manage && selected !== null && (
+              <div className="chips" style={{ alignItems: "center", fontSize: 14 }}>
+                <label className="chips" style={{ gap: 6 }}>
+                  <span>位置</span>
+                  <select className="field" style={{ width: "auto" }} value={mine && !isOfficial(mine) ? mine : ""} onChange={(e) => mark(selected, e.target.value || null)}>
+                    <option value="">{`自動${guess && !mine ? `（${guess}）` : ""}`}</option>
+                    {CODES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </label>
+                {Object.entries(OFFICIAL).map(([code, name]) => (
+                  <button key={code} type="button" className={`btn btn-sm ${mine === code ? "btn-main" : "btn-line"}`} aria-pressed={mine === code} onClick={() => mark(selected, mine === code ? null : code)}>{name} {code}</button>
+                ))}
+                <span className="faint" style={{ fontSize: 13 }}>只記在這台電腦的瀏覽器。</span>
+              </div>
+            )}
+            <div className="chips" style={{ alignItems: "center", fontSize: 14 }}>
+              <span className="muted">圓圈裡寫</span>
+              <div role="radiogroup" aria-label="圓圈裡寫什麼" className="seg">
+                <Glide />
+                <button type="button" role="radio" aria-checked={spotNames} onClick={() => setSpotNames(true)}>位置</button>
+                <button type="button" role="radio" aria-checked={!spotNames} onClick={() => setSpotNames(false)}>號碼</button>
+              </div>
+            </div>
+            {spotNames && (roles ? (
+              <div className="chips" style={{ alignItems: "center", fontSize: 14 }}>
+                {(our === "B" ? ["B", "A"] as const : ["A", "B"] as const).map((side) => (
+                  <label key={side} className="chips" style={{ gap: 6 }}>
+                    <span className="muted">{known ? (side === our ? "我們" : "對手") : `${side} 隊`}</span>
+                    <select className="field" style={{ width: "auto" }} value={chosen[side] ?? ""} onChange={(e) => saveMarks(marks, { ...chosen, [side]: e.target.value || undefined })}>
+                      <option value="">{`自動${roles.formation[side] && !chosen[side] ? `（${roles.formation[side]}）` : ""}`}</option>
+                      {FORMATIONS.map((f) => <option key={f.name} value={f.name}>{f.name}</option>)}
+                    </select>
+                  </label>
+                ))}
+                <span className="faint" style={{ fontSize: 13 }}>位置是照站的地方猜的，知道陣型的話選一下會更準。</span>
+              </div>
+            ) : <p className="faint" style={{ margin: 0, fontSize: 13 }}>看不出兩隊往哪邊攻，先寫號碼。點一個人可以自己選位置。</p>)}
+            {refs.length === 0 && !Object.values(marks).includes("R") && manage && <p style={{ margin: 0, fontSize: 14 }}>沒有自動找到主審。點那個人，再按「主審 R」。</p>}
+            <div className="legend-row">
+              <span><i style={{ background: paints.ours.fill, boxShadow: `0 0 0 1px ${paints.ours.edge}` }} />{known ? "我們" : "A 隊"}</span>
+              <span><i style={{ background: paints.theirs.fill, boxShadow: `0 0 0 1px ${paints.theirs.edge}` }} />{known ? "對手" : "B 隊"}</span>
+              {refs.length > 0 && <span><i style={{ background: paints.referee.fill }} />R = 主審</span>}
+              <span><i style={{ background: paints.other.fill }} />AR = 邊審</span>
+              <span><i style={{ background: paints.unsure.fill, boxShadow: `0 0 0 1px ${paints.other.fill}` }} />暗灰 = 不確定</span>
+              {keepers.length > 0 && <span><i style={{ border: `2px solid ${paints.ours.line}` }} />GK = 守門員</span>}
+              <span><i style={{ background: "#FFFFFF" }} />球</span>
+              {play && play.flights.some((f) => f.top > 1) && <span><i style={{ background: "#FFFFFF", margin: "0 4px", boxShadow: "0 0 0 2px var(--bg), 0 0 0 4px #FFFFFF" }} />球在空中，越高越大（高度是推算的）</span>}
+              <span><i style={{ border: `2px dashed ${paints.ours.line}` }} />虛線 = 被前面的人擋住，位置是推的</span>
+            </div>
+            {play && play.flights.length > 0 ? (
+              <div className="chips" style={{ alignItems: "center", fontSize: 14 }}>
+                <label className="chips" style={{ gap: 6, alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={passesOn} onChange={(e) => setPassesOn(e.target.checked)} />最近的傳球線</label>
+                {touches.length > 0 && <span className="muted">最近碰球：<span className="num">{touches.map((t) => labelOf({ no: t.no, team: "other", at: t.at, u: 0, v: 0, h: 0, keeper: keeperAt(keepers, t.no, t.to) !== null })).join(" → ")}</span></span>}
+              </div>
+            ) : <p className="faint" style={{ margin: 0, fontSize: 13 }}>這個檔案裡沒有比賽用的球。用新版重新分析一次，就看得到球和傳球線。</p>}
             {manage && selected === null && waiting.length > 0 && (
               <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
                 <p style={{ margin: 0 }}>還有 <b className="num">{waiting.length}</b> 個編號沒有名字{named > 0 && <>（寫好 <span className="num">{named}</span> 個）</>}。一次看一個，按他是誰就好。</p>
@@ -328,12 +622,18 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
                   {selTrack && !notPlayer(selTrack) && !selTrack.player_id && (
                     <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => { void settle(() => moveVideoTracks([selTrack.id], "other"), true); }}>不是球員</button>
                   )}
-                  <button type="button" className="btn btn-text btn-sm" onClick={() => { setSelected(null); setSkipped(new Set()); }}>關掉</button>
+                  <IconButton icon="close" say="關掉" onClick={() => { setSelected(null); setSkipped(new Set()); }} />
                 </div>
               </div>
             )}
+            {unsure.length > 0 && (
+              <div className="chips" style={{ alignItems: "center" }}>
+                <span>AI 沒把握的地方有 <b className="num">{unsure.length}</b> 個，播到的時候會提醒你。</span>
+                <button type="button" className="btn btn-line btn-sm" onClick={() => { const x = nextUnsure(unsure, time); if (x) lookAt(x); }}>跳到下一個</button>
+              </div>
+            )}
             {manage && twice.length > 0 && (
-              <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+              <div id="ask-two" className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
                 <p style={{ margin: 0 }}>有人同時出現在兩個地方，其中一個應該選錯了：</p>
                 {twice.slice(0, 5).map((d) => (
                   <div key={`${d.a}-${d.b}`} className="chips" style={{ alignItems: "center" }}>
@@ -347,10 +647,13 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14 }}>
                 <input type="checkbox" checked={tags} onChange={(e) => setTags(e.target.checked)} style={{ width: 18, height: 18 }} />影片上也圈出來
               </label>
+              <label className="hover-only" style={{ alignItems: "center", gap: 6, fontSize: 14 }}>
+                <input type="checkbox" checked={zoomOn} onChange={(e) => setZoomOn(e.target.checked)} style={{ width: 18, height: 18 }} />滑鼠停在影片上就放大
+              </label>
               <button type="button" className="btn btn-line btn-sm" onClick={() => { video.current?.pause(); setMarking(true); }}>調整場地的點</button>
             </div>
             {manage && plan.cuts.length > 0 && (
-              <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+              <div id="ask-cut" className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
                 <p style={{ margin: 0 }}>這些編號一段是球員、一段是主審，切開才不會算錯：</p>
                 {plan.cuts.map((c) => (
                   <div key={c.track.id} className="stack" style={{ gap: 6 }}>
@@ -371,7 +674,8 @@ export function MatchMap({ videoId, fileName, tracks, our, onMoved }: { videoId:
               </div>
             )}
             </div>
-          </div>
+          </div>}
+        </div>
         </div>
       )}
     </div>

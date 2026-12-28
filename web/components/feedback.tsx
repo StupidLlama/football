@@ -3,7 +3,9 @@
 //   FeedbackForm  回饋表單（浮動按鈕的視窗和 /contact 頁共用）
 //   FeedbackFab   每一頁右下角的「回饋」按鈕（登入後才出現；正在打字時自動藏起來，不擋住送出鍵）
 //   useFeedbackBadge / FeedbackNavLink  側邊欄「意見回饋」的小圓點：自己沒看過的回覆（網站管理員再加上新的回饋）
+import { IconButton } from "./icon-button";
 import Link from "next/link";
+import { SaveButton, useSaved } from "@/components/save-button";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CONTACT_CATEGORIES, getContactMessages, getMyFeedback, sendContact } from "@/lib/api";
@@ -11,8 +13,11 @@ import { useAuth } from "@/lib/auth";
 import { deviceLabel, feedbackBadge, pagePath } from "@/lib/feedback";
 import { message } from "@/lib/status";
 import { LATEST } from "@/lib/updates";
-import { useLeaveGuard } from "./back-button";
+import { useLeave, useLeaveGuard } from "./back-button";
+import { Icon } from "./icons";
 import { ErrorBox } from "./ui";
+import { Glide } from "./glide";
+import { Pop } from "./pop";
 
 export const FEEDBACK_EVENT = "fap-feedback";
 
@@ -27,15 +32,18 @@ function useDevice(): string {
   return d;
 }
 
-export function FeedbackForm({ page, onSent, autoFocus = false }: { page: string; onSent?: () => void; autoFocus?: boolean }) {
+export function FeedbackForm({ page, onSent, onDirty, autoFocus = false }: { page: string; onSent?: () => void; onDirty?: (dirty: boolean) => void; autoFocus?: boolean }) {
   const [category, setCategory] = useState("bug");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, flash] = useSaved();
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const device = useDevice();
   // 寫了一半要離開（點連結、重新整理）先確認
   const guard = useLeaveGuard(body.trim() !== "" && !busy);
+  const dirty = body.trim() !== "";
+  useEffect(() => { onDirty?.(dirty); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
@@ -48,6 +56,7 @@ export function FeedbackForm({ page, onSent, autoFocus = false }: { page: string
     if (!body.trim()) return;
     setBusy(true); setError("");
     const r = await sendContact(category, body.trim(), page, LATEST, device);
+    if (r.status === "ok") await flash();
     setBusy(false);
     if (r.status === "ok") { setSent(true); setBody(""); feedbackChanged(); onSent?.(); } else setError(message(r));
   }
@@ -68,9 +77,10 @@ export function FeedbackForm({ page, onSent, autoFocus = false }: { page: string
     <form onSubmit={submit} className="stack" style={{ gap: 14 }}>
       {guard}
       {error && <ErrorBox text={error} />}
-      <div role="radiogroup" aria-label="類型" className="chips">
+      <div role="radiogroup" aria-label="類型" className="seg">
+        <Glide />
         {CONTACT_CATEGORIES.map(([k, label]) => (
-          <button key={k} type="button" role="radio" className="chip" aria-checked={category === k} onClick={() => setCategory(k)}>{label}</button>
+          <button key={k} type="button" role="radio" aria-checked={category === k} onClick={() => setCategory(k)}>{label}</button>
         ))}
       </div>
       <label className="label">內容（最多 2000 字）
@@ -80,14 +90,14 @@ export function FeedbackForm({ page, onSent, autoFocus = false }: { page: string
       <div className="faint" style={{ fontSize: 14, lineHeight: 1.6 }}>
         會一起送出：你的 Email（方便回覆）、這一頁 <code>{page || "—"}</code>、網站版本 {LATEST}、裝置 {device || "—"}。請不要在這裡寫密碼。
       </div>
-      <button type="submit" className="btn btn-main" disabled={busy || !body.trim()}>{busy ? "送出中…" : "送出"}</button>
+      <SaveButton label="送出" busyLabel="送出中…" doneLabel="送出了" busy={busy} saved={saved} disabled={!body.trim()} />
     </form>
   );
 }
 
 // 不顯示浮動按鈕的頁面：沒登入的首頁、登入、同意頁、分享的陣容，以及本來就是回饋的頁面
 function hiddenOn(path: string): boolean {
-  return path === "/" || path === "/login" || path === "/consent" || path === "/contact" || path === "/feedback" || path.startsWith("/l/");
+  return path === "/" || path === "/login" || path === "/consent" || path === "/contact" || path === "/feedback" || path.endsWith("/chat") || path.startsWith("/l/");
 }
 
 /** 正在輸入（聊天室、能力表…）時藏起來：手機鍵盤跳出來時按鈕不會蓋住送出鍵。 */
@@ -109,34 +119,35 @@ export function FeedbackFab() {
   const auth = useAuth();
   const path = usePathname() ?? "";
   const typing = useTyping();
-  const ref = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState<HTMLElement | null>(null);
   const [page, setPage] = useState("");
-
-  const show = () => {
-    setPage(pagePath(window.location.href));
-    setOpen(true);
-    const d = ref.current;
-    if (d && !d.open) { try { d.showModal(); } catch { d.setAttribute("open", ""); } }
-  };
-  const close = () => { ref.current?.close(); setOpen(false); };
+  const [dirty, setDirty] = useState(false);
+  const { leave, dialog } = useLeave(dirty, () => { setFrom(null); setDirty(false); });   // 寫了一半按到旁邊：先問
 
   if (!auth.ready || !auth.userId || hiddenOn(path)) return null;
   return (
     <>
-      {!typing && !open && (
-        <button type="button" className="fb-fab" onClick={show} aria-haspopup="dialog">
-          <span aria-hidden="true">✎</span><span>回饋</span>
+      {(!typing || from) && (
+        <button type="button" className="btn btn-line fb-fab" aria-haspopup="dialog"
+          onClick={(e) => { setPage(pagePath(window.location.href)); setFrom(e.currentTarget); }}>
+          <Icon name="feedback" size={18} />回饋
         </button>
       )}
-      <dialog ref={ref} className="update-pop" aria-labelledby="fb-h" onClose={() => setOpen(false)}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-          <h2 id="fb-h" style={{ margin: 0, fontSize: 24, flex: 1 }}>意見回饋</h2>
-          <button type="button" className="btn btn-line btn-sm" onClick={close} aria-label="關閉">✕</button>
-        </div>
-        <p className="muted" style={{ margin: "0 0 16px" }}>網站哪裡怪怪的、想要什麼功能，都可以直接告訴網站管理員。</p>
-        {open && <FeedbackForm page={page} autoFocus />}
-      </dialog>
+      {from && (
+        <Pop from={from} onClose={() => { setFrom(null); setDirty(false); }} labelledBy="fb-h" width={520} hold={dirty ? leave : null}>
+          {(close) => (
+            <div className="stack" style={{ gap: 14 }}>
+              {dialog}
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <h2 id="fb-h" style={{ margin: 0, fontSize: 22, flex: 1 }}>意見回饋</h2>
+                <IconButton icon="close" say="關閉" onClick={dirty ? leave : () => close()} />
+              </div>
+              <p className="muted" style={{ margin: 0 }}>網站哪裡怪怪的、想要什麼功能，都可以直接告訴網站管理員。</p>
+              <FeedbackForm page={page} autoFocus onDirty={setDirty} />
+            </div>
+          )}
+        </Pop>
+      )}
     </>
   );
 }
@@ -165,7 +176,7 @@ export function FeedbackNavLink({ active, onGo }: { active: boolean; onGo?: () =
   const n = useFeedbackBadge();
   return (
     <Link className="side-item" href="/feedback" aria-current={active ? "page" : undefined} onClick={onGo}>
-      <span aria-hidden="true" className="ico">✎</span><span style={{ flex: 1 }}>意見回饋</span>
+      <Icon name="feedback" /><span style={{ flex: 1 }}>意見回饋</span>
       {n > 0 && <span className="badge" aria-label={`${n} 則新的回覆或回饋`}>{n}</span>}
     </Link>
   );

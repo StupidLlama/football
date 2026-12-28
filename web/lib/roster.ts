@@ -39,6 +39,11 @@ export function rosterProblem(rows: RosterRow[], input: RosterInput, self?: Rost
   return null;
 }
 
+/** 選了隊長（副隊長）時，現在是誰：存檔時會換掉他。沒有人、或就是自己 = null。 */
+export function badgeHolder<T extends RosterRow>(rows: T[], input: RosterInput, selfId?: string): T | null {
+  return (input.badge && rows.find((r) => r.id !== selfId && r.badge === input.badge)) || null;
+}
+
 /** 名單排序：隊長、副隊長在前，再照背號（沒有背號的排最後），最後照名字。 */
 export function sortRoster<T extends RosterRow>(rows: T[]): T[] {
   const rank = (b: Badge) => (b === "C" ? 0 : b === "VC" ? 1 : 2);

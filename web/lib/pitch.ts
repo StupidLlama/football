@@ -247,6 +247,9 @@ export function calibrate(clicks: Click[], aspect: number, s: Size = FULL_SIZE):
   return { camera: { kind, p, h: h.map((v) => v * c), hInv: hInv.map((v) => v * c), aspect, size: s }, errors, mean, suspect };
 }
 
+/** 畫面位置（0–1）→ 視線方向（鏡頭自己的座標；球的高度用，lib/ball.ts）。 */
+export const rayAt = (cam: Camera, u: number, v: number): V3 => ray(cam.kind, cam.p, 1 / cam.aspect, u, v);
+
 /** 畫面位置（0–1）→ 球場公尺；天空（地平線以上）回傳 null。 */
 export function toPitch(cam: Camera, u: number, v: number): XY | null {
   const r = ray(cam.kind, cam.p, 1 / cam.aspect, u, v);

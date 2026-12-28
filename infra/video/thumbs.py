@@ -5,6 +5,7 @@
 """
 import base64
 from pathlib import Path
+from typing import Iterator
 
 import numpy as np
 
@@ -41,33 +42,31 @@ def encode_jpeg(img: np.ndarray) -> str | None:
     return None
 
 
-def read_frames(video: str | Path, times: list[float]) -> dict[float, np.ndarray]:
-    """照時間順序只讀需要的那幾格（BGR）。"""
+def read_frames(video: str | Path, times: list[float]) -> Iterator[tuple[float, np.ndarray]]:
+    """照時間順序只讀需要的那幾格（BGR），一次給一格：一場最多 300 格，4K 一格 25 MB，全部留著記憶體會爆掉。"""
     import cv2
     cap = cv2.VideoCapture(str(video))
     fps = cap.get(cv2.CAP_PROP_FPS) or 25
-    out: dict[float, np.ndarray] = {}
     try:
         for t in sorted(set(times)):
             cap.set(cv2.CAP_PROP_POS_FRAMES, round(t * fps))
             ok, frame = cap.read()
             if ok:
-                out[t] = frame
+                yield t, frame
     finally:
         cap.release()
-    return out
 
 
 def make_thumbs(video: str | Path, shots: dict[int, list[Detection]]) -> list[dict]:
     """每個編號的小圖 → [{track_no, idx, t, jpeg}]（idx = 第幾張，時間先後）。"""
-    frames = read_frames(video, [d.t for ds in shots.values() for d in ds])
+    at: dict[float, list[tuple[int, int, Detection]]] = {}
+    for no, ds in shots.items():
+        for i, d in enumerate(ds):
+            at.setdefault(d.t, []).append((no, i, d))
     out: list[dict] = []
-    for no in sorted(shots):
-        for i, d in enumerate(shots[no]):
-            img = frames.get(d.t)
-            if img is None:
-                continue
+    for t, img in read_frames(video, list(at)):
+        for no, i, d in at[t]:
             jpeg = encode_jpeg(crop_person(img, d))
             if jpeg:
-                out.append({"track_no": no, "idx": i, "t": round(d.t, 1), "jpeg": jpeg})
-    return out
+                out.append({"track_no": no, "idx": i, "t": round(t, 1), "jpeg": jpeg})
+    return sorted(out, key=lambda s: (s["track_no"], s["idx"]))

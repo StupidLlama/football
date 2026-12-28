@@ -23,6 +23,7 @@ class TrackingRules:
 class FollowRules:
     """v3.2 重新編號（infra/video/follow.py）的門檻；數字在 config/settings.toml 的 [follow]。"""
     on: bool = False                # Colab 要不要用（False = 照舊用 ByteTrack 的編號）
+    min_conf: float = 0.0           # 信心分數低於這個的框不看（多半不是人、或框歪了，會把編號帶走）
     sure_conf: float = 0.4          # 信心分數這個以上的框先配，剩下的再補
     new_conf: float = 0.6           # 這個以上才算「新出現的人」
     keep_s: float = 2.0             # 看不到幾秒內還記得這個人
@@ -31,6 +32,9 @@ class FollowRules:
     box_x: float = 0.06             # 框左右、上下平常會抖多少（幾個身高）
     box_y: float = 0.08
     box_hidden: float = 0.25        # 下半身被擋住時，補回來的腳多不準
+    covered: float = 0.2            # 被站在前面的人擋住框的幾成以上：框會滑到前面那個人身上，少相信一點（v3.3）
+    covered_x: float = 0.15         # 那時候框左右、上下當作會差多少（幾個身高）
+    covered_y: float = 0.25
     short: float = 0.8              # 框比平常矮到幾成以下才懷疑被擋住
     gate: float = 16.0              # 離預測位置太遠就不可能（標準差的平方）
     w_look: float = 5.0             # 長相的比重
@@ -117,9 +121,12 @@ def summarize(detections: list[Detection], rules: TrackingRules) -> list[TrackSu
     for d in detections:
         if d.kind == PLAYER and d.track >= 0:
             by_track.setdefault(d.track, []).append(d)
+    # 兩格之間隔幾秒，看實際的時間：設定寫每秒 10 格，25 格的影片其實是每秒 12.5 格，照設定算會多算四分之一
+    times = sorted({d.t for ds in by_track.values() for d in ds})
+    step = median(b - a for a, b in zip(times, times[1:])) if len(times) > 1 else 1 / rules.sample_fps
     rows = []
     for track, ds in by_track.items():
-        seen = len(ds) / rules.sample_fps
+        seen = len(ds) * step
         if seen < rules.min_track_seconds:
             continue
         rows.append(TrackSummary(

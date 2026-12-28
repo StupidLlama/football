@@ -121,6 +121,12 @@ export function samePosition(a: string, b: string): boolean {
   return pa.some((x) => pb.includes(x));
 }
 
+/** 自評清單裡有沒有陣型的這一格。左右分開：只選「LB」不算「RB」那一格；「LB/RB」（兩邊都選）兩格都算。= domain/positions.py 的 plays_slot。 */
+export function playsSlot(list: string[], code: string, role: string): boolean {
+  const want = role.includes("/") && role.split("/").includes(code) ? code : role;
+  return list.some((p) => samePosition(p, want));
+}
+
 // ---------- 球員列表的排序（排行榜合併進來）----------
 export type SortKey = "avg" | "num" | "name" | `col:${number}`;
 export type SortDir = "asc" | "desc";

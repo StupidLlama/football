@@ -374,4 +374,5 @@ def test_thumb_encoding_size():
 def test_policy_mentions_thumbs_and_bumped():
     privacy = (WEB / "app/privacy/page.tsx").read_text(encoding="utf-8")
     assert "人像小圖" in privacy and "30 天後自動刪除" in privacy and "只有該隊的球隊管理員看得到" in privacy
-    assert 'POLICY_VERSION = "2026-12-24"' in (WEB / "lib/policies.ts").read_text(encoding="utf-8")
+    version = re.search(r'POLICY_VERSION = "([\d-]+)"', (WEB / "lib/policies.ts").read_text(encoding="utf-8")).group(1)
+    assert version >= "2026-12-24"   # v3.3 又換成 2026-12-26

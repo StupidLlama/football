@@ -70,7 +70,9 @@ def test_every_editable_page_has_leave_guard():
     assert "beforeunload" in src and 'addEventListener("click"' in src and "stopImmediatePropagation" in src
     assert "useGuardedAction" in _web("app/t/[teamId]/lineup/page.tsx")
     # 管理專區的新增／編輯球員、聊天室編輯與發文的取消鍵，也要先確認
-    assert "<PanelBack onBack={leave}" in _web("app/t/[teamId]/coach/page.tsx")
+    # （v3.3 起編輯球員是跳出視窗：取消鍵、Esc、點旁邊都要先確認）
+    coach = _web("app/t/[teamId]/coach/page.tsx")
+    assert "hold={dirty ? leave : null}" in coach and "onClick={dirty ? leave : () => close()}" in coach
     assert "onClick={leave}" in _web("components/chat-message.tsx") and "onClick={leave}" in _web("components/chat-composer.tsx")
 
 

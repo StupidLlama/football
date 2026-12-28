@@ -8,6 +8,8 @@ export type MatchVideo = {
   fps: number | null; seconds: number | null; error: string; created_at: string; updated_at: string;
   /** v3.1.2：A、B 哪一隊是我們（球隊管理員選的）；unsure = 分不出來，null = 還沒選 */
   our_side: OurSide | null;
+  /** v3.3：誰跑的。cloud = 雲端（算額度），colab = 球隊管理員自己的 Colab */
+  runner: "colab" | "cloud";
 };
 export type OurSide = "A" | "B" | "unsure";
 
@@ -63,6 +65,14 @@ export function isStalled(v: MatchVideo | null, now: number = Date.now()): boole
   if (!v || v.status !== "processing" || !v.updated_at) return false;
   return now - Date.parse(v.updated_at) > STALL_MINUTES * 60_000;
 }
+
+/** 雲端先跟網站說「完成」，才把結果檔放進 Drive（慢幾秒到一分鐘）。剛完成的話要等一下，不是找不到。 */
+export const maySaveStill = (v: Pick<MatchVideo, "runner" | "updated_at">, now: number = Date.now()): boolean =>
+  v.runner === "cloud" && now - Date.parse(v.updated_at) < 10 * 60_000;
+/** 影片找到了、結果檔沒有：跟使用者說下一步。Colab 存的檔案，網站的 Drive 權限看不到，不用重新分析。 */
+export const noResultText = (runner: MatchVideo["runner"]): string => runner === "cloud"
+  ? "找到影片了，但是雲端的結果檔還沒進你的 Drive。過一兩分鐘再按一次，不用重新分析。還是沒有的話，請告訴網站管理員。"
+  : "這次是用 Colab 分析的，網站看不到 Colab 存的檔案。請在下面選影片和旁邊的 .stitched.csv，不用重新分析。";
 
 export const isActive = (v: MatchVideo | null) => !!v && (v.status === "queued" || v.status === "processing");
 

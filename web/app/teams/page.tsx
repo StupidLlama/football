@@ -1,21 +1,25 @@
 "use client";
-// 好幾支球隊：選要看哪一隊，每一隊旁邊列出給你的提醒。
+// 好幾支球隊：選要看哪一隊，名字下面是給你的提醒。版面跟登入頁一樣（components/split.tsx）。
+import { IconButton, IconLink } from "@/components/icon-button";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getTeamNotes, type TeamNote } from "@/lib/api";
 import { displayName, useAuth } from "@/lib/auth";
 import { todayISO } from "@/lib/nav";
 import { groupSeasons } from "@/lib/seasons";
 import { RequireLogin } from "@/components/guard";
+import { Icon } from "@/components/icons";
+import { Loading } from "@/components/skeleton";
+import { Split } from "@/components/split";
 import { Footer, Logo, RoleBadge } from "@/components/ui";
 
 const NOTE_STYLE: Record<TeamNote["kind"], { icon: string; color: string; kind: string }> = {
-  form: { icon: "✎", color: "#60A5FA", kind: "能力表" },
-  claim: { icon: "?", color: "#60A5FA", kind: "認領" },
-  pending: { icon: "…", color: "#8A97AD", kind: "認領" },
-  claims: { icon: "!", color: "#F59E0B", kind: "管理" },
-  match: { icon: "◷", color: "#F59E0B", kind: "比賽" },
+  form: { icon: "✎", color: "var(--main)", kind: "能力表" },
+  claim: { icon: "?", color: "var(--main)", kind: "認領" },
+  pending: { icon: "…", color: "var(--faint)", kind: "認領" },
+  claims: { icon: "!", color: "var(--acc)", kind: "管理" },
+  match: { icon: "◷", color: "var(--acc)", kind: "比賽" },
 };
 
 function Picker() {
@@ -30,44 +34,45 @@ function Picker() {
     getTeamNotes(teams, todayISO()).then(setNotes).catch(() => setNotes({}));
   }, [teams, router]);
 
+  // 只有球隊清單會捲：上面或下面還有的時候，那一邊淡出
+  const list = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState("");
+  const look = useCallback(() => {
+    const e = list.current;
+    if (e) setMore([e.scrollTop > 2 && "up", e.scrollTop + e.clientHeight < e.scrollHeight - 2 && "down"].filter(Boolean).join(" "));
+  }, []);
+  useEffect(() => { look(); window.addEventListener("resize", look); return () => window.removeEventListener("resize", look); }, [look, notes, groups.length]);
+
+  const news = notes !== null && groups.some((g) => notes[g.current.team.id]?.length);
   return (
-    <div style={{ maxWidth: 920, margin: "0 auto", padding: "16px 20px 48px" }}>
-      <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "8px 0 24px", flexWrap: "wrap" }}>
-        <span style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, fontSize: 18 }}><Logo size={28} text /></span>
+    <>
+      <header className="split-top"><Logo size={28} text />
         <div style={{ display: "flex", gap: 8 }}>
-          <Link className="btn btn-line" href="/settings">設定</Link>
-          <button type="button" className="btn btn-line" onClick={auth.signOut}>登出</button>
+          <IconLink icon="settings" say="設定" size={24} href="/settings" />
+          <IconButton icon="logout" say="登出" size={24} red onClick={auth.signOut} />
         </div>
       </header>
-      <h1 style={{ margin: "0 0 4px", fontSize: 34 }}>嗨 {displayName(auth)}，今天看哪一隊？</h1>
-      <p className="muted" style={{ margin: "0 0 24px" }}>你在 {groups.length} 支球隊，每一隊的身分分開算。點提醒可以直接處理。</p>
-      <div className="stack" style={{ gap: 16 }}>
-        {groups.map(({ current, past }) => {
-          const { team, membership } = current;
-          const coach = membership.role === "coach";
-          const list = notes?.[team.id] ?? [];
-          return (
-            <article key={team.id} className="panel" style={{ padding: "16px 0", display: "flex", flexWrap: "wrap", gap: 16 }}>
-              <div style={{ flex: "1 1 240px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}>
-                <h2 style={{ margin: 0, fontSize: 22 }}>{team.name}</h2>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-                  {team.season && <span className="faint" style={{ fontSize: 14 }}>{team.season}</span>}
-                  <RoleBadge coach={coach} />
-                  {team.archived_at && <span className="tag" style={{ border: "1px dashed #4A5A7A", color: "#8A97AD" }}>舊賽季</span>}
-                </div>
-                <Link className="btn btn-line" href={`/t/${team.id}`} style={{ marginTop: 4 }}>進入{team.name}</Link>
-                {past.length > 0 && (
-                  <p className="faint" style={{ margin: "4px 0 0", fontSize: 13 }}>
-                    舊賽季（只能看）：{past.map((p, i) => (
-                      <span key={p.team.id}>{i > 0 && "、"}<Link href={`/t/${p.team.id}`}>{p.team.season ?? p.team.name}</Link></span>
-                    ))}
-                  </p>
-                )}
-              </div>
-              <div style={{ flex: "2 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-                {notes === null && <p className="faint" style={{ margin: 0, padding: "8px 0" }}>讀取提醒中…</p>}
-                {notes !== null && list.length === 0 && <p className="faint" style={{ margin: 0, padding: "8px 0" }}>沒有新消息</p>}
-                {list.map((n) => {
+      <div className="split-form tms">
+        <h1>嗨 {displayName(auth)}</h1>
+        <p className="muted split-intro">今天看哪一隊？{news && "點提醒可以直接處理。"}</p>
+        <div ref={list} className="tm-list" data-more={more} onScroll={look}>
+          {groups.map(({ current, past }) => {
+            const { team, membership } = current;
+            const tips = notes?.[team.id] ?? [];
+            return (
+              <article key={team.id} className="tm">
+                <Link className="tm-go" href={`/t/${team.id}`}>
+                  <span className="tm-who">
+                    <b>{team.name}</b>
+                    <span className="tm-sub">
+                      {team.season && <span>{team.season}</span>}
+                      <RoleBadge coach={membership.role === "coach"} />
+                      {team.archived_at && <span className="tag" style={{ border: "1px dashed var(--line-2)", color: "var(--faint)" }}>舊賽季</span>}
+                    </span>
+                  </span>
+                  <span className="tm-in">進入<Icon name="next" size={18} /></span>
+                </Link>
+                {tips.map((n) => {
                   const s = NOTE_STYLE[n.kind];
                   return (
                     <Link key={n.kind + n.text} className="note" href={n.href}>
@@ -78,17 +83,23 @@ function Picker() {
                     </Link>
                   );
                 })}
-              </div>
-            </article>
-          );
-        })}
+                <p className="tm-foot">
+                  {notes === null ? "讀取提醒中…" : tips.length === 0 && "沒有新消息"}
+                  {past.length > 0 && <span>舊賽季（只能看）：{past.map((p, i) => (
+                    <span key={p.team.id}>{i > 0 && "、"}<Link href={`/t/${p.team.id}`}>{p.team.season ?? p.team.name}</Link></span>
+                  ))}</span>}
+                </p>
+              </article>
+            );
+          })}
+        </div>
+        <p className="faint" style={{ margin: "20px 0 0", fontSize: 14, textAlign: "center" }}>要加入另一隊？<Link href="/join">輸入 Team ID</Link></p>
       </div>
-      <p className="faint" style={{ margin: "24px 0 0", fontSize: 14 }}>要加入另一隊？<Link href="/join">輸入 Team ID</Link></p>
-      <Footer />
-    </div>
+    </>
   );
 }
 
+// 卡片在 RequireLogin 外面：讀取的時候卡片和球場就在畫面上，不會整張換掉
 export default function TeamsPage() {
-  return <RequireLogin><Picker /></RequireLogin>;
+  return <Split foot={<Footer />}><RequireLogin loading={<div className="split-form"><Loading /></div>}><Picker /></RequireLogin></Split>;
 }

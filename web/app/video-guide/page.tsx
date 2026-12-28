@@ -37,7 +37,7 @@ export default function VideoGuidePage() {
       <Sec id="how" title="拍完之後">
         <ol>
           <li>把影片放進自己的 Google Drive。</li>
-          <li>到網站的比賽頁按「建立影片分析」，複製連線碼。</li>
+          <li>到網站的「影片分析」選比賽，按「建立影片分析」，複製連線碼。</li>
           <li>打開 Colab 筆記本，按「全部執行」，填影片路徑、貼上連線碼。比賽頁會自動顯示進度。</li>
         </ol>
       </Sec>

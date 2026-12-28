@@ -22,7 +22,7 @@ export function useReducedMotion(): boolean {
  * 一組數字的動畫：target 變了就從「現在畫面上的值」補間到新值。
  * from：第一次出現時從哪裡開始（預設全部 0 = 從中心長出來）。
  */
-export function useTween(target: number[], { duration = 600, delay = 0, from }: { duration?: number; delay?: number; from?: number[] } = {}): number[] {
+export function useTween(target: number[], { duration = 420, delay = 0, from }: { duration?: number; delay?: number; from?: number[] } = {}): number[] {
   const reduce = useReducedMotion();
   const [shown, setShown] = useState<number[]>(() => from ?? target.map(() => 0));
   const shownRef = useRef(shown);
@@ -53,11 +53,16 @@ export function useTween(target: number[], { duration = 600, delay = 0, from }: 
   return shown.length === target.length ? shown : lerpArray(shown, target, 1);
 }
 
-/** 數字跳到最終值，例如平均能力 0.00 → 3.48。 */
-export function AnimatedNumber({ value, digits = 2, duration = 700, prefix = "", signed = false }: {
-  value: number; digits?: number; duration?: number; prefix?: string; signed?: boolean;
+/** 上次顯示過的數字：再回到這一頁時不從 0 重跑，只有數字真的變了才從舊的數到新的。 */
+const shownBefore = new Map<string, number>();
+
+/** 數字跳到最終值，例如平均能力 0.00 → 3.48。id：記住上次的值（同一個數字給同一個 id）。 */
+export function AnimatedNumber({ value, digits = 2, duration = 480, prefix = "", signed = false, id }: {
+  value: number; digits?: number; duration?: number; prefix?: string; signed?: boolean; id?: string;
 }) {
-  const [v] = useTween([Number.isFinite(value) ? value : 0], { duration });
+  const goal = Number.isFinite(value) ? value : 0;
+  const [v] = useTween([goal], { duration, from: [(id && shownBefore.get(id)) || 0] });
+  useEffect(() => { if (id) shownBefore.set(id, goal); }, [id, goal]);
   if (!Number.isFinite(value)) return <>—</>;
   const text = v.toFixed(digits);
   return <>{prefix}{signed && value > 0 ? "+" : ""}{text === `-${(0).toFixed(digits)}` ? (0).toFixed(digits) : text}</>;
