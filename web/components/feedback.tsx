@@ -93,7 +93,7 @@ export function FeedbackForm({ page, onSent, onDirty, autoFocus = false }: { pag
 
 // 不顯示浮動按鈕的頁面：沒登入的首頁、登入、同意頁、分享的陣容，以及本來就是回饋的頁面
 function hiddenOn(path: string): boolean {
-  return path === "/" || path === "/login" || path === "/consent" || path === "/contact" || path === "/feedback" || path.startsWith("/l/");
+  return path === "/" || path === "/login" || path === "/consent" || path === "/contact" || path === "/feedback" || path.endsWith("/chat") || path.startsWith("/l/");
 }
 
 /** 正在輸入（聊天室、能力表…）時藏起來：手機鍵盤跳出來時按鈕不會蓋住送出鍵。 */

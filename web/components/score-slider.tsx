@@ -7,7 +7,11 @@ import { bump, ease, isCalm } from "./motion-kit";
 const MIN = 1, MAX = 5;
 const near = (v: number) => Math.max(MIN, Math.min(MAX, Math.round(v)));
 
-export function ScoreSlider({ label, words, value, onChange }: { label: string; words: string[]; value: number | null; onChange: (v: number) => void }) {
+export function ScoreSlider({ label, words, value, onChange, onHold }: {
+  label: string; words: string[]; value: number | null; onChange: (v: number) => void;
+  /** 手指按著滑桿（true）、放開（false）；按數字、用鍵盤改也會各叫一次 */
+  onHold?: (on: boolean) => void;
+}) {
   const input = useRef<HTMLInputElement | null>(null);
   const raf = useRef(0);
   const touching = useRef(false);
@@ -30,7 +34,8 @@ export function ScoreSlider({ label, words, value, onChange }: { label: string; 
   useEffect(() => { if (!touching.current) settle(value ?? 3); }, [value]);
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
   const pick = (v: number) => { if (v !== value) onChange(v); };
-  const done = () => { touching.current = false; const v = near(Number(input.current?.value)); pick(v); settle(v); };
+  const tap = (v: number) => { onHold?.(true); pick(v); onHold?.(false); };
+  const done = () => { touching.current = false; onHold?.(false); const v = near(Number(input.current?.value)); pick(v); settle(v); };
   const word = useRef<HTMLSpanElement | null>(null), before = useRef(value);
   useEffect(() => { if (before.current !== value) { before.current = value; bump(word.current, 1.12); } }, [value]);
 
@@ -42,17 +47,17 @@ export function ScoreSlider({ label, words, value, onChange }: { label: string; 
       </div>
       <input ref={input} type="range" className={value ? "slide" : "slide none"} min={MIN} max={MAX} step={0.01} defaultValue={value ?? 3}
         aria-label={label} aria-valuetext={value ? `${value} 分（${words[value - 1]}）` : "還沒選"}
-        onPointerDown={() => { touching.current = true; cancelAnimationFrame(raf.current); }}
+        onPointerDown={() => { touching.current = true; onHold?.(true); cancelAnimationFrame(raf.current); }}
         onInput={(e) => { const v = Number(e.currentTarget.value); cancelAnimationFrame(raf.current); paint(v); pick(near(v)); }}
         onPointerUp={done} onPointerCancel={done}
         onKeyDown={(e) => {
           const cur = value ?? 3;
           const to = { ArrowRight: cur + 1, ArrowUp: cur + 1, ArrowLeft: cur - 1, ArrowDown: cur - 1, Home: MIN, End: MAX, Enter: cur, " ": cur }[e.key];
           if (to === undefined) return;
-          e.preventDefault(); pick(near(to));
+          e.preventDefault(); tap(near(to));
         }} />
       <div className="slide-nums" aria-hidden="true">
-        {words.map((w, i) => <button key={w} type="button" tabIndex={-1} className={value === i + 1 ? "on" : ""} onClick={() => pick(i + 1)}>{i + 1}</button>)}
+        {words.map((w, i) => <button key={w} type="button" tabIndex={-1} className={value === i + 1 ? "on" : ""} onClick={() => tap(i + 1)}>{i + 1}</button>)}
       </div>
     </div>
   );

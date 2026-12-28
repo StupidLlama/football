@@ -89,6 +89,18 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
     .filter((c) => c.n > 0);
   const radarValues = useMemo(() => ABILITIES.map((a) => d.scores[a.key] ?? 0), [d.scores]);
 
+  // 雷達圖跟著正在填的那一項：換一步就轉到那一步的第一項；按著滑桿時放大，放開再變回來
+  const [item, setItem] = useState("");
+  const [grow, setGrow] = useState(false);
+  const rest = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (rest.current) clearTimeout(rest.current); }, []);
+  const hold = (key: string, on: boolean) => {
+    if (rest.current) clearTimeout(rest.current);
+    if (on) { setItem(key); setGrow(true); } else rest.current = setTimeout(() => setGrow(false), 550);
+  };
+  const inStep = RULES.categories[d.step]?.abilities ?? [];
+  const at = ABILITIES.findIndex((a) => a.key === (inStep.some((x) => x.key === item) ? item : inStep[0]?.key));
+
   const go = (step: number) => {
     update({ step });
     top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -144,31 +156,28 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
           <span><b>第 {d.step + 1} / {steps.length} 步</b>：{steps[d.step]}</span>
           <span className="faint num"><Bump value={answered} /> / {ABILITIES.length} 項</span>
         </div>
-        <div className="progress" role="progressbar" aria-label="已填幾項" aria-valuemin={0} aria-valuemax={ABILITIES.length} aria-valuenow={answered}>
-          <span style={{ transform: `scaleX(${answered / ABILITIES.length})` }} />
-        </div>
-        <div className="chips" style={{ marginTop: 8, gap: 6 }}>
+        {/* 一步一條：填完的從左邊慢慢填滿藍色，沒填完的維持灰色 */}
+        <div className="step-bars">
           {steps.map((s, i) => {
             const c = RULES.categories[i];
-            const full = c ? c.abilities.every((a) => typeof d.scores[a.key] === "number") : false;
+            const full = c ? c.abilities.every((a) => typeof d.scores[a.key] === "number") : Object.keys(d.pos).length > 0;
             return (
-              <button key={s} type="button" className="chip" aria-current={i === d.step ? "step" : undefined} onClick={() => go(i)}
-                style={i === d.step ? { borderColor: "var(--main)", background: "var(--dark)", color: "#fff", fontWeight: 700, minHeight: 32 }
-                  : { minHeight: 32, ...(full ? { borderColor: "var(--main)", color: "var(--blue)" } : {}) }}>
-                {full ? "✓ " : ""}{s}
+              <button key={s} type="button" aria-current={i === d.step ? "step" : undefined} aria-label={`${s}，${full ? "填完了" : "還沒填完"}`} onClick={() => go(i)}>
+                <span className={full ? "sb full" : "sb"}><i /></span><span>{c ? s : "位置"}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
-        <section className="panel pad" style={{ flex: "3 1 340px", minWidth: 0 }} aria-label={steps[d.step]}>
+      <div className="form-cols">
+        <section className="panel pad" style={{ minWidth: 0 }} aria-label={steps[d.step]}>
           <Swap at={d.step}>{cat ? (
             <>
               <p className="faint" style={{ margin: "0 0 4px", fontSize: 13 }}>1 {SCALE[0]}・2 {SCALE[1]}・3 {SCALE[2]}・4 {SCALE[3]}・5 {SCALE[4]}</p>
               {cat.abilities.map((a) => (
                 <ScoreSlider key={a.key} label={a.label} words={SCALE} value={d.scores[a.key] ?? null}
+                  onHold={(on) => hold(a.key, on)}
                   onChange={(n) => update({ scores: (cur) => ({ ...cur, [a.key]: n }) })} />
               ))}
             </>
@@ -207,11 +216,11 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
               : <button type="button" className="btn btn-main" style={{ flex: 1 }} onClick={submit} disabled={busy}>{busy ? "送出中…" : "送出能力表"}</button>}
           </div>
         </section>
-        <figure className="panel" style={{ flex: "1 1 240px", minWidth: 0, maxWidth: 420, margin: 0,  }}>
-          <figcaption className="faint" style={{ fontSize: 13, marginBottom: 4 }}>你的雷達圖（灰色虛線是全隊平均）</figcaption>
-          <Radar abilities={ABILITIES} showLabels={false} label="目前填的能力雷達圖" series={[
-            ...(v.rated.length ? [{ values: ABILITIES.map((a) => v.teamScores[a.key] ?? 0), color: "var(--faint)", dashed: true, width: 0.6 }] : []),
-            { values: radarValues, color: "var(--main)", fill: "rgba(59,130,246,.22)" },
+        <figure className="form-radar">
+          <figcaption className="faint" style={{ fontSize: 13, marginBottom: 4 }}>你的雷達圖：正在填的那一項會轉到最左邊（灰色虛線是全隊平均）</figcaption>
+          <Radar abilities={ABILITIES} active={at < 0 ? undefined : at} grow={grow} label="目前填的能力雷達圖" series={[
+            ...(v.rated.length ? [{ values: ABILITIES.map((a) => v.teamScores[a.key] ?? 0), color: "var(--faint)", dashed: true, width: 0.6, name: "全隊平均" }] : []),
+            { values: radarValues, color: "var(--main)", fill: "rgba(59,130,246,.22)", width: 1, name: "你" },
           ]} />
         </figure>
       </div>

@@ -3,9 +3,9 @@
 import { BackButton } from "@/components/back-button";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { ABILITIES, CATEGORY_NAMES, POSITIONS, RULES } from "@/lib/config";
-import { groupByLine, lineOf, PITCH } from "@/lib/positions";
+import { groupByLine } from "@/lib/positions";
 import { rank, strengths } from "@/lib/rating";
 import { useTeamView } from "@/lib/team";
 import { Avatar, Bar, CaptainBadge, dateLabel, Feet, fmt, footText, Kpi, LegendLine, PrefTag, Radar, RoleBadge } from "@/components/ui";
@@ -14,6 +14,7 @@ import { rateTier } from "@/lib/rate-tier";
 import { CareerPanel } from "@/components/career";
 import { ProgressPanel } from "@/components/progress";
 import { AttendanceRateCard } from "@/components/attendance-rate";
+import { PositionMap } from "@/components/position-map";
 import { Glide } from "@/components/glide";
 import { Swap } from "@/components/motion";
 
@@ -132,33 +133,9 @@ export default function ReportPage() {
               {groupByLine(POSITIONS).map(({ line }) => (
                 <span key={line.name}><span style={{ display: "inline-block", width: 12, height: 12, borderRadius: "50%", marginRight: 6, verticalAlign: "middle", background: line.color }} />{line.name}</span>
               ))}
-              <span className="faint">實心＝自評擅長　✕＝不擅長　★＝數據推薦</span>
+              <span className="faint">實心＝自評擅長　虛線 ✕＝不擅長　★＝數據推薦</span>
             </figcaption>
-            <div style={{ position: "relative", width: "100%", aspectRatio: "105 / 68", borderRadius: 4, background: "var(--grass)", overflow: "hidden" }}>
-              <svg viewBox="0 0 105 68" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} aria-hidden="true" focusable="false">
-                <g fill="none" stroke="rgba(236,238,241,.3)" strokeWidth="0.4">
-                  <rect x="1" y="1" width="103" height="66" /><path d="M52.5 1V67" /><circle cx="52.5" cy="34" r="9" />
-                  <rect x="1" y="14" width="16" height="40" /><rect x="88" y="14" width="16" height="40" />
-                </g>
-              </svg>
-              {POSITIONS.filter((pos) => PITCH[pos]).map((pos) => {
-                const [x, y] = PITCH[pos];
-                const good = R.good_positions.includes(pos), bad = R.bad_positions.includes(pos), rec = R.rec.includes(pos);
-                const lc = lineOf(pos).color;
-                const style: CSSProperties = {
-                  position: "absolute", left: `${(x / 105 * 100).toFixed(1)}%`, top: `${((68 - y) / 68 * 100).toFixed(1)}%`, transform: "translate(-50%, -50%)",
-                  display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, minWidth: 40, height: 40, padding: "0 4px", borderRadius: 99,
-                  ...(good ? { background: lc, color: "var(--bg)", border: `2px solid ${lc}` }
-                    : bad ? { background: "var(--bg)", color: lc, border: `2px dashed ${lc}` }
-                    : { background: "rgba(10,11,13,.6)", color: lc, border: `1px solid ${lc}88` }),
-                };
-                return (
-                  <span key={pos} style={style} title={`${pos}：適合度 ${Math.round(R.fit[pos])}${good ? "，自評擅長" : bad ? "，自評不擅長" : rec ? "，數據推薦" : ""}`}>
-                    {(bad ? "✕ " : "") + pos.replace("/", " ") + (rec ? " ★" : "")}
-                  </span>
-                );
-              })}
-            </div>
+            <PositionMap good={R.good_positions} bad={R.bad_positions} rec={R.rec} fit={R.fit} />
             <p className="faint" style={{ margin: "8px 0 0", fontSize: 13 }}>進攻方向朝右。</p>
           </figure>
           <div style={{ flex: "2 1 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>

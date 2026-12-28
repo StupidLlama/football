@@ -32,10 +32,10 @@ export function ChatSkeleton() {
   return (
     <div className="stack" style={{ gap: 16 }}>
       <Waiting text="讀取聊天室…" />
-      <Bone h={140} />
       {[62, 84, 48].map((w) => (
         <div key={w} style={{ display: "flex", gap: 10, paddingTop: 16, borderTop: "1px solid var(--line)" }}><Bone w={40} h={40} style={{ borderRadius: 20, flex: "none" }} /><div className="stack" style={{ flex: 1 }}><Bone w={120} h={18} /><Bone w={`${w}%`} /></div></div>
       ))}
+      <Bone h={104} />
     </div>
   );
 }

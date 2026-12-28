@@ -21,7 +21,7 @@ import { ErrorBox, useToast } from "@/components/ui";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Pop } from "@/components/pop";
 import { Glide } from "@/components/glide";
-import { emptyKey, isEmptyKey, Pitch, type Fit, type Man, type Printed } from "@/components/lineup-pitch";
+import { emptyKey, isEmptyKey, Pitch, type Fit, type Man, type Printed, type Ring } from "@/components/lineup-pitch";
 import { LineupShare } from "@/components/lineup-share";
 import { BackButton, useGuardedAction, useLeaveGuard } from "@/components/back-button";
 import { Select } from "@/components/select";
@@ -57,6 +57,7 @@ export default function LineupPage() {
   const [sharing, setSharing] = useState<HTMLElement | null>(null);
   const [matchId, setMatchId] = useState<string | null>(null);
   // 從比賽詳情或聊天室連過來（網址有 ?match= 或 ?open=）才顯示返回鍵
+  const [roomy] = useState(() => typeof window === "undefined" || window.innerWidth > 820);
   const [cameFrom, setCameFrom] = useState(false);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -279,19 +280,22 @@ export default function LineupPage() {
     swap(picked!, key);
   };
 
-  const menu = (key: string, close: () => void) => {
+  const menu = (key: string, close: () => void): Ring | null => {
     const m = manOf(key), p = byId.get(key), o = starterOf.get(key) ?? benchOf.get(key);
     if (!m || !p) return null;
     const go = (f: () => void) => () => { close(); setPicked(null); f(); };
-    return (
-      <>
-        <p className="ti"><b>{p.name}</b>{p.scores ? `平均 ${p.avg.toFixed(1)}` : "還沒填能力表"}{o && p.scores ? ` · ${m.slot ?? `適合 ${o.slot}`} ${Math.round(o.fit)}` : ""}</p>
-        {canEdit && m.slot && !m.locked && <button type="button" className="btn" onClick={go(() => setChoosing(m.slot))}>換替補</button>}
-        {canEdit && m.slot && !m.locked && <button type="button" className="btn" onClick={go(() => setPicks((q) => assign(q, m.slot!, null).picks))}>{attending.has(key) ? "放到場邊" : "拿下來"}</button>}
-        {canEdit && m.slot && <button type="button" className="btn" onClick={go(() => toggleLock(m.slot!))}>{m.locked ? "解除鎖定" : "鎖定"}</button>}
-        <Link className="btn" href={`/t/${teamId}/players/${key}`}>看報告</Link>
-      </>
-    );
+    const fit = o && p.scores ? `${m.slot ?? `適合 ${o.slot}`} ${Math.round(o.fit)} 分` : "";
+    const free = canEdit && m.slot && !m.locked;
+    return {
+      name: p.name, score: p.scores ? p.avg.toFixed(1) : null,
+      detail: [p.scores ? fit : "還沒填能力表", p.good_positions.length ? `擅長 ${p.good_positions.join("、")}` : ""].filter(Boolean).join(" · "),
+      options: [
+        ...(free ? [{ label: "換替補", run: go(() => setChoosing(m.slot)) }] : []),
+        { label: "看報告", href: `/t/${teamId}/players/${key}` },
+        ...(free ? [{ label: attending.has(key) ? "放到場邊" : "拿下來", run: go(() => setPicks((q) => assign(q, m.slot!, null).picks)) }] : []),
+        ...(canEdit && m.slot ? [{ label: m.locked ? "解除鎖定" : "鎖定", run: go(() => toggleLock(m.slot!)) }] : []),
+      ],
+    };
   };
 
   const away = men.filter((m) => m.note), odd = men.filter((m) => m.odd).length, empty = men.filter((m) => isEmptyKey(m.key)).length;
@@ -313,6 +317,47 @@ export default function LineupPage() {
             onClick={(e) => { if (!currentRow || dirty) say("先存檔才能分享"); else setSharing(e.currentTarget); }}>分享</button>
         </div>}
       </header>
+
+      {/* 先決定誰會來、這組叫什麼，再排（Evan 2026-12-28：放到最上面）；手機先收起來，球場才不會太遠 */}
+      <div className="lineup-top">
+        <details open={!boundMatch && roomy}>
+          <summary className="fold">{boundMatch ? "出席名單" : "今天誰會來"}（{attending.size} / {v.players.length}）</summary>
+          {boundMatch ? (
+            <p className="faint" style={{ fontSize: 14, margin: "4px 0 0" }}>
+              跟著 vs {boundMatch.opponent} 的出席登記自動更新；要改名單請去
+              <Link href={`/t/${teamId}/matches/${boundMatch.id}`}>比賽詳情</Link>登記。
+            </p>
+          ) : (
+            <div className="stack" style={{ gap: 12 }}>
+              <div className="acts">
+                <button type="button" className="btn btn-line btn-sm" onClick={() => setAttending(new Set(v.players.map((p) => p.id)))} disabled={!canEdit}>全選</button>
+                <button type="button" className="btn btn-line btn-sm" onClick={() => { setAttending(new Set()); setPicks((p) => Object.fromEntries(Object.keys(p).map((c) => [c, null]))); }} disabled={!canEdit}>全不選</button>
+              </div>
+              <div className="chips">
+                {v.players.map((p) => (
+                  <button key={p.id} type="button" className="chip" aria-pressed={attending.has(p.id)} onClick={() => toggleAttending(p.id)} disabled={!canEdit}>
+                    {p.jersey_number ? `${p.jersey_number} ` : ""}{p.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </details>
+        {canEdit && (
+          <div className="sec">
+            <h2>名稱和誰看得到</h2>
+            <label className="label">陣容名稱（選填）
+              <input className="field" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+            </label>
+            {isCoach && (
+              <div role="radiogroup" aria-label="陣容種類" className="seg"><Glide />
+                <button type="button" role="radio" aria-checked={kind === "official"} onClick={() => setKind("official")}>正式陣容（全隊看得到）</button>
+                <button type="button" role="radio" aria-checked={kind === "draft"} onClick={() => setKind("draft")}>我的草稿</button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="stack" style={{ gap: 12 }}>
         <div className="lineup-set">
@@ -356,48 +401,10 @@ export default function LineupPage() {
           menu={menu} label={`${formation.name} 陣容圖，最後面是場邊的替補`} />
       </div>
 
-      <details open={!boundMatch}>
-        <summary className="fold">{boundMatch ? "出席名單" : "今天誰會來"}（{attending.size} / {v.players.length}）</summary>
-        {boundMatch ? (
-          <p className="faint" style={{ fontSize: 14, margin: "4px 0 0" }}>
-            跟著 vs {boundMatch.opponent} 的出席登記自動更新；要改名單請去
-            <Link href={`/t/${teamId}/matches/${boundMatch.id}`}>比賽詳情</Link>登記。
-          </p>
-        ) : (
-          <div className="stack" style={{ gap: 12 }}>
-            <div className="acts">
-              <button type="button" className="btn btn-line btn-sm" onClick={() => setAttending(new Set(v.players.map((p) => p.id)))} disabled={!canEdit}>全選</button>
-              <button type="button" className="btn btn-line btn-sm" onClick={() => { setAttending(new Set()); setPicks((p) => Object.fromEntries(Object.keys(p).map((c) => [c, null]))); }} disabled={!canEdit}>全不選</button>
-            </div>
-            <div className="chips">
-              {v.players.map((p) => (
-                <button key={p.id} type="button" className="chip" aria-pressed={attending.has(p.id)} onClick={() => toggleAttending(p.id)} disabled={!canEdit}>
-                  {p.jersey_number ? `${p.jersey_number} ` : ""}{p.name}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </details>
-
-      {canEdit && (
-        <div className="sec">
-          <h2>名稱和誰看得到</h2>
-          <label className="label">陣容名稱（選填）
-            <input className="field" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-          </label>
-          {isCoach && (
-            <div role="radiogroup" aria-label="陣容種類" className="seg"><Glide />
-              <button type="button" role="radio" aria-checked={kind === "official"} onClick={() => setKind("official")}>正式陣容（全隊看得到）</button>
-              <button type="button" role="radio" aria-checked={kind === "draft"} onClick={() => setKind("draft")}>我的草稿</button>
-            </div>
-          )}
-          {currentId && currentRow && (
-            <div className="acts">
-              <ConfirmButton label="刪除這組陣容" title="刪除這組陣容？" confirm="刪除" onConfirm={remove}
-                detail={<>{currentRow.name || "（未命名）"}・{currentRow.size} 人制 {currentRow.formation}{currentRow.kind === "official" ? "・正式陣容，全隊都會看不到" : "・草稿"}。{currentRow.share_token ? "分享連結也會失效。" : ""}刪掉就救不回來。</>} />
-            </div>
-          )}
+      {canEdit && currentId && currentRow && (
+        <div className="acts">
+          <ConfirmButton label="刪除這組陣容" title="刪除這組陣容？" confirm="刪除" onConfirm={remove}
+            detail={<>{currentRow.name || "（未命名）"}・{currentRow.size} 人制 {currentRow.formation}{currentRow.kind === "official" ? "・正式陣容，全隊都會看不到" : "・草稿"}。{currentRow.share_token ? "分享連結也會失效。" : ""}刪掉就救不回來。</>} />
         </div>
       )}
 

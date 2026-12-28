@@ -1,32 +1,31 @@
-// v2.11：位置小球場（使用者選的樣式 A：橫向全場、位置寫在小標籤裡）。進攻方向朝右。
-// 左右邊路（LB/RB 這種）兩邊各畫一個；資料庫左右存在一起，所以兩邊一起亮。
-// 擅長＝該位置的活動範圍框（三線顏色）、名稱寫在框的正中間；不擅長＝灰色虛線框＋「✕ 名稱」；其他位置＝暗點、沒有框。
-import { lineOf, MAP_SPOTS as SPOTS, MAP_ZONES } from "@/lib/positions";
+// 位置圖（我的、球員報告共用）：跟首頁、影片分析、組隊同一張草地、同一種圓圈。進攻方向朝右。
+// 左右邊路（LB/RB 這種）兩邊各一個；資料庫左右存在一起，所以兩邊一起亮。
+// 實心＝擅長（三線顏色）；虛線圈＋✕＝不擅長；灰色空心＝其他；★＝數據推薦。
+import { lineOf, MAP_SPOTS } from "@/lib/positions";
 import { Turf } from "./turf";
 
+const DARK = "#0A0B0D";
 const half = (pos: string, i: number) => (pos.includes("/") ? pos.split("/")[i] : pos);
 
-export function PositionMap({ good, bad }: { good: string[]; bad: string[] }) {
-  const label = `位置圖。擅長：${good.join("、") || "沒有填"}；不擅長：${bad.join("、") || "沒有填"}。框是該位置的活動範圍`;
+export function PositionMap({ good, bad, rec = [], fit }: { good: string[]; bad: string[]; rec?: string[]; fit?: Record<string, number> }) {
+  const label = `位置圖。擅長：${good.join("、") || "沒有填"}；不擅長：${bad.join("、") || "沒有填"}${rec.length ? `；數據推薦：${rec.join("、")}` : ""}`;
+  // 有填的畫在最上面，擠在一起時才不會被蓋住
+  const order = Object.entries(MAP_SPOTS).sort(([a], [b]) => Number(good.includes(a) || bad.includes(a)) - Number(good.includes(b) || bad.includes(b)));
   return (
     <svg viewBox="0 0 105 68" role="img" aria-label={label} style={{ width: "100%", height: "auto", display: "block", borderRadius: 6 }}>
       <Turf length={103} width={66} pad={1} transform="translate(1 1)" />
-      {Object.entries(MAP_ZONES).flatMap(([pos, zones]) => {
-        const on = good.includes(pos), off = bad.includes(pos);
-        if (!on && !off) return [];
-        const c = lineOf(pos).color;
-        return zones.map(([x0, x1, y0, y1], i) => (
-          <g key={`z${pos}${i}`}>
-            <rect x={x0 + 0.6} y={y0 + 0.6} width={x1 - x0 - 1.2} height={y1 - y0 - 1.2} rx={1.8}
-              {...(on ? { fill: c, fillOpacity: 0.16, stroke: c, strokeOpacity: 0.7, strokeWidth: 0.5 }
-                : { fill: "none", stroke: "var(--faint)", strokeWidth: 0.5, strokeDasharray: "1.4 1.1" })} />
-            <text x={(x0 + x1) / 2} y={(y0 + y1) / 2} textAnchor="middle" dominantBaseline="central" fontSize="4.4" fontWeight="700"
-              fill={on ? c : "var(--faint)"} >{(off ? "✕ " : "") + half(pos, i)}</text>
+      {order.flatMap(([pos, spots]) => spots.map(([x, y], i) => {
+        const on = good.includes(pos), off = bad.includes(pos), c = lineOf(pos).color, code = half(pos, i), r = on ? 5 : 4.4;
+        return (
+          <g key={pos + i} transform={`translate(${x} ${y})`}>
+            <title>{`${pos}${on ? "：擅長" : off ? "：不擅長" : ""}${fit && Number.isFinite(fit[pos]) ? `，適合度 ${Math.round(fit[pos])}` : ""}`}</title>
+            <circle r={r} fill={on ? c : DARK} stroke={on ? DARK : off ? c : "#646B77"} strokeWidth={on ? 0.35 : 0.5} strokeDasharray={off ? "1.4 1.1" : undefined} />
+            <text className="num" textAnchor="middle" dominantBaseline="central" y={off ? 1.1 : 0} fontSize={code.length > 2 ? 3 : 3.5} fill={on ? DARK : off ? c : "#A9B0BA"}>{code}</text>
+            {off && <text textAnchor="middle" dominantBaseline="central" y={-2} fontSize="2.6" fontWeight="700" fill={c}>✕</text>}
+            {rec.includes(pos) && <g transform={`translate(${r * 0.78} ${-r * 0.78})`}><circle r="1.9" fill={DARK} /><text textAnchor="middle" dominantBaseline="central" y="0.1" fontSize="3" fill="#FACC15">★</text></g>}
           </g>
-        ));
-      })}
-      {Object.entries(SPOTS).flatMap(([pos, spots]) => good.includes(pos) || bad.includes(pos) ? []
-        : spots.map(([x, y], i) => <circle key={pos + i} cx={x} cy={y} r={1} fill="rgba(233,237,243,.3)" />))}
+        );
+      }))}
     </svg>
   );
 }

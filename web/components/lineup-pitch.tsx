@@ -2,7 +2,8 @@
 // 組隊：球場陣容圖（v3.3）。球場畫在 SVG，人是一個個獨立的 HTML 圖層，換位置時手機才不用每一格重畫整個球場。
 // 座標：球場 105×68 公尺、進攻方向朝右；手機直著看（進攻方向朝上）。場邊的替補畫在同一張圖最後面，換人時會滑過去。
 // 拖曳用 pointer 事件（滑鼠和手指同一套）；動畫只動 transform／translate／scale／opacity。
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
+import Link from "next/link";
 import type { Formation, Slot } from "@/lib/lineup";
 import { crowded } from "@/lib/more-formations";
 import { GRASS, turfMarkup } from "@/lib/turf";
@@ -25,6 +26,21 @@ export type Man = {
 };
 export const emptyKey = (code: string) => `slot:${code}`;
 export const isEmptyKey = (key: string) => key.startsWith("slot:");
+
+/** 圓形選單：評分和說明在上面，選項平分一整圈（四個就是上、右、下、左）。 */
+export type Ring = { name: string; score: string | null; detail: string; options: { label: string; href?: string; run?: () => void }[] };
+const R_OUT = 92, R_IN = 37;      // 像素：外圈、中間留給球員的洞
+
+/** 第 i 片（共 n 片）的形狀和字的位置。第一片在最上面，順時針；片跟片中間留 4 像素。 */
+function slice(i: number, n: number): { path: string; x: number; y: number } {
+  const mid = -Math.PI / 2 + (i * 2 * Math.PI) / n, half = Math.PI / n, c = R_OUT;
+  const at = (r: number, a: number) => `${(c + r * Math.cos(a)).toFixed(1)} ${(c + r * Math.sin(a)).toFixed(1)}`;
+  const mean = (R_OUT + R_IN) / 2;
+  if (n === 1) return { path: `M${at(R_OUT, 0)}A${R_OUT} ${R_OUT} 0 1 1 ${at(R_OUT, Math.PI)}A${R_OUT} ${R_OUT} 0 1 1 ${at(R_OUT, 0)}ZM${at(R_IN, 0)}A${R_IN} ${R_IN} 0 1 0 ${at(R_IN, Math.PI)}A${R_IN} ${R_IN} 0 1 0 ${at(R_IN, 0)}Z`, x: c, y: c + mean };
+  const o = half - 2 / R_OUT, k = half - 2 / R_IN;
+  return { path: `M${at(R_OUT, mid - o)}A${R_OUT} ${R_OUT} 0 0 1 ${at(R_OUT, mid + o)}L${at(R_IN, mid + k)}A${R_IN} ${R_IN} 0 0 0 ${at(R_IN, mid - k)}Z`,
+    x: c + mean * Math.cos(mid), y: c + mean * Math.sin(mid) };
+}
 
 const cut = (s: string) => (s.length > 8 ? `${s.slice(0, 7)}…` : s);
 
@@ -69,13 +85,13 @@ function Ground({ tall, bench }: { tall: boolean; bench: number | null }) {
  * onTap：點一個人（touch = 用手指或鍵盤點的，沒有滑鼠可以停在上面，所以小選單直接打開）。
  * onSwap：把一個人拖到另一個人（或空位）上面。
  * fitOf：選了人以後，他去那個位置適不適合（null = 不上色）。
- * menu：停在（或點）某個人身上時的小選單；回傳 null 就沒有選單。
+ * menu：停在（或點）某個人身上時的圓形選單；回傳 null 就沒有選單。
  */
 export function Pitch({ formation, men, bench = true, picked = null, editable = false, onTap, onSwap, fitOf, onLift, menu, label }: {
   formation: Formation; men: Man[]; bench?: boolean; picked?: string | null; editable?: boolean;
   onTap?: (key: string, touch: boolean) => void; onSwap?: (from: string, to: string) => void;
   fitOf?: (key: string) => Fit | null; onLift?: (key: string | null) => void;
-  menu?: (key: string, close: () => void) => ReactNode; label?: string;
+  menu?: (key: string, close: () => void) => Ring | null; label?: string;
 }) {
   const tall = useTall();
   const lay = useRef<HTMLDivElement>(null);
@@ -119,7 +135,12 @@ export function Pitch({ formation, men, bench = true, picked = null, editable = 
   const inside = shown && menu ? menu(shown, closeMenu) : null;
   const shownMan = shown ? men.find((m) => m.key === shown) : null;
   const [mx, my] = shown ? at.get(shown)! : [0, 0];
-  const side = !shownMan?.slot ? (tall ? "up" : "up") : tall ? (my < 30 ? "dn" : "up") : mx > 78 ? "lf" : "rt";
+
+  // 螢幕上面放不下評分那一塊（球場捲到很上面）：改放在圈圈下面
+  const under = (() => {
+    const r = shown ? lay.current?.getBoundingClientRect() : null;
+    return !!r && r.top + (my * r.width) / (tall ? W : L) - R_OUT < (tall ? 130 : 72);
+  })();
 
   const toMan = (key: string) => lay.current?.querySelector<HTMLElement>(`.lp[data-key="${CSS.escape(key)}"]`)?.focus();
   useEffect(() => {
@@ -248,9 +269,18 @@ export function Pitch({ formation, men, bench = true, picked = null, editable = 
             : <div key={m.key} className={cls} style={style} {...data} role="img" aria-label={say}>{body}</div>;
         })}
         {shown && inside && (
-          <div key={shown} className={`lp-menu ${side}${open ? " on" : ""}`} role="group" aria-label={shownMan?.name} inert={!open}
-            style={{ "--x": `calc(${mx.toFixed(2)} * var(--u))`, top: `calc(${my.toFixed(2)} * var(--u))` } as CSSProperties}>
-            {inside}
+          <div key={shown} className={`lp-menu${under ? " under" : ""}${open ? " on" : ""}`} role="group" aria-label={shownMan?.name} inert={!open}
+            style={{ "--x": `calc(${mx.toFixed(2)} * var(--u))`, "--y": `calc(${my.toFixed(2)} * var(--u))` } as CSSProperties}>
+            <p className="ti"><span><b>{inside.name}</b>{inside.score && <b className="num">{inside.score}</b>}</span>{inside.detail && <small>{inside.detail}</small>}</p>
+            {/* 靠邊的人圈圈會往裡面挪，中間再畫一次號碼，看得出來是誰的選單 */}
+            <span className="hub num" aria-hidden="true">{shownMan?.number ?? "–"}</span>
+            {inside.options.map((o, i, all) => {
+              const s = slice(i, all.length), wide = Math.abs(s.x - R_OUT) < 20;
+              const look = { clipPath: `path(evenodd, "${s.path}")`, "--i": i } as CSSProperties;
+              const text = <span style={{ left: s.x, top: s.y, width: wide ? 80 : o.label.length === 3 ? 46 : 32 }}>{o.label}</span>;
+              return o.href ? <Link key={o.label} className="sl" href={o.href} style={look}>{text}</Link>
+                : <button key={o.label} type="button" className="sl" onClick={o.run} style={look}>{text}</button>;
+            })}
           </div>
         )}
       </div>

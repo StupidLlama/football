@@ -110,7 +110,7 @@ function MyCard({ p }: { p: PlayerView }) {
       <section className="sec" aria-labelledby="me-pos">
         <h2 id="me-pos">我的位置</h2>
         <PositionMap good={p.good_positions} bad={p.bad_positions} />
-        <p className="faint" style={{ margin: 0, fontSize: 13 }}>彩色框：擅長的位置和活動範圍　灰色虛線框：不擅長</p>
+        <p className="faint" style={{ margin: 0, fontSize: 13 }}>實心：擅長　虛線 ✕：不擅長　灰色：沒有選　進攻方向朝右</p>
       </section>
     </div>
   );

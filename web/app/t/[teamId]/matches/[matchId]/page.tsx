@@ -102,11 +102,13 @@ export default function MatchDetailPage() {
         <h2 id="who-h">{locked ? "誰有來" : "誰會來"}</h2>
         <AttendBar c={{ in: groups.in.length, out: groups.out.length, pending: groups.pending.length }} />
         <div className="stack" style={{ gap: 16 }}>
-          {(["in", "out", "pending"] as const).filter((b) => groups[b].length > 0).map((b) => (
+          {(["in", "out", "pending"] as const).map((b) => (
             <div key={b} className="stack" style={{ gap: 4 }}>
               <p className="faint" style={{ margin: 0 }}>{BUCKET_LABEL[b]}（<Bump value={groups[b].length} />）</p>
               <FlowList className="names">
-                {sortRoster(groups[b]).map((p) => <span key={p.id}><span className="num faint">{p.jersey_number ?? "—"}</span>{p.name}{p.id === myId && <> <span className="role">你</span></>}</span>)}
+                {sortRoster(groups[b]).map((p) => <span key={p.id} title={p.name}><span className="num faint">{p.jersey_number ?? "—"}</span><span className="n1">{p.name}</span>{p.id === myId && <span className="role">你</span>}</span>)}
+                {/* 我不在這一組也幫我留一格：我改答案時三組的高度都不變，下面的東西不會跳 */}
+                {!groups[b].some((p) => p.id === myId) && <span key="hold" className="faint">{groups[b].length ? "" : "沒有人"}</span>}
               </FlowList>
             </div>
           ))}

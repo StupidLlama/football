@@ -1,5 +1,5 @@
 "use client";
-// 好幾支球隊：選要看哪一隊，每一隊旁邊列出給你的提醒。
+// 好幾支球隊：選要看哪一隊，名字下面一行是給你的提醒。
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -41,32 +41,24 @@ function Picker() {
       </header>
       <h1 style={{ margin: "0 0 4px", fontSize: 34 }}>嗨 {displayName(auth)}，今天看哪一隊？</h1>
       <p className="muted" style={{ margin: "0 0 24px" }}>你在 {groups.length} 支球隊，每一隊的身分分開算。點提醒可以直接處理。</p>
-      <div className="stack" style={{ gap: 16 }}>
+      <div className="stack" style={{ gap: 0 }}>
         {groups.map(({ current, past }) => {
           const { team, membership } = current;
           const coach = membership.role === "coach";
           const list = notes?.[team.id] ?? [];
           return (
-            <article key={team.id} className="panel" style={{ display: "flex", flexWrap: "wrap", gap: 16 }}>
-              <div style={{ flex: "1 1 240px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}>
-                <h2 style={{ margin: 0, fontSize: 22 }}>{team.name}</h2>
+            <article key={team.id} className="panel" style={{ padding: "20px 0" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "flex-start" }}>
+                <h2 style={{ margin: "0 0 -8px", fontSize: 22 }}>{team.name}</h2>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
                   {team.season && <span className="faint" style={{ fontSize: 14 }}>{team.season}</span>}
                   <RoleBadge coach={coach} />
                   {team.archived_at && <span className="tag" style={{ border: "1px dashed var(--line-2)", color: "var(--faint)" }}>舊賽季</span>}
                 </div>
-                <Link className="btn btn-line" href={`/t/${team.id}`} style={{ marginTop: 4 }}>進入{team.name}</Link>
-                {past.length > 0 && (
-                  <p className="faint" style={{ margin: "4px 0 0", fontSize: 13 }}>
-                    舊賽季（只能看）：{past.map((p, i) => (
-                      <span key={p.team.id}>{i > 0 && "、"}<Link href={`/t/${p.team.id}`}>{p.team.season ?? p.team.name}</Link></span>
-                    ))}
-                  </p>
-                )}
-              </div>
-              <div style={{ flex: "2 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-                {notes === null && <p className="faint" style={{ margin: 0, padding: "8px 0" }}>讀取提醒中…</p>}
-                {notes !== null && list.length === 0 && <p className="faint" style={{ margin: 0, padding: "8px 0" }}>沒有新消息</p>}
+                {/* 提醒自己一行：名字、提醒、進入，由上往下讀，提醒再長也不會把名字擠掉 */}
+              <div style={{ alignSelf: "stretch", maxWidth: 560, display: "flex", flexDirection: "column", gap: 8 }}>
+                {notes === null && <p className="faint" style={{ margin: 0, fontSize: 15 }}>讀取提醒中…</p>}
+                {notes !== null && list.length === 0 && <p className="faint" style={{ margin: 0, fontSize: 15 }}>沒有新消息</p>}
                 {list.map((n) => {
                   const s = NOTE_STYLE[n.kind];
                   return (
@@ -78,6 +70,15 @@ function Picker() {
                     </Link>
                   );
                 })}
+              </div>
+                <Link className="btn btn-line" href={`/t/${team.id}`}>進入{team.name}</Link>
+                {past.length > 0 && (
+                  <p className="faint" style={{ margin: "4px 0 0", fontSize: 13 }}>
+                    舊賽季（只能看）：{past.map((p, i) => (
+                      <span key={p.team.id}>{i > 0 && "、"}<Link href={`/t/${p.team.id}`}>{p.team.season ?? p.team.name}</Link></span>
+                    ))}
+                  </p>
+                )}
               </div>
             </article>
           );

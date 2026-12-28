@@ -16,24 +16,25 @@ import { UpdateDot, UpdatePopup } from "./updates";
 import { FeedbackNavLink } from "./feedback";
 import { InstallGuideAuto, InstallGuideLink } from "./install-guide";
 
-type NavItem = { href: string; label: string; icon: IconName; soon?: string; badge?: number; match?: (p: string) => boolean };
+// 順序是 Evan 2026-12-28 定的；管理專區（key）用重要顏色
+type NavItem = { key?: boolean; href: string; label: string; icon: IconName; soon?: string; badge?: number; match?: (p: string) => boolean };
 
 export function navItems(teamId: string, v: TeamView, isAdmin: boolean): NavItem[] {
   const base = `/t/${teamId}`;
   const needForm = !!v.myPlayer && !v.myPlayer.scores;
   const items: NavItem[] = [
-    { href: base, label: "我的", icon: "me", match: (p) => p === base },
     { href: `${base}/home`, label: "首頁", icon: "home" },
-    { href: `${base}/players`, label: "球員", icon: "players", match: (p) => p.startsWith(`${base}/players`) },
+    { href: base, label: "我的", icon: "me", match: (p) => p === base },
     { href: `${base}/form`, label: "能力表", icon: "form", badge: needForm ? 1 : 0 },
-    { href: `${base}/lineup`, label: "組隊", icon: "lineup" },
-    { href: `${base}/matches`, label: "比賽", icon: "matches" },
-    { href: `${base}/analyse`, label: "影片分析", icon: "video" },
-    { href: `${base}/chat`, label: "聊天室", icon: "chat", badge: v.chat.unread },
+    { href: `${base}/players`, label: "球員", icon: "players", match: (p) => p.startsWith(`${base}/players`) },
     { href: `${base}/practice`, label: "練習", icon: "practice" },
+    { href: `${base}/matches`, label: "比賽", icon: "matches" },
+    { href: `${base}/lineup`, label: "組隊", icon: "lineup" },
+    { href: `${base}/chat`, label: "聊天室", icon: "chat", badge: v.chat.unread },
+    { href: `${base}/analyse`, label: "影片分析", icon: "video" },
   ];
   // v2.6.1：所有人都看得到「管理專區」；一般球員進去只有「輸入管理員碼」，變成球隊管理員後才有管理工具
-  items.push({ href: `${base}/coach`, label: "管理專區", icon: "coach", badge: v.isCoach || isAdmin ? v.claims.length : 0 });
+  items.push({ href: `${base}/coach`, label: "管理專區", icon: "coach", key: true, badge: v.isCoach || isAdmin ? v.claims.length : 0 });
   return items;
 }
 
@@ -69,7 +70,7 @@ function Menu({ teamId, items, path, onGo }: { teamId: string; items: NavItem[];
       <span className="side-mark a" aria-hidden="true" /><span className="side-mark m" aria-hidden="true" /><span className="side-mark b" aria-hidden="true" />
       <nav aria-label="球隊功能" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         {items.map((n) => (
-          <Link key={n.href} href={n.href} prefetch className="side-item" aria-current={isOn(n, path) ? "page" : undefined}>
+          <Link key={n.href} href={n.href} prefetch className={n.key ? "side-item key" : "side-item"} aria-current={isOn(n, path) ? "page" : undefined}>
             <Icon name={n.icon} />
             <span style={{ flex: 1 }}>{n.label}</span>
             {n.soon && <Soon text={n.soon} />}
@@ -248,13 +249,13 @@ export function TeamShell({ teamId, children }: { teamId: string; children: Reac
           <TeamMenu v={view} />
           <Menu teamId={teamId} items={items} path={path} />
         </aside>
-        <main className="main">
+        <main className={/\/chat$/.test(path) ? "main chat" : "main"}>
           <div key={path} className="page-in" data-split="">
             {PULL.test(path) && <PullRefresh onRefresh={reload} />}
             {view.archived && <ArchivedBanner teamId={teamId} />}
             {children}
           </div>
-          <Footer />
+          {!/\/chat$/.test(path) && <Footer />}
         </main>
       </div>
       <BottomBar items={items} path={path} />

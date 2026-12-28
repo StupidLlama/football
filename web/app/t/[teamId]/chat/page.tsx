@@ -1,7 +1,7 @@
 "use client";
-// 隊伍聊天室（v2.6 F6）：置頂區、貼文列表、展開回覆、底部輸入框。
+// 隊伍聊天室（v2.6 F6）：置頂在最上面，貼文由舊到新、最新的在最下面，輸入框固定在畫面底部。
 // 即時更新：Supabase Realtime 訂閱 + 每 30 秒輪詢備援（Realtime 斷線時補漏）。
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { CHAT_POSTS, getLineups, getMessages, markChatRead, subscribeMessages, type LineupRow, type Message } from "@/lib/api";
 import { splitPinned, threadsOf } from "@/lib/chat";
@@ -11,6 +11,7 @@ import { useTeamView } from "@/lib/team";
 import { ChatComposer } from "@/components/chat-composer";
 import { ChatMessage } from "@/components/chat-message";
 import { FlowList } from "@/components/motion";
+import { isCalm } from "@/components/motion-kit";
 import { ChatSkeleton } from "@/components/skeleton";
 import { ErrorBox, useNow } from "@/components/ui";
 
@@ -42,8 +43,32 @@ export default function ChatPage() {
 
   const loadOlder = async () => {
     posts.current += CHAT_POSTS;
+    keep.current = document.documentElement.scrollHeight - window.scrollY;
     setOlder(true); await load(); setOlder(false);
   };
+
+  // 捲動：打開時停在最新的；本來就在最下面（或剛發文）時跟著新訊息往下；往上看舊的時候不要被拉走
+  const end = useRef(true);
+  const keep = useRef<number | null>(null);        // 讀更早的之前離最下面多遠：讀完停在原本看的那一則
+  const opened = useRef(false);
+  const toEnd = (behavior: ScrollBehavior) => window.scrollTo({ top: document.documentElement.scrollHeight, behavior });
+  useEffect(() => {
+    const on = () => { end.current = document.documentElement.scrollHeight - window.scrollY - window.innerHeight < 120; };
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  useLayoutEffect(() => {
+    if (!messages) return;
+    if (!opened.current) {
+      opened.current = true;
+      toEnd("instant");
+      // 換頁時 Next 會自己捲回最上面，等它做完再捲一次
+      const a = requestAnimationFrame(() => { toEnd("instant"); requestAnimationFrame(() => toEnd("instant")); });
+      return () => { cancelAnimationFrame(a); opened.current = false; };
+    }
+    if (keep.current !== null) { window.scrollTo({ top: document.documentElement.scrollHeight - keep.current, behavior: "instant" }); keep.current = null; }
+    else if (end.current) toEnd(isCalm() ? "instant" : "smooth");
+  }, [messages]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -79,7 +104,7 @@ export default function ChatPage() {
   }, [messages]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** 發出去的那一則先放上畫面，不用等重讀；重讀後換成資料庫的。 */
-  const posted = (m: Message) => { setMessages((all) => (all && !all.some((x) => x.id === m.id) ? [...all, m] : all)); void load(); };
+  const posted = (m: Message) => { if (!m.parent_id) end.current = true; setMessages((all) => (all && !all.some((x) => x.id === m.id) ? [...all, m] : all)); void load(); };
 
   const toggle = (id: string) => setOpen((prev) => {
     const next = new Set(prev);
@@ -97,12 +122,10 @@ export default function ChatPage() {
   });
 
   return (
-    <section className="page-stack">
+    <section className="page-stack chat-page">
       <h1 className="hide-sm" style={{ margin: 0, fontSize: 24 }}>聊天室</h1>
       {/* 斷線一下不要把整頁（和打到一半的字）換掉 */}
       {error && <ErrorBox text={error} onRetry={load} />}
-
-      <ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={lineups} onPosted={posted} />
 
       {pinned.length > 0 && (
         <div className="sec">
@@ -122,19 +145,20 @@ export default function ChatPage() {
         <p className="faint">還沒有人發言，第一句話留給你。</p>
       )}
 
+      {hasMore && (
+        <button type="button" className="btn btn-line" disabled={older} onClick={loadOlder} style={{ alignSelf: "center" }}>
+          {older ? "讀取中…" : "看更早的訊息"}
+        </button>
+      )}
       <FlowList className="cm-list">
-        {others.map((t) => (
+        {[...others].reverse().map((t) => (
           <ChatMessage key={t.post.id} thread={t} teamId={teamId} myUserId={myId} isCoach={v.isCoach}
             speaker={speaker} lineups={lineups} now={now} onChanged={load}
             open={open.has(t.post.id)} onToggleOpen={() => toggle(t.post.id)}
             reply={<ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={[]} parentId={t.post.id} onPosted={posted} />} />
         ))}
       </FlowList>
-      {hasMore && (
-        <button type="button" className="btn btn-line" disabled={older} onClick={loadOlder} style={{ alignSelf: "center" }}>
-          {older ? "讀取中…" : "看更早的訊息"}
-        </button>
-      )}
+      <div className="chat-bar"><ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={lineups} onPosted={posted} /></div>
     </section>
   );
 }

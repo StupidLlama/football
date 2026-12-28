@@ -206,9 +206,17 @@ function RadarShape({ s, max, delay, seen }: { s: RadarSeries; max: number; dela
   );
 }
 
-/** 21 項能力的雷達圖。labels = 每個軸的名字（放在圖外圍，用 HTML 文字比較清楚）。滑鼠移到軸上（手機用點的）會顯示分數。 */
-export function Radar({ abilities, series, max = 5, label, showLabels = true }: {
-  abilities: Ability[]; series: RadarSeries[]; max?: number; label: string; showLabels?: boolean;
+/** 正在看的那一項的白點：跟著線一起滑到新的分數。 */
+function RadarDot({ i, n, v, max, color }: { i: number; n: number; v: number; max: number; color: string }) {
+  const [r] = useTween([(40 * Math.max(0, Math.min(v, max))) / max], { duration: 420, from: [(40 * Math.max(0, Math.min(v, max))) / max] });
+  const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+  return <circle cx={50 + r * Math.cos(ang)} cy={50 + r * Math.sin(ang)} r={1.5} fill="#FFFFFF" stroke={color} strokeWidth={0.6} />;
+}
+
+/** 21 項能力的雷達圖。labels = 每個軸的名字（放在圖外圍，用 HTML 文字比較清楚）。滑鼠移到軸上（手機用點的）會顯示分數。
+ * active：正在填的那一項（第幾個），圖會轉到讓它停在最左邊；grow：正在拉分數，整張圖往右放大很多（左邊不動），放開就變回來。 */
+export function Radar({ abilities, series, max = 5, label, active, grow = false }: {
+  abilities: Ability[]; series: RadarSeries[]; max?: number; label: string; active?: number; grow?: boolean;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -222,8 +230,16 @@ export function Radar({ abilities, series, max = 5, label, showLabels = true }: 
     const ro = new ResizeObserver(([e]) => setBoxWidth(e.contentRect.width));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [showLabels]);
+  }, []);
   const n = abilities.length;
+  // 轉到最左邊（從最上面往左 90 度）；走比較近的那一邊，不要繞一大圈
+  const goal = useRef(0);
+  if (active !== undefined) {
+    const to = -90 - (active * 360) / n;
+    goal.current = to + 360 * Math.round((goal.current - to) / 360);
+  }
+  const [turn] = useTween([goal.current], { duration: 420, from: [goal.current] });
+  const lit = hover ?? active ?? null;
   const ring = (level: number) => radarPoints(Array(n).fill(level), max);
   const axis = (i: number, r: number) => {
     const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
@@ -237,18 +253,17 @@ export function Radar({ abilities, series, max = 5, label, showLabels = true }: 
   const named = series.filter((s) => s.name);
   const svg = (
     <svg ref={svgRef} viewBox="0 0 100 100" role="img" aria-label={label}
-      style={showLabels ? { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" } : { width: "100%", height: "auto", display: "block" }}>
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" }}>
+      <g transform={turn ? `rotate(${turn.toFixed(2)} 50 50)` : undefined}>
       {[5, 4, 3, 2].filter((l) => l <= max).map((l) => (
         <polygon key={l} points={ring(l)} fill="none" stroke="var(--line-2)" strokeWidth={0.3} />
       ))}
       <path d={spokes} stroke="var(--line-2)" strokeWidth={0.3} />
-      {hover !== null && (() => { const [x, y] = axis(hover, 40); return <line x1={50} y1={50} x2={x} y2={y} stroke="var(--main)" strokeWidth={0.5} />; })()}
+      {lit !== null && (() => { const [x, y] = axis(lit, 40); return <line x1={50} y1={50} x2={x} y2={y} stroke="var(--edge)" strokeWidth={0.35} />; })()}
       {series.map((s, i) => <RadarShape key={i} s={s} max={max} delay={i * 60} seen={seen} />)}
-      {hover !== null && named.map((s, i) => {
-        const [x, y] = axis(hover, (40 * Math.max(0, Math.min(s.values[hover] ?? 0, max))) / max);
-        return <circle key={i} cx={x} cy={y} r={1.4} fill={s.color} stroke="var(--bg)" strokeWidth={0.4} />;
-      })}
-      {showLabels && named.length > 0 && abilities.map((a, i) => {
+      {lit !== null && named.map((s, i) => (hover === null && s.dashed) || !s.values[lit] ? null
+        : <RadarDot key={`${lit} ${i}`} i={lit} n={n} v={s.values[lit]} max={max} color={s.color} />)}
+      {named.length > 0 && abilities.map((a, i) => {
         // 點擊一律顯示這一項（不切換）：滑鼠移進來已經先顯示，切換會讓第一次點擊反而把提示框關掉
         // 透明的扇形感應區：滑鼠移過去、手指點下去都會顯示這一項的分數
         const [x1, y1] = axis(i - 0.5, 46), [x2, y2] = axis(i + 0.5, 46);
@@ -258,26 +273,26 @@ export function Radar({ abilities, series, max = 5, label, showLabels = true }: 
             onClick={() => setHover(i)} style={{ cursor: "pointer" }} />
         );
       })}
+      </g>
     </svg>
   );
-  if (!showLabels) return svg;
   const tip = hover !== null ? abilities[hover] : null;
   // 手機上圖比較小：能力名稱縮小一點、往外推一點，才不會互相重疊（360–400 像素寬實測過）
   const compact = boxWidth > 0 && boxWidth < 300;
   return (
-    <div className="radar-wrap">
+    <div className={grow ? "radar-wrap grow" : "radar-wrap"}>
       <div ref={boxRef} style={{ position: "relative", width: "100%", aspectRatio: "1 / 1" }} onMouseLeave={() => setHover(null)}>
         {svg}
         {abilities.map((a, i) => {
-          const [x, y] = axis(i, compact ? 47 : 45);
-          const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+          const far = compact ? 47 : 45, ang = -Math.PI / 2 + (i * 2 * Math.PI) / n + (turn * Math.PI) / 180;
+          const x = 50 + far * Math.cos(ang), y = 50 + far * Math.sin(ang);
           // 文字錨點隨角度平滑移動：右邊的字往右長、左邊的往左長；上方的字放在點上面、下方的放在點下面
           const c = Math.max(-1, Math.min(1, Math.cos(ang) / 0.3));
           const tx = -50 + 50 * c, ty = -50 + 50 * Math.sin(ang);
           return (
             <span key={a.key} aria-hidden="true" style={{
-              position: "absolute", left: `${x.toFixed(1)}%`, top: `${y.toFixed(1)}%`, transform: `translate(${tx.toFixed(0)}%, ${ty.toFixed(0)}%)`,
-              fontSize: compact ? 10 : 11, lineHeight: 1.1, color: hover === i ? "#FFFFFF" : "var(--muted)", fontWeight: hover === i ? 700 : 400,
+              position: "absolute", left: `${x.toFixed(1)}%`, top: `${y.toFixed(1)}%`, transform: `translate(${tx.toFixed(1)}%, ${ty.toFixed(1)}%)`,
+              fontSize: compact ? 10 : 11, lineHeight: 1.1, color: lit === i ? "#FFFFFF" : "var(--muted)", fontWeight: lit === i ? 700 : 400,
               whiteSpace: "nowrap", pointerEvents: "none",
             }}>{a.label}</span>
           );
