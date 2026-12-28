@@ -251,6 +251,7 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.3 先改畫面再存**：一按就該有反應的動作用 `useTeamView().optimistic(key, change, send)`（`lib/team.tsx`），`change` 寫在 `lib/optimistic.ts`（純計算、可以套用兩次結果一樣）；`send` 不是 `ok` 會自動還原，呼叫的地方要說明原因。已經確定的小修改用 `patch`，不要為了一個小地方 `reload()`。讀取中用 `components/skeleton.tsx`。聊天室 `getMessages` 分批讀：置頂、最近有回覆的舊貼文一定要在裡面。`TeamProvider` 在 `RequireLogin` 外面，自己檢查有沒有同意政策，不要拿掉。
 - **v3.4 影片時間 ≠ 分析時間**：有些 mp4 開頭有空白，瀏覽器算進播放時間、OpenCV 不算。`match-map.tsx` 裡的 `time`、`length` 都是分析時間，跟 `<video>` 說話時一律用 `lib/film-time.ts` 換算，不要直接用 `el.currentTime`。
 - **v3.4 一隊最多 11 個人**：`web/lib/squads.ts`（`findFlips` 編號中途跳到對手身上那幾秒換隊；`findExtras` 多出來的人變灰、問球隊管理員）。寫過名字、標過位置、按過「是球員」（`marks` 的 `PLAYER`）的不動；每個都像球員就不硬猜。只改畫面，不改資料庫。改門檻要拿 118577 的標準答案看「真的球員被改成不確定」有沒有變多。
+- **v3.4 分隊**：`domain/stitching.py` 的 `_two_means` 用距離和中位數，不要改回平方和平均：顏色很特別的一個人（螢光黃裁判）會自己占掉一隊（118576）。`SHADE` = 亮度只算四分之一。
 - **v3.4 場地線自動找**：`web/lib/find-pitch.ts`（白線＋試鏡頭位置，不用訓練、只在瀏覽器裡算），第一次打開影片會自己找；算出來都要可以拖點修正，沒把握就請人點。有標好的點時用 `web/scripts/pitch_check.ts` 算差幾公尺。格線（`pitch.ts` 的 `gridMarks`）對齊禁區、球門區的線，不是每 10 公尺。
 - **v3.4 球停在原地**：不見的球 30 秒內在 2.5 公尺內再出現，就當成一直在那裡（`ball.ts` 的 `how: "stay"`，畫空心虛線）；有人拿著球走遠了不算。
 - **v3.4 測試工具**：`analysis/local_run.py`（自己電腦跑整場，不碰網站）、`web/scripts/squad_check.ts`、`analysis/light_test.py`（調亮度、對比有沒有比較好，只是測試）、`analysis/shirt_table.py`（每個編號的球衣顏色）。

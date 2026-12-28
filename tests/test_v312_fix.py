@@ -251,3 +251,13 @@ def test_reid_settings():
     from infra.config import load_stitching, load_tracking
     _, tools = load_tracking()
     assert float(tools["reid_fps"]) > 0 and load_stitching().w_reid > 0
+
+
+def test_a_bright_referee_is_not_a_team():
+    """v3.4：螢光黃的裁判只有一個人，不能自己占掉一隊（118576：兩隊被擠成同一隊）。"""
+    from domain.stitching import _two_means
+    blue = [((135 + i % 3, 101 + i % 5, 29.0), 1200) for i in range(9)]
+    white = [((130 + i % 3, 114 + i % 5, 40.0), 1200) for i in range(9)]
+    centers = _two_means(blue + white + [((129, 167, 42.0), 1500)])
+    assert sorted(round(c[1]) for c in centers)[1] < 125
+    assert min(c[1] for c in centers) < 108
