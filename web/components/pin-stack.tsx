@@ -1,5 +1,5 @@
 "use client";
-// 聊天室最上面的置頂：像一疊卡片，最新置頂的在最前面（最下面），舊的從上面露出一條邊，越舊越暗、越透明，到看不見。
+// 聊天室最上面的置頂：像一疊卡片，最新的訊息在最前面（最下面），舊的從上面露出一條邊，越舊越暗、越透明，到看不見。
 // 置頂的訊息在聊天裡原本的位置也看得到，但不會同時出現兩份：捲到它的時候，卡片縮成泡泡飛回原位；
 // 原位離開畫面，它再浮上來疊好（什麼時候算看得到在 lib/pin-home.ts，飛的樣子在 fly()）。
 // 按一下整疊散開成清單，可以看完整內容、回覆、取消置頂。卡片的樣子跟聊天裡的訊息一樣。
@@ -27,18 +27,19 @@ const boxOf = (e: Element): Box => { const q = e.getBoundingClientRect(); return
 function copyOf(layer: HTMLElement) {
   const look = getComputedStyle(layer), card = layer.cloneNode(true) as HTMLElement;
   card.classList.add("pin-fly"); card.setAttribute("aria-hidden", "true"); card.removeAttribute("style");
-  card.style.background = look.backgroundColor; card.style.filter = look.filter; card.style.zIndex = String(40 - (Number(layer.dataset.i) || 0));
+  card.style.background = look.backgroundColor; card.style.filter = look.filter; card.style.zIndex = look.zIndex;
   return { card, from: boxOf(layer), dim: layer.dataset.i === "0" ? 1 : Number(look.opacity) };
 }
 type Copy = ReturnType<typeof copyOf>;
 
 /** 卡片在「那一疊」和一則訊息（聊天裡的原位、散開的清單）之間變形飛過去。邊捲邊飛也對得準：每一格都重新看訊息在哪裡。
+ *  into = 飛的卡片放在哪裡：放在那一疊裡面，才會從前面那幾張的後面鑽出來、鑽回去，不會蓋過它們。
  *  只動 transform、clip-path、opacity。down = 從那一疊飛去訊息；回來的時候卡片留到 done 之後才拿掉，中間不會空一下。 */
-function fly({ card, from, dim }: Copy, cm: HTMLElement, down: boolean, done?: () => void) {
+function fly({ card, from, dim }: Copy, cm: HTMLElement, down: boolean, into: HTMLElement, done?: () => void) {
   const low = document.querySelector(".chat-bar")?.getBoundingClientRect().top ?? window.innerHeight, high = Math.max(from.h, bubbleOf(cm).offsetHeight);
   const own = card.classList.contains("me"), inner = [...card.children] as HTMLElement[], count = card.querySelector<HTMLElement>(".pin-n");
   card.style.width = `${from.w}px`; card.style.height = `${high}px`;
-  document.body.appendChild(card);
+  into.appendChild(card);
   // 飛的時候訊息先空著，快到了才淡入，不會看到兩份
   cm.animate(down ? [{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0, offset: 0.2 }, { opacity: 0 }], { duration: FLY, fill: down ? "none" : "forwards", id: "pin" });
   const t0 = performance.now();
@@ -81,13 +82,13 @@ export function PinStack({ pinned: all, now, mine, speaker, children }: {
     const small = `inset(0 0 calc(100% - ${stack.offsetHeight}px) 0 round 16px)`, full = "inset(0 0 0 0 round 16px)";
     el.animate(back ? { clipPath: [full, small], opacity: [1, 1, 0], offset: [0, 0.6, 1] } : { clipPath: [small, full], opacity: [0, 1, 1], offset: [0, 0.25, 1] },
       { duration: FLY, easing: EASE, fill: back ? "forwards" : "backwards", id: "pin" });
-    const layers = [...stack.querySelectorAll<HTMLElement>(".pin-l")].slice(0, LAYERS);
+    const layers = [...stack.querySelectorAll<HTMLElement>(".pin-l:not(.pin-fly)")].slice(0, LAYERS);
     let left = layers.length;
     if (!left) { done?.(); return; }
     const one = () => { if (--left === 0) done?.(); };
     for (const l of layers) {
       const cm = el.querySelector<HTMLElement>(`[data-post="${CSS.escape(l.dataset.id!)}"] .cm`);
-      if (cm) fly(copyOf(l), cm, !back, one); else one();
+      if (cm) fly(copyOf(l), cm, !back, el.parentElement!, one); else one();
     }
   };
 
@@ -107,7 +108,7 @@ export function PinStack({ pinned: all, now, mine, speaker, children }: {
     setRoom(ids.some((id) => { const cm = homeOf(id); return !cm || start + cm.getBoundingClientRect().top - listTop.current > view.bottom - 40; }));
     if (next.join() === at.current.join()) return;
     if (ready.current && !isCalm()) {
-      for (const c of stack.querySelectorAll<HTMLElement>(".pin-l")) {
+      for (const c of stack.querySelectorAll<HTMLElement>(".pin-l:not(.pin-fly)")) {
         const id = c.dataset.id!;
         if (next.includes(id)) going.current.push({ copy: copyOf(c), id });
       }
@@ -134,16 +135,16 @@ export function PinStack({ pinned: all, now, mine, speaker, children }: {
   useLayoutEffect(() => {
     const old = seen.current, box = front.current, leaving = going.current.splice(0);
     seen.current = { stack: stacked, all: ids };
-    leaving.forEach((g) => { const cm = homeOf(g.id); if (cm) fly(g.copy, cm, true); });
+    leaving.forEach((g) => { const cm = homeOf(g.id); if (cm && box) fly(g.copy, cm, true, box); });
     if (!box || open || isCalm()) return;
-    const cards = [...box.querySelectorAll<HTMLElement>(".pin-l")];
+    const cards = [...box.querySelectorAll<HTMLElement>(".pin-l:not(.pin-fly)")];
     cards.forEach((c, i) => {
       const id = c.dataset.id!, there = `translateY(${-i * PEEK}px)`, dim = Number(getComputedStyle(c).opacity);
       if (old?.stack.includes(id)) return;
       if (ready.current && old?.all.includes(id) && i < LAYERS) {
         const cm = homeOf(id);
         if (!cm) return;
-        fly(copyOf(c), cm, false);
+        fly(copyOf(c), cm, false, box);
         c.animate({ opacity: [0, 0, dim], offset: [0, 0.9, 1] }, { duration: FLY });
       } else c.animate({ transform: ["translateY(56px)", there], opacity: [0, dim] }, { ...GLIDE, delay: ready.current ? 0 : (Math.min(cards.length, LAYERS) - 1 - i) * 70 });
     });
@@ -174,7 +175,7 @@ export function PinStack({ pinned: all, now, mine, speaker, children }: {
         {pinned.slice(0, LAYERS + 1).map(({ post: m }, i) => {
           const own = m.author_id === mine, who = m.author_id ? speaker(m.author_id) : { name: "（已離開的成員）", coach: false, badge: null }, kind = kindLabel(m.kind);
           return (
-          <span key={m.id} className={own ? "pin-l me" : "pin-l"} data-id={m.id} data-i={i} style={{ "--i": i, zIndex: LAYERS + 1 - i } as CSSProperties} aria-hidden={i > 0}>
+          <span key={m.id} className={own ? "pin-l me" : "pin-l"} data-id={m.id} data-i={i} style={{ "--i": i, zIndex: 999 - ids.indexOf(m.id) } as CSSProperties} aria-hidden={i > 0}>
             {!own && <Avatar size={40} />}
             <span className="pin-in">
               <span className="pin-top"><b>{own ? "你" : who.name}</b>

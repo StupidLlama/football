@@ -977,9 +977,9 @@ details[data-fold="out"] > .fold::after { rotate: 0deg; }
 .pins.none > .pin-stack { visibility: hidden; }
 .pins.flat { height: 0; padding: 0; }
 .pins.flat::before { inset: 0 0 -129px; }
-.pins.flat > .pin-stack { transform: translateY(42px); }
+.pins.flat > .pin-stack { top: 42px; }
 /* 正在飛的卡片 */
-.pin-l.pin-fly { position: fixed; left: 0; top: 0; box-sizing: border-box; align-items: flex-start; pointer-events: none; opacity: 1; transition: none; animation: none; will-change: transform, clip-path; }
+.pin-l.pin-fly { visibility: visible; position: fixed; left: 0; top: 0; box-sizing: border-box; align-items: flex-start; pointer-events: none; opacity: 1; transition: none; animation: none; will-change: transform, clip-path; }
 .pin-l.pin-fly[aria-hidden] > * { opacity: 1; transition: none; }
 .pin-fly > .av { margin-top: 3px; }
 .pin-fly > .pin-n { align-self: flex-start; min-height: 42px; }

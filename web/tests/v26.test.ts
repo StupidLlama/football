@@ -38,15 +38,15 @@ test("threadsOf：主貼文和回覆分組，回覆照時間排", () => {
   assert.equal(t2.replies.length, 0);
 });
 
-test("splitPinned：置頂的在前（照置頂時間），其他新到舊；已刪除的主貼文不算置頂", () => {
+test("splitPinned：置頂的在前，兩邊都照發文時間新到舊；已刪除的主貼文不算置頂", () => {
   const threads = threadsOf([
     msg({ id: "a", created_at: "2026-10-09T00:00:00Z" }),
     msg({ id: "b", created_at: "2026-10-10T00:00:00Z", pinned_at: "2026-10-10T08:00:00Z" }),
-    msg({ id: "c", created_at: "2026-10-08T00:00:00Z", pinned_at: "2026-10-10T07:00:00Z" }),
+    msg({ id: "c", created_at: "2026-10-08T00:00:00Z", pinned_at: "2026-10-10T08:30:00Z" }),
     msg({ id: "d", created_at: "2026-10-11T00:00:00Z", pinned_at: "2026-10-10T09:00:00Z", deleted_at: "2026-10-10T09:30:00Z" }),
   ]);
   const { pinned, others } = splitPinned(threads);
-  assert.deepEqual(pinned.map((t) => t.post.id), ["b", "c"], "最新置頂的在最前面");
+  assert.deepEqual(pinned.map((t) => t.post.id), ["b", "c"], "最新的訊息在最前面，跟哪一則比較晚置頂無關");
   assert.deepEqual(others.map((t) => t.post.id), ["d", "a"], "已刪除的置頂貼文掉回一般列表（畫面上會顯示成「已刪除」），照發文時間新到舊");
 });
 
