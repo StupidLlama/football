@@ -93,7 +93,7 @@ docs/HANDOFF.md            交接說明：上一版做了什麼、下一版要�
 - **聊天室置頂（Evan 2026-12-28）**：置頂的訊息在聊天裡留在原本的位置，最上面那一疊照發文時間疊（最新的訊息在最前面，不看哪一則比較晚置頂）；一次只有最前面那張會飛、而且飛在最上面，後面的只從前面那張的背後滑出滑進（`slip`、`ghost`），卡片不會互相穿過去，半路反悔就同一張掉頭；疊著的卡片是實心的、越後面越暗，不要改回半透明（疊在一起會透出來，很亂）；只放「原位不在畫面上」的：捲到原位，卡片縮成泡泡飛回去；離開畫面再浮上來。卡片跟聊天的訊息同一種樣子（自己的藍色、別人有頭像和標籤，不另外包框），打開、收起是最前面那張變形，其他幾則淡入淡出。位置只在版面變的時候量，飛的時候只動 transform 和 opacity，不要每一格量位置、不要用 clip-path 或 filter。規則在 `web/lib/pin-home.ts`（`atHome` 進出差 28 像素、`flightOf`），畫面 `components/pin-stack.tsx` 的 `fly`；改 `.pin-top`、`.cm-top` 的字級或留白要兩邊一起改，不然變形時字會跳。
 - 畫面上叫「公開陣容」（Evan 2026-12-28），不要寫「正式陣容」；資料庫的 `kind='official'` 不變。
 - **只有圖示的按鈕（Evan 2026-12-28）**：看圖就懂的動作（返回、編輯、刪除、置頂、回覆、複製、下載、分享、關閉、復原、排序、設定、登出）用 `components/icon-button.tsx` 的 `IconButton`／`IconLink`，刪除用 `ConfirmButton icon="trash"`：沒有底框、點的範圍 44×44、滑鼠停著時圖示照自己的意思動＋浮出名字、按下去彈一下＋散開一圈。主要動作和看圖猜不到的留文字。雷達圖外圍的名字（`.rl`）跟圖上的點一樣可以停、可以點，看到的那個變大變亮。登入和選球隊的球場左邊是曲線（`split.tsx` 的 `split-wave`），上下貼齊視窗；會動的球場傳球箭頭用半透明白（`LivePitch soft`），影片分析照舊用球隊顏色。
-- 影片分析：滑鼠停在影片上會放大（`components/magnifier.tsx`，只在瀏覽器畫，不存）；播到 AI 沒把握的地方會提醒球隊管理員（`lib/unsure.ts`）；球場圖角落的時間是**影片時間**，不是比賽時間。
+- 影片分析：只有打開放大鏡才放大（Evan 2026-12-29 拿掉滑鼠停著就放大）；播到 AI 沒把握的地方會提醒球隊管理員（`lib/unsure.ts`）；球場圖角落的時間是**影片時間**，不是比賽時間。
 - 登入：沒登入就打開的網址先記在這個分頁（`lib/after-login.ts`），登入後回到那一頁。Google Drive 的允許跟登入網站是兩件事：用 Google 登入的人會先建議同一個帳號（`accountHint`），用 Email 登入的人自己選任何一個 Google 帳號。
 - **寄信和忘記密碼（v3.3.2）**：錯誤翻譯和連結格式在 `lib/auth-text.ts`，機器人檢查 `components/robot-check.tsx`（Cloudflare Turnstile，沒設定 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` 就不出現）。會寄信或用密碼登入的呼叫都要帶 `captchaToken`，一個只能用一次（`tests/test_v332_email.py` 會檢查）。信裡的連結是 `/reset-password#t=…`、`/confirm-email#t=…`：放在 `#` 後面、按了才用掉；信的內容在 `supabase/templates/`，改了要自己貼到 Supabase。忘記密碼的回覆不能透露有沒有這個帳號（`resetReply`）。`EMAIL_WAIT_SECONDS` 要跟 Supabase 的設定一樣。
 - 影片的部分（球隊顏色、白球、GK／R／AR 標籤、虛線圈、`.live-wrap`）不跟著這裡的顏色改。
@@ -251,6 +251,9 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.3 先改畫面再存**：一按就該有反應的動作用 `useTeamView().optimistic(key, change, send)`（`lib/team.tsx`），`change` 寫在 `lib/optimistic.ts`（純計算、可以套用兩次結果一樣）；`send` 不是 `ok` 會自動還原，呼叫的地方要說明原因。已經確定的小修改用 `patch`，不要為了一個小地方 `reload()`。讀取中用 `components/skeleton.tsx`。聊天室 `getMessages` 分批讀：置頂、最近有回覆的舊貼文一定要在裡面。`TeamProvider` 在 `RequireLogin` 外面，自己檢查有沒有同意政策，不要拿掉。
 - **v3.4 影片時間 ≠ 分析時間**：有些 mp4 開頭有空白，瀏覽器算進播放時間、OpenCV 不算。`match-map.tsx` 裡的 `time`、`length` 都是分析時間，跟 `<video>` 說話時一律用 `lib/film-time.ts` 換算，不要直接用 `el.currentTime`。
 - **v3.4 一隊最多 11 個人**：`web/lib/squads.ts`（`findFlips` 編號中途跳到對手身上那幾秒換隊；`findExtras` 多出來的人變灰、問球隊管理員）。寫過名字、標過位置、按過「是球員」（`marks` 的 `PLAYER`）的不動；每個都像球員就不硬猜。只改畫面，不改資料庫。改門檻要拿 118577 的標準答案看「真的球員被改成不確定」有沒有變多。
+- **v3.4 場地線自動找**：`web/lib/find-pitch.ts`（白線＋試鏡頭位置，不用訓練、只在瀏覽器裡算），第一次打開影片會自己找；算出來都要可以拖點修正，沒把握就請人點。有標好的點時用 `web/scripts/pitch_check.ts` 算差幾公尺。格線（`pitch.ts` 的 `gridMarks`）對齊禁區、球門區的線，不是每 10 公尺。
+- **v3.4 球停在原地**：不見的球 30 秒內在 2.5 公尺內再出現，就當成一直在那裡（`ball.ts` 的 `how: "stay"`，畫空心虛線）；有人拿著球走遠了不算。
+- **v3.4 測試工具**：`analysis/local_run.py`（自己電腦跑整場，不碰網站）、`web/scripts/squad_check.ts`、`analysis/light_test.py`（調亮度、對比有沒有比較好，只是測試）、`analysis/shirt_table.py`（每個編號的球衣顏色）。
 - **v3.4 看影片的工具**在 `components/film-tools.tsx`（`Lens` 放大鏡、`BallView` 球的特寫、`Divider` 分隔線）；看不到球時不要用直線慢慢滑（`ballAt` 的 `near`）。`[ball] net_faint`（人堆裡再找一次）2026-12-29 量過沒比較好，保持 0：118577 補的 43 格只有 9 格是球、132831 沒有補到。
 - **v3.3 雲端分析（2026-12-28 上線）**：流程在 `infra/cloud/job.py`（不 import modal，可以本機測）、`drive.py`（Drive 下載／存回）、`service.py`（Modal）；網站伺服器 `web/app/api/analyse/route.ts`、格式檢查 `web/lib/cloud.ts`。`MODAL_*` 只能在這個 route 用、不能加 `NEXT_PUBLIC_`；Google 權杖只經過、不存、不寫進紀錄；錯誤訊息和紀錄不放檔名。`run_job.run` 的 `budget` = 最多跑幾秒。Vercel 沒有 `MODAL_*` 和 `NEXT_PUBLIC_GOOGLE_CLIENT_ID` 時，網站不顯示上傳；要關掉功能就拿掉它們，或把 `cloud_settings.enabled` 改成 false。
 
