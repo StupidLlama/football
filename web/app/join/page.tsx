@@ -52,7 +52,7 @@ function Join() {
       <p style={{ marginTop: 16, display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
         {!first && <Link href="/teams">回到我的球隊</Link>}
         <Link href="/settings">設定</Link>
-        <button type="button" className="btn btn-text" onClick={auth.signOut}>登出</button>
+        <button type="button" className="btn btn-text red" onClick={auth.signOut}>登出</button>
       </p>
     </div>
   );

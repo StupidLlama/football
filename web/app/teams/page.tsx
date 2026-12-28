@@ -48,7 +48,7 @@ function Picker() {
       <header className="split-top"><Logo size={28} text />
         <div style={{ display: "flex", gap: 8 }}>
           <Link className="btn btn-line ico-tip" href="/settings" aria-label="設定" data-say="設定"><Icon name="settings" size={21} /></Link>
-          <button type="button" className="btn btn-line ico-tip" onClick={auth.signOut} aria-label="登出" data-say="登出"><Icon name="logout" size={21} /></button>
+          <button type="button" className="btn btn-danger ico-tip" onClick={auth.signOut} aria-label="登出" data-say="登出"><Icon name="logout" size={21} /></button>
         </div>
       </header>
       <div className="split-form tms">

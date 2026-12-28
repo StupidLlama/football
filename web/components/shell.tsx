@@ -88,7 +88,7 @@ function Menu({ teamId, items, path, onGo }: { teamId: string; items: NavItem[];
         </Link>
         <InstallGuideLink onGo={onGo} />
         <FeedbackNavLink active={path === "/feedback"} />
-        <button type="button" className="side-item" onClick={async () => { await signOut(); router.replace("/"); }}>
+        <button type="button" className="side-item red" onClick={async () => { await signOut(); router.replace("/"); }}>
           <Icon name="logout" /><span style={{ flex: 1 }}>登出</span>
         </button>
       </div>

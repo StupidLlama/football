@@ -322,7 +322,7 @@ function PrivacyAndAccount() {
         )}</Pop>
       )}
       <div className="row"><span style={{ flex: 1 }}>登出這台裝置</span>
-        <button type="button" className="btn btn-line btn-sm" onClick={async () => { await auth.signOut(); router.replace("/"); }}>登出</button></div>
+        <button type="button" className="btn btn-danger btn-sm" onClick={async () => { await auth.signOut(); router.replace("/"); }}>登出</button></div>
     </section>
   );
 }

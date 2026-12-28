@@ -295,6 +295,8 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .team-pop { position: absolute; left: 0; right: 0; top: calc(100% + 4px); display: flex; flex-direction: column; padding: 4px; border-radius: 6px; background: #1E2228;
   box-shadow: 0 12px 32px rgba(0, 0, 0, .6); transform-origin: 50% 0; animation: team-in var(--dur) var(--ease); }
 .team-pop.out { animation: team-out 150ms var(--ease) forwards; }
+.side-item.red, .btn-text.red { color: var(--red); }
+@media (hover: hover) { .side-item.red:hover { background: var(--bad); color: #FF9DAB; } .btn-text.red:hover { color: #FF9DAB; } }
 .team-pop .side-item { padding: 0 12px; }
 @keyframes team-in { from { opacity: 0; transform: scale(.92); } }
 @keyframes team-out { to { opacity: 0; transform: scale(.92); } }
