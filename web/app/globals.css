@@ -518,8 +518,8 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 
 /* v2.3 圖表 */
 .radar-wrap { max-width: 520px; margin: 0 auto; padding: 8px 52px; transition: transform var(--travel) var(--ease); }
-/* 正在拉分數：稍微放大，左邊（正在填的那一項）留在原地 */
-.form-radar .radar-wrap { transform-origin: 0 50%; }
+/* 正在拉分數：從圓心稍微放大 */
+.form-radar .radar-wrap { transform-origin: 50% 50%; }
 .radar-wrap.grow { transform: scale(1.06); }
 @media (max-width: 480px) { .radar-wrap { padding: 14px 34px; } }
 .career-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 160px) 44px; gap: 4px 12px; align-items: center; padding: 10px 0; }

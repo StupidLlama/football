@@ -216,7 +216,7 @@ function RadarShape({ s, max, delay, seen, dot, live }: { s: RadarSeries; max: n
 }
 
 /** 21 項能力的雷達圖。labels = 每個軸的名字（放在圖外圍，用 HTML 文字比較清楚）。滑鼠移到軸上（手機用點的）會顯示分數。
- * active：正在填的那一項（第幾個），圖會轉到讓它停在最左邊；grow：正在拉分數，整張圖稍微放大（左邊不動），放開就變回來；live：滑桿拉到一半的分數。 */
+ * active：正在填的那一項（第幾個），圖會轉到讓它停在最左邊；grow：正在拉分數，整張圖從圓心稍微放大，放開就變回來；live：滑桿拉到一半的分數。 */
 export function Radar({ abilities, series, max = 5, label, active, grow = false, live }: {
   abilities: Ability[]; series: RadarSeries[]; max?: number; label: string; active?: number; grow?: boolean; live?: { i: number; v: number } | null;
 }) {
