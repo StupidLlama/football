@@ -249,12 +249,11 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.3 上傳前的同意（Evan 2026-12-26）**：上傳、開始分析（雲端和 Colab）前一定要勾 `components/consent-tick.tsx`（字在 `lib/drive.ts` 的 `CONSENT_TEXT`）。同意跟著影片：Drive 的 `appProperties.potatoConsent`（ISO 時間，`withConsent`／`markConsent`）；沒有的影片不能自動開始。`/api/analyse` 開始分析要 `consent: true`（`readBegin`），測試連線和 `collect` 不用。不要拿掉，改字要一起改隱私權政策和條款。
 - **v3.3 雲端額度（0022、0023）**：網站管理員沒有每隊的限制（0023 的 `cloud_runs.by_admin`，不扣球隊額度），總開關和整個網站的上限還是要看。規則只在資料庫的 `start_cloud_job`（網站的 `quotaProblem` 只是先說），數字和總開關在 `cloud_settings` 那一列；用量在 `cloud_runs`（觸發器 `cloud_run_track` 跟著 `match_videos` 更新，沒有外鍵、不能從 `match_videos` 重算）。`/api/analyse` 不能改回 `create_video_job`（那個沒有額度，是給 Colab 用的）。上次用的 Google 帳號存在 `lib/drive-account.ts`，不要放進 `drive-client.ts`（那裡不准碰 localStorage，怕把權杖存進去）。
 - **v3.3 先改畫面再存**：一按就該有反應的動作用 `useTeamView().optimistic(key, change, send)`（`lib/team.tsx`），`change` 寫在 `lib/optimistic.ts`（純計算、可以套用兩次結果一樣）；`send` 不是 `ok` 會自動還原，呼叫的地方要說明原因。已經確定的小修改用 `patch`，不要為了一個小地方 `reload()`。讀取中用 `components/skeleton.tsx`。聊天室 `getMessages` 分批讀：置頂、最近有回覆的舊貼文一定要在裡面。`TeamProvider` 在 `RequireLogin` 外面，自己檢查有沒有同意政策，不要拿掉。
-- **v3.3 雲端分析（`v3.3` 分支，還沒上線）**：流程在 `infra/cloud/job.py`（不 import modal，可以本機測）、`drive.py`（Drive 下載／存回）、`service.py`（Modal）；網站伺服器 `web/app/api/analyse/route.ts`、格式檢查 `web/lib/cloud.ts`。`MODAL_*` 只能在這個 route 用、不能加 `NEXT_PUBLIC_`；Google 權杖只經過、不存、不寫進紀錄；錯誤訊息和紀錄不放檔名。`run_job.run` 的 `budget` = 最多跑幾秒。第 4、6 步做完前，`MODAL_*` 和 `NEXT_PUBLIC_GOOGLE_CLIENT_ID` 不放 Vercel。
+- **v3.3 雲端分析（2026-12-28 上線）**：流程在 `infra/cloud/job.py`（不 import modal，可以本機測）、`drive.py`（Drive 下載／存回）、`service.py`（Modal）；網站伺服器 `web/app/api/analyse/route.ts`、格式檢查 `web/lib/cloud.ts`。`MODAL_*` 只能在這個 route 用、不能加 `NEXT_PUBLIC_`；Google 權杖只經過、不存、不寫進紀錄；錯誤訊息和紀錄不放檔名。`run_job.run` 的 `budget` = 最多跑幾秒。Vercel 沒有 `MODAL_*` 和 `NEXT_PUBLIC_GOOGLE_CLIENT_ID` 時，網站不顯示上傳；要關掉功能就拿掉它們，或把 `cloud_settings.enabled` 改成 false。
 
-## 下一步（2026-12-26）
+## 下一步（2026-12-28）
 
-- **v3.3.2 寄信、忘記密碼、機器人檢查（`v3.3.2` 分支，從 `v3.3.1` 的 `034f0a6` 分出來，還沒合併）**：沒有 migration，政策有改（Gmail、Cloudflare），跟 v3.3 一起上線大家只要重新同意一次。上線後照 `docs/V3_3_2_SETUP.md` 的順序設定；**先上線、再打開 Supabase 的機器人檢查**，反過來 Email 登入會壞掉。
-- **v3.3 新外觀（`v3.3.1` 分支，從 `v3.3` 的 `6193cb3` 分出來，還沒合併）**：每一頁換成示範稿的樣子和動畫，沒有 migration、沒有改政策。等 Evan 用電腦和 iPhone 試過、說可以，再合併進 `v3.3` 一起上線。之後再做：自己上傳照片（要儲存空間、migration、改政策）、進球者（要 migration）。
+- **v3.3 已上線（2026-12-28 合併到 main @ `95e8a28`）**：雲端 GPU 分析、球／守門員／傳球線／熱區圖、新外觀（`v3.3.1`）、忘記密碼（`v3.3.2`）、左右位置分開。0022、0023 已在 Supabase 執行，**下一個 migration 是 0024**；`POLICY_VERSION = 2026-12-28`（大家要重新同意）。使用者要打標籤 `v3.3`。上線後 Evan 還要做：Google 同意畫面改成正式版、Vercel 放雲端分析的 4 個設定、照 `docs/V3_3_2_SETUP.md` 第 3～6 節開機器人檢查和寄信（**順序不能換**）。還沒用真的 iPhone 試過。下一版建議 v3.4 事件偵測（傳球、射門、搶回球），Evan 還沒決定，見 `docs/HANDOFF.md`。之後再做：自己上傳照片（要儲存空間、migration、改政策）、進球者（migration）。
 - v3.2.2（小修）：已上線（2026-12-27）。瀏覽器分頁圖示換成馬鈴薯足球 `web/app/icon.png`，沒有 migration。
 - **v3.2 已上線（2026-12-26 合併到 main，沒有 migration，下一個還是 0022）**：影片＋即時球場圖、球場圖上寫名字、主審和邊審、選隊伍的球衣顏色、新的編號方法（三支平均 HOTA 51.7%、每場要修約 4,167 次、偵測率 89.8%）。使用者要打標籤 `v3.2`。**下一版 v3.3：在網站上傳影片、用雲端 GPU 分析**（`v3.3` 分支進行中，使用者 12-25 選的；SPEC 原本的 v3.3 事件偵測往後排），見 `docs/HANDOFF.md`。之後：全隊熱區圖。
 
