@@ -11,7 +11,8 @@ import { Caret, Icon, type IconName } from "./icons";
 import { PullRefresh } from "./motion";
 import { slidingBox } from "./motion-kit";
 import { TeamSkeleton } from "./skeleton";
-import { ErrorBox, Footer, Logo, RoleBadge, Soon } from "./ui";
+import { LogoLink } from "./split";
+import { ErrorBox, Footer, RoleBadge, Soon } from "./ui";
 import { UpdateDot, UpdatePopup } from "./updates";
 import { FeedbackNavLink } from "./feedback";
 import { InstallGuideAuto, InstallGuideLink } from "./install-guide";
@@ -245,7 +246,7 @@ export function TeamShell({ teamId, children }: { teamId: string; children: Reac
       </div>
       <div className="app">
         <aside className="sidebar" aria-label="主選單">
-          <div style={{ padding: "0 8px 16px" }}><Logo size={30} text /></div>
+          <div style={{ padding: "0 8px 16px" }}><LogoLink size={30} /></div>
           <TeamMenu v={view} />
           <Menu teamId={teamId} items={items} path={path} />
         </aside>
@@ -265,7 +266,7 @@ export function TeamShell({ teamId, children }: { teamId: string; children: Reac
         <div className={drawer === "out" ? "drawer out" : "drawer"}>
           <div className="drawer-panel" role="dialog" aria-modal="true" aria-label="主選單">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 0 12px 8px" }}>
-              <Logo size={26} text />
+              <LogoLink size={26} onClick={shut} />
               <button type="button" className="btn btn-ico" onClick={shut} aria-label="關閉選單" autoFocus><Icon name="close" /></button>
             </div>
             <TeamMenu v={view} onGo={shut} />

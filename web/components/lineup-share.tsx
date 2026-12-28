@@ -11,7 +11,8 @@ import { downloadPitchPng, emptyKey, Pitch, pitchSvgMarkup, type Man, type Print
 import { Pop } from "@/components/pop";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Loading } from "@/components/skeleton";
-import { ErrorBox, Logo, useToast } from "@/components/ui";
+import { ErrorBox, useToast } from "@/components/ui";
+import { LogoLink } from "./split";
 
 const FORMS = teamFormations(LINEUP_RULES.formations);
 
@@ -121,7 +122,7 @@ export function SharedLineupView({ token }: { token: string }) {
 
   return (
     <Centered>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}><Logo text /></div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}><LogoLink size={32} /></div>
       <h1 style={{ fontSize: 24, margin: "0 0 4px" }}>{title}</h1>
       <p className="faint" style={{ margin: "0 0 16px" }}>
         {data.team_name}{data.season ? `（${data.season}）` : ""} · {formation.name}

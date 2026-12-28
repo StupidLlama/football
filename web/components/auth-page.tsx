@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import { CONTACT_EMAIL } from "@/lib/policies";
 import { Icon } from "./icons";
+import { LogoLink, Split } from "./split";
 
 export function AuthPage({ title, intro, back = "/login", backText = "回登入", announce = false, children }:
   { title: string; intro?: ReactNode; back?: string; backText?: string; announce?: boolean; children: ReactNode }) {
@@ -11,16 +12,20 @@ export function AuthPage({ title, intro, back = "/login", backText = "回登入"
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (announce) head.current?.focus(); }, [announce, title]);
   return (
-    <div style={{ maxWidth: 420, margin: "0 auto", padding: "24px 20px 48px" }}>
-      <Link className="btn btn-line btn-sm" href={back}><Icon name="back" size={16} />{backText}</Link>
-      <h1 ref={head} tabIndex={announce ? -1 : undefined} style={{ margin: "32px 0 4px", fontSize: 28, outline: "none" }}>{title}</h1>
-      {intro && <p className="muted" style={{ margin: "0 0 24px" }}>{intro}</p>}
+    <Split>
+      <header className="split-top"><LogoLink size={28} />
+        <Link className="btn btn-line btn-sm" href={back}><Icon name="back" size={16} />{backText}</Link>
+      </header>
+      <div className="split-form">
+      <h1 ref={head} tabIndex={announce ? -1 : undefined}>{title}</h1>
+      {intro && <p className="muted split-intro">{intro}</p>}
       {children}
       {CONTACT_EMAIL && (
         <p className="faint" style={{ marginTop: 24, fontSize: 14 }}>
           遇到問題？寄信到 <a className="law" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </p>
       )}
-    </div>
+      </div>
+    </Split>
   );
 }

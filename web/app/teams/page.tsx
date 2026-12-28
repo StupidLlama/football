@@ -1,5 +1,5 @@
 "use client";
-// 好幾支球隊：選要看哪一隊，名字下面一行是給你的提醒。
+// 好幾支球隊：選要看哪一隊，名字下面是給你的提醒。版面跟登入頁一樣（components/split.tsx）。
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -8,6 +8,9 @@ import { displayName, useAuth } from "@/lib/auth";
 import { todayISO } from "@/lib/nav";
 import { groupSeasons } from "@/lib/seasons";
 import { RequireLogin } from "@/components/guard";
+import { Icon } from "@/components/icons";
+import { Loading } from "@/components/skeleton";
+import { Split } from "@/components/split";
 import { Footer, Logo, RoleBadge } from "@/components/ui";
 
 const NOTE_STYLE: Record<TeamNote["kind"], { icon: string; color: string; kind: string }> = {
@@ -30,35 +33,35 @@ function Picker() {
     getTeamNotes(teams, todayISO()).then(setNotes).catch(() => setNotes({}));
   }, [teams, router]);
 
+  const news = notes !== null && groups.some((g) => notes[g.current.team.id]?.length);
   return (
-    <div style={{ maxWidth: 920, margin: "0 auto", padding: "16px 20px 48px" }}>
-      <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "8px 0 24px", flexWrap: "wrap" }}>
-        <span style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, fontSize: 18 }}><Logo size={28} text /></span>
+    <>
+      <header className="split-top"><Logo size={28} text />
         <div style={{ display: "flex", gap: 8 }}>
-          <Link className="btn btn-line" href="/settings">設定</Link>
-          <button type="button" className="btn btn-line" onClick={auth.signOut}>登出</button>
+          <Link className="btn btn-line btn-sm" href="/settings">設定</Link>
+          <button type="button" className="btn btn-line btn-sm" onClick={auth.signOut}>登出</button>
         </div>
       </header>
-      <h1 style={{ margin: "0 0 4px", fontSize: 34 }}>嗨 {displayName(auth)}，今天看哪一隊？</h1>
-      <p className="muted" style={{ margin: "0 0 24px" }}>你在 {groups.length} 支球隊，每一隊的身分分開算。點提醒可以直接處理。</p>
-      <div className="stack" style={{ gap: 0 }}>
-        {groups.map(({ current, past }) => {
-          const { team, membership } = current;
-          const coach = membership.role === "coach";
-          const list = notes?.[team.id] ?? [];
-          return (
-            <article key={team.id} className="panel" style={{ padding: "20px 0" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "flex-start" }}>
-                <h2 style={{ margin: "0 0 -8px", fontSize: 22 }}>{team.name}</h2>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-                  {team.season && <span className="faint" style={{ fontSize: 14 }}>{team.season}</span>}
-                  <RoleBadge coach={coach} />
-                  {team.archived_at && <span className="tag" style={{ border: "1px dashed var(--line-2)", color: "var(--faint)" }}>舊賽季</span>}
-                </div>
-                {/* 提醒自己一行：名字、提醒、進入，由上往下讀，提醒再長也不會把名字擠掉 */}
-              <div style={{ alignSelf: "stretch", maxWidth: 560, display: "flex", flexDirection: "column", gap: 8 }}>
-                {notes === null && <p className="faint" style={{ margin: 0, fontSize: 15 }}>讀取提醒中…</p>}
-                {notes !== null && list.length === 0 && <p className="faint" style={{ margin: 0, fontSize: 15 }}>沒有新消息</p>}
+      <div className="split-form">
+        <h1>嗨 {displayName(auth)}</h1>
+        <p className="muted split-intro">今天看哪一隊？{news && "點提醒可以直接處理。"}</p>
+        <div className="tm-list">
+          {groups.map(({ current, past }) => {
+            const { team, membership } = current;
+            const list = notes?.[team.id] ?? [];
+            return (
+              <article key={team.id} className="tm">
+                <Link className="tm-go" href={`/t/${team.id}`}>
+                  <span className="tm-who">
+                    <b>{team.name}</b>
+                    <span className="tm-sub">
+                      {team.season && <span>{team.season}</span>}
+                      <RoleBadge coach={membership.role === "coach"} />
+                      {team.archived_at && <span className="tag" style={{ border: "1px dashed var(--line-2)", color: "var(--faint)" }}>舊賽季</span>}
+                    </span>
+                  </span>
+                  <span className="tm-in">進入<Icon name="next" size={18} /></span>
+                </Link>
                 {list.map((n) => {
                   const s = NOTE_STYLE[n.kind];
                   return (
@@ -70,26 +73,23 @@ function Picker() {
                     </Link>
                   );
                 })}
-              </div>
-                <Link className="btn btn-line" href={`/t/${team.id}`}>進入{team.name}</Link>
-                {past.length > 0 && (
-                  <p className="faint" style={{ margin: "4px 0 0", fontSize: 13 }}>
-                    舊賽季（只能看）：{past.map((p, i) => (
-                      <span key={p.team.id}>{i > 0 && "、"}<Link href={`/t/${p.team.id}`}>{p.team.season ?? p.team.name}</Link></span>
-                    ))}
-                  </p>
-                )}
-              </div>
-            </article>
-          );
-        })}
+                <p className="tm-foot">
+                  {notes === null ? "讀取提醒中…" : list.length === 0 && "沒有新消息"}
+                  {past.length > 0 && <span>舊賽季（只能看）：{past.map((p, i) => (
+                    <span key={p.team.id}>{i > 0 && "、"}<Link href={`/t/${p.team.id}`}>{p.team.season ?? p.team.name}</Link></span>
+                  ))}</span>}
+                </p>
+              </article>
+            );
+          })}
+        </div>
+        <p className="faint" style={{ margin: "20px 0 0", fontSize: 14, textAlign: "center" }}>要加入另一隊？<Link href="/join">輸入 Team ID</Link></p>
       </div>
-      <p className="faint" style={{ margin: "24px 0 0", fontSize: 14 }}>要加入另一隊？<Link href="/join">輸入 Team ID</Link></p>
-      <Footer />
-    </div>
+    </>
   );
 }
 
+// 卡片在 RequireLogin 外面：讀取的時候卡片和球場就在畫面上，不會整張換掉
 export default function TeamsPage() {
-  return <RequireLogin><Picker /></RequireLogin>;
+  return <Split foot={<Footer />}><RequireLogin loading={<div className="split-form"><Loading /></div>}><Picker /></RequireLogin></Split>;
 }

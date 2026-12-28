@@ -673,6 +673,60 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 /* 平的球場圖斜著放，像一張紙躺在桌上；上下多出來的空白收掉 */
 .tv-sheet { perspective: 150cqw; margin: -8cqw 0 -6cqw; pointer-events: none; }
 .tv-sheet > svg { transform: rotateX(38deg) rotateZ(-2deg) scale(.88); box-shadow: 0 2cqw 5cqw rgba(0, 0, 0, .55); }
+/* 登入和選球隊：一張大卡片，左邊內容、右邊球場（components/split.tsx） */
+.split { box-sizing: border-box; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px 28px 12px;
+  background: radial-gradient(90% 80% at 85% 0%, rgba(59, 130, 246, .2), transparent 70%), radial-gradient(70% 70% at 0% 100%, rgba(59, 130, 246, .12), transparent 70%), var(--bg); }
+.split-card { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: 100%; max-width: 1280px; max-height: max(820px, min-content); min-height: 620px; padding: 14px; box-sizing: border-box;
+  border-radius: 24px; background: #15181D; box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
+.split-main { display: flex; flex-direction: column; min-width: 0; padding: 14px 18px 18px; }
+.split-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.split-form { width: 100%; max-width: 400px; margin: auto; padding: 24px 0 8px; }
+.split-form h1 { margin: 0 0 4px; font-size: 32px; text-align: center; outline: none; }
+.split-intro { margin: 0 0 24px; text-align: center; }
+.split-forgot { align-self: flex-end; margin: -6px 0 -4px; }
+.split-or { display: flex; align-items: center; gap: 12px; margin: 18px 0; font-size: 13px; color: var(--faint); }
+.split-or::before, .split-or::after { content: ""; flex: 1; height: 1px; background: var(--edge); }
+.google { min-height: 48px; gap: 10px; }
+.pw-box { position: relative; }
+.pw-box .field { padding-right: 76px; }
+.pw-box .ok-mark { right: 46px; }
+.pw-box > .eye-btn { position: absolute; right: 2px; bottom: 2px; }
+.split-pic { position: relative; overflow: hidden; min-width: 0; border-radius: 14px; background: radial-gradient(120% 90% at 70% 20%, #1B3A2A, #0B1410 75%); }
+.split-pic::after { content: ""; position: absolute; inset: 55% 0 0; background: linear-gradient(transparent, rgba(6, 10, 8, .88)); pointer-events: none; }
+.split-pic .tv { position: absolute; inset: 0; }
+.split-pic .tv-sheet { position: absolute; right: 0; top: 46%; width: 172%; margin: 0; transform: translateY(-50%); perspective: 190cqw; }
+.split-pic .tv-sheet > svg { transform: rotateX(28deg) rotateZ(-4deg); }
+.split-pic .tv-bug { left: 18px; top: 18px; }
+.split-pic .tv-banner { bottom: 84px; z-index: 1; }
+.split-say { position: absolute; z-index: 1; left: 28px; right: 28px; bottom: 26px; margin: 0; font-size: 22px; font-weight: 700; color: #fff; }
+.split > .footer { width: 100%; max-width: 1280px; margin-top: 10px; padding: 0 14px; box-sizing: border-box; }
+.logo-link { display: inline-flex; color: var(--text); text-decoration: none; border-radius: 4px; transition: opacity var(--dur) var(--ease); }
+@media (hover: hover) { .logo-link:hover { opacity: .8; color: var(--text); } }
+@media (max-width: 900px) {
+  .split { padding: 0; justify-content: flex-start; }
+  .split-card { grid-template-columns: minmax(0, 1fr); min-height: 0; max-height: none; padding: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .split-main { padding: 16px 20px 24px; }
+  .split-top { flex-wrap: nowrap; }
+  .split-top .btn-sm { padding: 0 14px; }
+  .split-form { padding: 28px 0 8px; }
+  .split-pic { display: none; }
+  .split > .footer { padding: 0 20px 76px; }
+}
+@media (max-width: 400px) { .split-top .logo { font-size: 12px !important; gap: 5px; } .split-top .logo img { width: 24px; height: 24px; } }
+/* 選球隊：一隊一塊，整塊上半部都可以按 */
+.tm-list { display: flex; flex-direction: column; gap: 12px; }
+.tm { border-radius: 10px; background: #1E232A; overflow: hidden; }
+.tm-go { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 10px 16px; color: var(--text); text-decoration: none; transition: background-color var(--dur) var(--ease); }
+.tm-who { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.tm-who > b { font-size: 19px; line-height: 1.35; overflow-wrap: anywhere; }
+.tm-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.tm-in { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px 0 20px; border-radius: 4px; background: var(--main); color: var(--ink); font-size: 15px; font-weight: 700; }
+.tm-in svg { transition: transform var(--move) var(--ease); }
+.tm-go:active { background: #2B323C; }
+@media (hover: hover) { .tm-go:hover { background: #262C35; color: var(--text); } .tm-go:hover .tm-in svg { transform: translateX(4px); } }
+.tm .note { width: auto; margin: 0 10px 6px; }
+.tm-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin: 0; padding: 0 16px 12px; font-size: 13px; color: var(--faint); }
+
 /* 影片分析的球場圖：比分條放在邊線外面的草地上，不擋球員 */
 .map-face { position: relative; container-type: inline-size; }
 .map-face .tv-bug { left: .8cqw; top: .7cqw; font-size: clamp(9px, 2.1cqw, 14px); border-radius: 3px; box-shadow: none; pointer-events: none; }
