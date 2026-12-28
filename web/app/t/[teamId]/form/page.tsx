@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { actions } from "@/lib/api";
-import { ABILITIES, POSITIONS, RULES } from "@/lib/config";
+import { ABILITIES, RULES } from "@/lib/config";
 import { read, write } from "@/lib/prefs";
 import type { Scores } from "@/lib/rating";
 import { message } from "@/lib/status";
@@ -186,8 +186,8 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
             <div className="stack" style={{ gap: 16 }}>
               <div>
                 <p style={{ margin: "0 0 4px", fontWeight: 700 }}>擅長和不擅長的位置</p>
-                <p className="faint" style={{ margin: "0 0 8px", fontSize: 14 }}>點一下是「擅長」，再點一下是「不擅長」，第三下取消。可以不選。</p>
-                <PositionPicker positions={POSITIONS} value={d.pos} onChange={(pos) => update({ pos })} />
+                <p className="faint" style={{ margin: "0 0 8px", fontSize: 14 }}>點球場上的位置：一下是「擅長」，再一下是「不擅長」，第三下取消。可以不選。</p>
+                <PositionPicker value={d.pos} onChange={(pos) => update({ pos })} />
               </div>
               <div>
                 <p style={{ margin: "0 0 8px", fontWeight: 700 }}>弱腳是哪一腳</p>

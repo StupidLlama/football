@@ -23,3 +23,12 @@ test("位置圖的圓圈：都在球場裡、互相不重疊、左右邊路上�
     if (spots.length === 2) assert.equal(spots[0][1] + spots[1][1], 68, pos);
   }
 });
+
+test("設定檔的每個位置在球場上都點得到", async () => {
+  const { MAP_SPOTS } = await import("../lib/positions.ts");
+  const { readFileSync } = await import("node:fs");
+  const cfg = JSON.parse(readFileSync(new URL("../lib/config.json", import.meta.url), "utf8"));
+  const names = Object.keys(cfg.rules?.positions ?? cfg.positions);
+  assert.ok(names.length >= 10);
+  for (const p of names) assert.ok(MAP_SPOTS[p], p);
+});

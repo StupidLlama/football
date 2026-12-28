@@ -746,6 +746,19 @@ details[data-fold="out"] > .fold::after { rotate: 0deg; }
 
 /* 一個人的頁首（我的、球員報告） */
 .who-top { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.me-words { margin: 4px 0 0 -.5em; overflow-wrap: anywhere; }
+.me-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; align-items: end; }
+.me-btns { display: flex; gap: 8px; justify-content: flex-end; }
+.me-intro .me-btns { grid-column: 2; grid-row: 2; }
+.me-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.me-save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.me-save .me-btns { margin-left: auto; }
+@media (max-width: 560px) { .me-intro { grid-template-columns: minmax(0, 1fr); } .me-intro .me-btns { grid-column: 1; grid-row: auto; } .me-save .me-btns { flex: 1 1 100%; } .me-save .me-btns .btn { flex: 1; } }
+/* 在球場上選位置 */
+.pos-pick { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
+.pos-pick .pos-dot { outline: none; }
+.pos-pick .pos-dot circle { transition: fill var(--dur) var(--ease), stroke var(--dur) var(--ease), r var(--dur) var(--ease); }
+.pos-pick .pos-dot:focus-visible circle { stroke: var(--acc); stroke-width: .8; stroke-dasharray: none; }
 .who-name { margin: 0; font-size: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; overflow-wrap: anywhere; }
 
 /* 球員卡：點一下翻面 */
