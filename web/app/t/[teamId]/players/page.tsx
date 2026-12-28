@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type CSSProperties } from "react";
 import { ABILITIES, CATEGORY_NAMES, POSITIONS, RULES } from "@/lib/config";
-import { groupByLine } from "@/lib/positions";
+import { groupByLine, splitSides } from "@/lib/positions";
 import { jerseyValue, rank, rankAsc, sortBy, type SortDir, type SortKey } from "@/lib/rating";
 import { read, write } from "@/lib/prefs";
 import { useTeamView } from "@/lib/team";
@@ -17,6 +17,9 @@ import { AnimatedNumber } from "@/components/anim";
 import { diffs, groupAverage, playersAt, positionsWithPlayers } from "@/lib/compare";
 import { Glide } from "@/components/glide";
 import { FlowList, Swap } from "@/components/motion";
+
+/** 左右分開的位置清單：LB、RB 各一個。 */
+const SIDED = splitSides(POSITIONS);
 
 type Col = { label: string; val: (p: PlayerView) => number; dec: number };
 
@@ -111,16 +114,16 @@ function Overview() {
   const rankMode = key !== "num" && key !== "name";
   const sortVal = (p: PlayerView): number | string | null =>
     key === "avg" ? p.avg : key === "num" ? jerseyValue(p.jersey_number) : key === "name" ? p.name : cols[Number(key.slice(4))].val(p);
-  const filtered = P.filter((p) => !filter.length || p.good_positions.some((g) => filter.includes(g)));
+  const filtered = P.filter((p) => !filter.length || splitSides(p.good_positions).some((g) => filter.includes(g)));
   const rows = sortBy(filtered, sortVal, (p) => p.avg, dir);
   const allVals = P.map((p) => sortVal(p) as number);
 
   // KPI
   const catAvg = Object.fromEntries(CATEGORY_NAMES.map((c) => [c, P.reduce((t, p) => t + (p.cat[c] ?? 0), 0) / P.length]));
   const bestCat = CATEGORY_NAMES.slice().sort((a, b) => catAvg[b] - catAvg[a])[0];
-  const posCount = Object.fromEntries(POSITIONS.map((pos) => [pos, v.players.filter((p) => p.good_positions.includes(pos)).length]));
-  const topPos = POSITIONS.slice().sort((a, b) => posCount[b] - posCount[a])[0];
-  const maxCount = Math.max(1, ...POSITIONS.map((p) => posCount[p]));
+  const posCount = Object.fromEntries(SIDED.map((pos) => [pos, v.players.filter((p) => splitSides(p.good_positions).includes(pos)).length]));
+  const topPos = SIDED.slice().sort((a, b) => posCount[b] - posCount[a])[0];
+  const maxCount = Math.max(1, ...SIDED.map((p) => posCount[p]));
 
   const chooseScope = (s: string) => {
     setScope(s);
@@ -165,7 +168,7 @@ function Overview() {
         <details>
           <summary className="fold">擅長的位置：{filter.length ? filter.join("、") : "全部"}</summary>
           <div className="stack" style={{ gap: 8, paddingTop: 4 }}>
-            {groupByLine(POSITIONS).map(({ line, positions }) => (
+            {groupByLine(SIDED).map(({ line, positions }) => (
               <div key={line.name} role="group" aria-label={line.name} className="chips">
                 <span style={{ width: 40, fontSize: 14, fontWeight: 700, color: line.color }}>{line.name}</span>
                 {positions.map((pos) => {
@@ -253,7 +256,7 @@ function Overview() {
 
       <section aria-labelledby="poscount-h" className="panel" style={{ marginTop: 24,  }}>
         <h2 id="poscount-h" style={{ margin: "0 0 12px", fontSize: 20 }}>各位置自評擅長人數</h2>
-        {groupByLine(POSITIONS).map(({ line, positions }) => (
+        {groupByLine(SIDED).map(({ line, positions }) => (
           <div key={line.name}>
             <p style={{ margin: "10px 0 2px", fontSize: 14, fontWeight: 700, color: line.color }}>{line.name}</p>
             {positions.map((pos) => (
@@ -281,8 +284,8 @@ function Compare() {
   const A = P.find((p) => p.id === a) ?? P[0];
   const Bp = P.find((p) => p.id === b) ?? P.find((p) => p.id !== A.id) ?? P[0];
   // 同位置：可選的位置 = 有人自評擅長的位置；預設 A 自己第一個擅長位置
-  const posOptions = positionsWithPlayers(P, POSITIONS);
-  const myPos = A.good_positions.find((g) => posOptions.some((o) => o.pos === g)) ?? posOptions[0]?.pos ?? "";
+  const posOptions = positionsWithPlayers(P, SIDED);
+  const myPos = splitSides(A.good_positions).find((g) => posOptions.some((o) => o.pos === g)) ?? posOptions[0]?.pos ?? "";
   const curPos = posOptions.some((o) => o.pos === pos) ? pos : myPos;
   const group = against === "pos" && curPos ? groupAverage(playersAt(P, curPos, A.id), RULES) : null;
   const mode = against === "player" && P.length < 2 ? "team" : against === "pos" && !group ? "pos-empty" : against;

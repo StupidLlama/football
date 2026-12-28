@@ -32,3 +32,16 @@ test("設定檔的每個位置在球場上都點得到", async () => {
   assert.ok(names.length >= 10);
   for (const p of names) assert.ok(MAP_SPOTS[p], p);
 });
+
+test("左右分開選：存檔時兩邊都選才合成 LB/RB，舊資料讀進來是兩邊", async () => {
+  const { joinSides, splitSides } = await import("../lib/positions.ts");
+  const { playsSlot } = await import("../lib/rating.ts");
+  const order = ["GK", "CB", "LB/RB", "LWB/RWB", "LW/RW"];
+  assert.deepEqual(splitSides(["LB/RB", "CB", "LB"]), ["LB", "RB", "CB"]);
+  assert.deepEqual(joinSides(["LB", "CB", "RB", "LW"], order), ["LB/RB", "CB", "LW"]);
+  assert.deepEqual(joinSides(splitSides(order), order), order);   // 全選也不會超過 10 個
+  assert.equal(playsSlot(["LB"], "LB", "LB/RB"), true);
+  assert.equal(playsSlot(["LB"], "RB", "LB/RB"), false);
+  assert.equal(playsSlot(["LB/RB"], "RB", "LB/RB"), true);
+  assert.equal(playsSlot(["CB"], "LCB", "CB"), true);
+});

@@ -19,7 +19,7 @@ from stats.assignment import max_assignment  # noqa: E402
 from stats.lineup import auto_lineup, manual_lineup, picks_of  # noqa: E402
 
 OUT = ROOT / "web" / "tests" / "fixtures" / "lineup_cases.json"
-# 自評位置故意混用「LB」和「LB/RB」，確認兩邊都把 LB 算在 LB/RB 裡
+# 自評位置故意混用「LB」和「LB/RB」，確認兩邊都把左右分開算
 POSITION_WORDS = ["GK", "CB", "LB", "RB", "LB/RB", "LWB/RWB", "CDM", "CM", "CAM", "LM/RM", "LW", "LW/RW", "ST"]
 
 

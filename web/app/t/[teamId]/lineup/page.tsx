@@ -10,7 +10,7 @@ import {
   picksOf, reason, refit, swapSlots, type Formation, type Lineup, type LineupPlayer, type Picks,
 } from "@/lib/lineup";
 import { teamFormations } from "@/lib/more-formations";
-import { samePosition } from "@/lib/rating";
+import { playsSlot } from "@/lib/rating";
 import { deleteLineup, getLineups, saveLineup, type LineupKind, type LineupRow } from "@/lib/api";
 import { answerOf, kickoffLabel } from "@/lib/matches";
 import { message } from "@/lib/status";
@@ -255,9 +255,9 @@ export default function LineupPage() {
   const mover = manOf(lift) ?? pickedMan;
   const fitOf = (key: string): Fit | null => {
     const m = manOf(key), p = mover && byId.get(mover.key);
-    const role = m?.slot && formation.slots.find((s) => s.code === m.slot)?.role;
-    if (!p || !role || key === mover!.key || m!.locked) return null;
-    return p.good_positions.some((x) => samePosition(x, role)) ? "good" : p.bad_positions.some((x) => samePosition(x, role)) ? "bad" : "ok";
+    const slot = m?.slot ? formation.slots.find((s) => s.code === m.slot) : undefined;
+    if (!p || !slot || key === mover!.key || m!.locked) return null;
+    return playsSlot(p.good_positions, slot.code, slot.role) ? "good" : playsSlot(p.bad_positions, slot.code, slot.role) ? "bad" : "ok";
   };
 
   const swap = (a: string, b: string) => {

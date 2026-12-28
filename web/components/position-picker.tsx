@@ -1,20 +1,24 @@
 "use client";
 // 選位置：在球場上點一下「擅長」，再點一下「不擅長」，第三下取消。
+import { POSITIONS } from "@/lib/config";
+import { joinSides, splitSides } from "@/lib/positions";
 import { Glide } from "./glide";
 import { PositionMap } from "./position-map";
 
 export type PosChoice = Record<string, "good" | "bad">;
 
+/** 資料庫的清單 → 選擇（左右分開）。 */
 export function toChoice(good: string[], bad: string[]): PosChoice {
   const c: PosChoice = {};
-  for (const p of good) c[p] = "good";
-  for (const p of bad) if (!c[p]) c[p] = "bad";
+  for (const p of splitSides(good)) c[p] = "good";
+  for (const p of splitSides(bad)) if (!c[p]) c[p] = "bad";
   return c;
 }
 
+/** 選擇 → 資料庫的清單（左右都選就合成「LB/RB」）。 */
 export function fromChoice(c: PosChoice): { good: string[]; bad: string[] } {
   const keys = Object.keys(c);
-  return { good: keys.filter((k) => c[k] === "good"), bad: keys.filter((k) => c[k] === "bad") };
+  return { good: joinSides(keys.filter((k) => c[k] === "good"), POSITIONS), bad: joinSides(keys.filter((k) => c[k] === "bad"), POSITIONS) };
 }
 
 /** 點一下的下一步：沒選 → 擅長 → 不擅長 → 沒選。 */

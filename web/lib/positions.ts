@@ -22,6 +22,24 @@ export function groupByLine(positions: string[]): { line: Line; positions: strin
     .filter((g) => g.positions.length > 0);
 }
 
+// ---------- 左右分開 ----------
+// 畫面上左右分開選；存進資料庫時兩邊都選才寫成「LB/RB」，只選一邊就寫「LB」。
+// 舊資料的「LB/RB」因此剛好是「兩邊都會」，不用轉換，也不會超過資料庫一次 10 個的上限。
+/** 「LB/RB」→ ["LB", "RB"]；「CB」→ ["CB"]。 */
+export const sidesOf = (pos: string): string[] => pos.split("/");
+/** 一份清單拆成左右分開、不重複。 */
+export const splitSides = (list: string[]): string[] => [...new Set(list.flatMap(sidesOf))];
+/** 存檔用：左右都有就合成一個。order = 設定檔的位置清單。 */
+export function joinSides(list: string[], order: string[]): string[] {
+  const out: string[] = [], pairs = new Map(order.filter((p) => p.includes("/")).flatMap((p) => sidesOf(p).map((s) => [s, p] as [string, string])));
+  for (const s of splitSides(list)) {
+    const pair = pairs.get(s), both = !!pair && sidesOf(pair).every((x) => list.some((y) => sidesOf(y).includes(x)));
+    const name = both ? pair! : s;
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
 // v2.11 位置小球場（components/position-map.tsx）的點：公尺（105 × 68），y 小 = 左邊路；左右邊路兩邊各一個；中路拉開，標籤才不會互相擋到
 export const MAP_SPOTS: Record<string, [number, number][]> = {
   "GK": [[7, 34]], "CB": [[19, 24], [19, 44]], "LB/RB": [[24, 11], [24, 57]], "LWB/RWB": [[42, 7], [42, 61]],

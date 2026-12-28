@@ -65,14 +65,16 @@ test("同樣的人換個順序，排出來一樣", () => {
   assert.deepEqual(dump(autoLineup(a, f, rules)), dump(autoLineup(a.slice().reverse(), f, rules)));
 });
 
-test("「LB」算在「LB/RB」裡：擅長加分、不擅長扣分", () => {
+test("左右分開：擅長 LB 只在左邊加分，不擅長 RB 只在右邊扣分", () => {
   const f = findFormation(ALL, 11, "4-3-3")!;
   const lb = f.slots.find((s) => s.code === "LB")!;
   const [plain] = candidates([p("A")], lb, rules);
   const [good] = candidates([p("A", ["LB"])], lb, rules);
-  const [bad] = candidates([p("A", [], ["RB"])], lb, rules);
+  const [bad] = candidates([p("A", [], ["LB/RB"])], lb, rules);
+  const [other] = candidates([p("A", ["RB"], ["LWB"])], lb, rules);
   assert.equal(good.score, plain.score + rules.lineup.goodBonus);
   assert.equal(bad.score, plain.score - rules.lineup.badPenalty);
+  assert.equal(other.score, plain.score);
   assert.equal(reason(good), "適合度 60 · 自評擅長");
   assert.equal(reason(bad), "適合度 60 · 自評不擅長");
   assert.equal(reason(plain), "適合度 60 · 數據推算");
