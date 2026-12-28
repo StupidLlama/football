@@ -358,7 +358,13 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .foot.strong .studs { fill: var(--dark); }
 .foot.strong b { color: var(--text); }
 .foot.strong small { color: var(--blue); }
-.footer { margin-top: 48px; font-size: 13px; color: var(--faint); }
+/* 頁尾永遠在最下面：外層至少一個畫面高，sticky + top 100dvh 會把它推到外層的最底（內容很長就跟平常一樣接在後面） */
+.footer { position: sticky; top: 100dvh; margin-top: 48px; font-size: 13px; color: var(--faint); }
+:has(> .footer) { box-sizing: border-box; min-height: 100dvh; }
+.main:has(> .footer) { min-height: calc(100dvh - var(--bar-top)); }
+@media (min-width: 821px) { .main:has(> .footer), .page:has(> .footer) { padding-bottom: 20px; } }
+/* 沒有下面那排按鈕的頁面：手機上讓出回饋按鈕的位置 */
+@media (max-width: 820px) { :not(.main) > .footer { padding-bottom: 24px; } }
 .switch { all: unset; box-sizing: border-box; width: 52px; height: 30px; border-radius: 15px; position: relative; cursor: pointer; flex: none; }
 
 /* 跳出視窗 */
