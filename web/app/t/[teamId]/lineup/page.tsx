@@ -355,7 +355,7 @@ export default function LineupPage() {
             </label>
             {isCoach && (
               <div role="radiogroup" aria-label="陣容種類" className="seg"><Glide />
-                <button type="button" role="radio" aria-checked={kind === "official"} onClick={() => setKind("official")}>正式陣容（全隊看得到）</button>
+                <button type="button" role="radio" aria-checked={kind === "official"} onClick={() => setKind("official")}>公開陣容</button>
                 <button type="button" role="radio" aria-checked={kind === "draft"} onClick={() => setKind("draft")}>我的草稿</button>
               </div>
             )}
@@ -408,7 +408,7 @@ export default function LineupPage() {
       {canEdit && currentId && currentRow && (
         <div className="acts">
           <ConfirmButton icon="trash" label="刪除這組陣容" title="刪除這組陣容？" confirm="刪除" onConfirm={remove}
-            detail={<>{currentRow.name || "（未命名）"}・{currentRow.size} 人制 {currentRow.formation}{currentRow.kind === "official" ? "・正式陣容，全隊都會看不到" : "・草稿"}。{currentRow.share_token ? "分享連結也會失效。" : ""}刪掉就救不回來。</>} />
+            detail={<>{currentRow.name || "（未命名）"}・{currentRow.size} 人制 {currentRow.formation}{currentRow.kind === "official" ? "・公開陣容，全隊都會看不到" : "・草稿"}。{currentRow.share_token ? "分享連結也會失效。" : ""}刪掉就救不回來。</>} />
         </div>
       )}
 

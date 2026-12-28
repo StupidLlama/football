@@ -1,5 +1,5 @@
 "use client";
-// 發文／回覆的輸入框。主貼文：球員只能發「一般」，球隊管理員可以選類型、附正式陣容；回覆一律「一般」、沒有附件。
+// 發文／回覆的輸入框。主貼文：球員只能發「一般」，球隊管理員可以選類型、附公開陣容；回覆一律「一般」、沒有附件。
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { SaveButton, useSaved } from "@/components/save-button";
 import { useLeave, useLeaveGuard } from "./back-button";
@@ -77,7 +77,7 @@ export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onC
             ))}
           </div>
           {lineups.length > 0 && (
-            <Select className="field" aria-label="附上正式陣容（選填）" value={lineupId} onChange={(e) => setLineupId(e.target.value)}>
+            <Select className="field" aria-label="附上公開陣容（選填）" value={lineupId} onChange={(e) => setLineupId(e.target.value)}>
               <option value="">不附陣容</option>
               {lineups.map((l) => <option key={l.id} value={l.id}>{l.name || "（未命名）"} · {l.size} 人制 {l.formation}</option>)}
             </Select>
