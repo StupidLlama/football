@@ -39,7 +39,7 @@ def test_extra_formations_stay_out_of_video_analysis():
     for rel, src in TSX.items():
         if "more-formations" in src:
             assert rel in ("app/t/[teamId]/lineup/page.tsx", "components/lineup-share.tsx", "components/lineup-pitch.tsx",
-                           "components/chat-message.tsx")  # 聊天室只是畫出存好的陣容, rel
+                           "components/chat-message.tsx"), rel  # 聊天室只是畫出存好的陣容
     assert "more-formations" not in (WEB / "lib/match-roles.ts").read_text(encoding="utf-8")
 
 
