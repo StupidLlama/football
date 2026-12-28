@@ -34,7 +34,7 @@
 **上線後 Evan 要自己做的（做完打勾）**
 - [ ] Google Cloud 的同意畫面改成「正式版」（In production），不然只有測試名單的人能上傳。
 - [ ] Vercel → Environment Variables（Production）：`NEXT_PUBLIC_GOOGLE_CLIENT_ID`、`MODAL_START_URL`、`MODAL_KEY`、`MODAL_SECRET`，然後重新部署。放好以前，網站看不到上傳。
-- [ ] `docs/V3_3_2_SETUP.md` 第 3～6 節：先開機器人檢查，再設定寄信、貼信的內容，最後驗收。
+- [x] `docs/V3_3_2_SETUP.md` 第 3～6 節（12-28 做完，註冊和忘記密碼的信都收得到）。
 
 ## 3. v3.3 做了什麼
 
@@ -60,7 +60,6 @@
 
 **還沒驗收**
 - 真的 iPhone、iPad（從 Drive 播影片、新外觀）；整場長的影片；自己拍的影片（鏡頭要固定不動）。
-- 真的 Gmail 寄信、機器人檢查（只用本機的登入伺服器測過）。
 - 整場費用：估一場 90 分鐘約 0.88 美元，沒有真的跑過整場。
 
 ## 5. 下一版：v3.4（還沒決定，先跟使用者討論）
