@@ -119,7 +119,7 @@ export function ChatMessage({ thread, teamId, myUserId, isCoach, speaker, lineup
 }) {
   const { post, replies } = thread;
   return (
-    <article className="cm-thread">
+    <article className="cm-thread" data-post={post.id}>
       <Row m={post} teamId={teamId} myUserId={myUserId} isCoach={isCoach} speaker={speaker} lineups={lineups} now={now} onChanged={onChanged} isReply={false} />
       <button type="button" className="btn btn-text btn-sm cm-more" aria-expanded={open} onClick={onToggleOpen}>
         {open ? "收起回覆" : replies.length > 0 ? `${replies.length} 則回覆` : "回覆"}
