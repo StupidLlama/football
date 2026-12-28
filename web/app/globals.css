@@ -523,6 +523,9 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .form-radar:has(.grow) { z-index: 6; }
 .form-radar figcaption { transition: opacity var(--travel) var(--ease); }
 .form-radar:has(.grow) figcaption { opacity: 0; }
+/* 放大的圖會伸到步驟列後面：步驟列先變淡，字才不會疊在一起 */
+.step-bars { transition: opacity var(--travel) var(--ease); }
+div:has(+ .form-cols .grow) .step-bars { opacity: .12; }
 .radar-wrap.grow { transform: scale(1.9); }
 @media (max-width: 900px) { .radar-wrap.grow { transform: scale(1.4); } }
 @media (max-width: 480px) { .radar-wrap { padding: 14px 34px; } }
