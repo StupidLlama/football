@@ -23,10 +23,10 @@ export function threadsOf(messages: Message[]): Thread[] {
   return posts.map((post) => ({ post, replies: repliesOf.get(post.id) ?? [] }));
 }
 
-/** 置頂的在前（照置頂時間，先置頂的在上面）；其他照發文時間新到舊。 */
+/** 置頂的在前（照置頂時間，最新置頂的在最前面）；其他照發文時間新到舊。 */
 export function splitPinned(threads: Thread[]): { pinned: Thread[]; others: Thread[] } {
   const pinned = threads.filter((t) => t.post.pinned_at && !t.post.deleted_at)
-    .sort((a, b) => (a.post.pinned_at ?? "").localeCompare(b.post.pinned_at ?? ""));
+    .sort((a, b) => (b.post.pinned_at ?? "").localeCompare(a.post.pinned_at ?? ""));
   const others = threads.filter((t) => !t.post.pinned_at || t.post.deleted_at)
     .sort((a, b) => b.post.created_at.localeCompare(a.post.created_at));
   return { pinned, others };

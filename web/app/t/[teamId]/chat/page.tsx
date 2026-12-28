@@ -2,6 +2,7 @@
 // 隊伍聊天室（v2.6 F6）：置頂在最上面，貼文由舊到新、最新的在最下面，輸入框固定在畫面底部。
 // 即時更新：Supabase Realtime 訂閱 + 每 30 秒輪詢備援（Realtime 斷線時補漏）。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PinStack } from "@/components/pin-stack";
 import { useParams } from "next/navigation";
 import { CHAT_POSTS, getLineups, getMessages, markChatRead, subscribeMessages, type LineupRow, type Message } from "@/lib/api";
 import { splitPinned, threadsOf } from "@/lib/chat";
@@ -128,17 +129,14 @@ export default function ChatPage() {
       {error && <ErrorBox text={error} onRetry={load} />}
 
       {pinned.length > 0 && (
-        <div className="sec">
-          <h2>置頂</h2>
-          <FlowList className="cm-list">
-          {pinned.map((t) => (
-            <ChatMessage key={t.post.id} thread={t} teamId={teamId} myUserId={myId} isCoach={v.isCoach}
+        <PinStack pinned={pinned} now={now} mine={myId} speaker={speaker}>
+          {(t) => (
+            <ChatMessage thread={t} teamId={teamId} myUserId={myId} isCoach={v.isCoach}
               speaker={speaker} lineups={lineups} now={now} onChanged={load}
               open={open.has(t.post.id)} onToggleOpen={() => toggle(t.post.id)}
               reply={<ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={[]} parentId={t.post.id} onPosted={posted} />} />
-          ))}
-          </FlowList>
-        </div>
+          )}
+        </PinStack>
       )}
 
       {pinned.length === 0 && others.length === 0 && (

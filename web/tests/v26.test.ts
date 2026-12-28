@@ -46,7 +46,7 @@ test("splitPinned：置頂的在前（照置頂時間），其他新到舊；已
     msg({ id: "d", created_at: "2026-10-11T00:00:00Z", pinned_at: "2026-10-10T09:00:00Z", deleted_at: "2026-10-10T09:30:00Z" }),
   ]);
   const { pinned, others } = splitPinned(threads);
-  assert.deepEqual(pinned.map((t) => t.post.id), ["c", "b"], "先置頂的在上面");
+  assert.deepEqual(pinned.map((t) => t.post.id), ["b", "c"], "最新置頂的在最前面");
   assert.deepEqual(others.map((t) => t.post.id), ["d", "a"], "已刪除的置頂貼文掉回一般列表（畫面上會顯示成「已刪除」），照發文時間新到舊");
 });
 

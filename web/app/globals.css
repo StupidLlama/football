@@ -768,7 +768,7 @@ details[data-fold="out"] > .fold::after { rotate: 0deg; }
 .me-btns { display: flex; gap: 8px; justify-content: flex-end; }
 .me-intro .me-btns { grid-column: 2; grid-row: 2; }
 .me-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.me-save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.me-save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .me-save .me-btns { margin-left: auto; }
 @media (max-width: 560px) { .me-intro { grid-template-columns: minmax(0, 1fr); } .me-intro .me-btns { grid-column: 1; grid-row: auto; } .me-save .me-btns { flex: 1 1 100%; } .me-save .me-btns .btn { flex: 1; } }
 /* 在球場上選位置 */
@@ -831,6 +831,36 @@ details[data-fold="out"] > .fold::after { rotate: 0deg; }
 .pin-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--acc); }
 @media (max-width: 760px) { .cm-replies { margin-left: 24px; } }
 .cm-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+
+/* 置頂：停在最上面的一疊卡片，最新的在最前面，舊的往下露出一條邊、越後面越淡（components/pin-stack.tsx） */
+.pins { position: sticky; top: var(--bar-top); z-index: 5; padding: 10px 0 8px; background: var(--bg); }
+.pins.open, .pins:has(> .pin-list:not([hidden])) { z-index: 8; }
+.pin-stack { all: unset; box-sizing: border-box; isolation: isolate; display: grid; width: 100%; padding-bottom: calc(var(--n) * 11px); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pin-l { grid-area: 1 / 1; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 14px; border-radius: 6px; background: #1C2026; border-bottom: 1px solid #2E343D;
+  transform-origin: 50% 100%; transform: translateY(calc(var(--i) * 11px)) scale(calc(1 - var(--i) * .035)); opacity: calc(1 - var(--i) * .3);
+  transition: transform var(--travel) var(--ease), opacity var(--travel) var(--ease), background-color var(--travel) var(--ease); animation: pin-in var(--travel) var(--ease) backwards; }
+@keyframes pin-in { from { opacity: 0; transform: translateY(-14px); } }
+.pin-l[aria-hidden="true"] { background: #343B46; border-color: #4A5361; }
+.pins:has(> .pin-list:not([hidden])) > .pin-stack { visibility: hidden; }
+.pin-l[aria-hidden="true"] > * { visibility: hidden; }
+.pin-in { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.pin-top { display: flex; align-items: center; gap: 7px; font-size: 14px; min-width: 0; }
+.pin-top svg { flex: none; color: var(--acc); }
+.pin-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pin-top .faint { flex: none; font-size: 13px; }
+.pin-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.pin-n { flex: none; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.pin-stack:focus-visible .pin-l:first-child { outline: 2px solid var(--acc); outline-offset: 2px; }
+.pin-stack:active .pin-l:first-child { background: #232830; }
+@media (hover: hover) { .pin-stack:hover .pin-l:first-child { background: #232830; } }
+.pin-shade { position: fixed; inset: 0; background: rgba(0, 0, 0, .62); opacity: 0; pointer-events: none; transition: opacity var(--travel) var(--ease); }
+.pins.open .pin-shade { opacity: 1; pointer-events: auto; }
+.pin-list { position: absolute; z-index: 1; left: 0; right: 0; top: 10px; max-height: calc(100dvh - var(--y, 0px) - var(--bar-bottom) - 28px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.pin-list::-webkit-scrollbar { display: none; }
+.pin-head { position: sticky; top: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; margin-bottom: 8px; border-radius: 6px; background: #1C2026; }
+.pin-cards { display: flex; flex-direction: column; gap: 8px; }
+.pin-card { position: relative; padding: 14px; border-radius: 6px; background: #1C2026; transform-origin: 50% 0; }
+.pin-card > .cm-thread { padding: 0; border: 0; }
 
 /* 輸入框固定在最下面，一打開就看得到最新的和要打字的地方 */
 .chat-page { min-height: calc(100dvh - var(--bar-top) - var(--bar-bottom) - 44px); }
