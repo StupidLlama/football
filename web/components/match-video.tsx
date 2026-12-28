@@ -108,7 +108,7 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
           </p>
           {video.status === "processing" && (
             <div className="progress" role="progressbar" aria-valuenow={video.progress} aria-valuemin={0} aria-valuemax={100}>
-              <span style={{ width: `${video.progress}%` }} />
+              <span style={{ transform: `scaleX(${video.progress / 100})` }} />
             </div>
           )}
           {isStalled(video) && (

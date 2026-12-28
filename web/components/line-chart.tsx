@@ -58,7 +58,7 @@ export function LineChart({ xLabels, xShort, xSub, series, min = 1, max = 5, lab
               <g key={s.key}>
                 {pts.length > 1 && (
                   <path d={d} pathLength={1} className="line-draw" fill="none" stroke={s.color} strokeWidth={s.width ?? 2}
-                    strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${si * 0.08}s` }} />
+                    strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${si * 0.05}s` }} />
                 )}
                 {s.values.map((v, i) => v === null ? null : (
                   <circle key={i} cx={x(i)} cy={y(v)} r={hover === i ? 5.5 : 4} fill={s.color} stroke="var(--panel-2)" strokeWidth={2}
@@ -66,7 +66,7 @@ export function LineChart({ xLabels, xShort, xSub, series, min = 1, max = 5, lab
                 ))}
                 {/* 線尾直接標名字（不用只靠顏色分辨） */}
                 <text x={last[0] + 10} y={last[1]} fill="var(--muted)" fontSize={fs} dominantBaseline="middle" className="fade-up"
-                  style={{ animationDelay: `${(0.8 + si * 0.08).toFixed(2)}s` }}>{s.name}</text>
+                  style={{ animationDelay: `${(0.24 + si * 0.08).toFixed(2)}s` }}>{s.name}</text>
               </g>
             );
           })}

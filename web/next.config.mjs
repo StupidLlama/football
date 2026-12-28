@@ -44,6 +44,8 @@ const csp = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // v3.3.2：選單先準備好的頁面留多久。頁面是空的外殼（資料另外讀），留久一點，放著再回來點還是馬上換
+  experimental: { staleTimes: { static: 3600 } },
   async headers() {
     return [{
       source: "/:path*",

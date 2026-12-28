@@ -10,7 +10,11 @@ import { attempt, authMessage, clock, MIN_PASSWORD } from "@/lib/auth-text";
 import { AuthPage } from "@/components/auth-page";
 import { useEmailWait } from "@/components/email-wait";
 import { RobotCheckBox, useRobotCheck } from "@/components/robot-check";
+import { Icon } from "@/components/icons";
 import { ErrorBox } from "@/components/ui";
+
+/** 填對了：框裡右邊浮出一個勾。 */
+const OkMark = ({ on }: { on: boolean }) => <span className={on ? "ok-mark on" : "ok-mark"} aria-hidden="true"><Icon name="check" size={20} width={2.5} /></span>;
 
 export default function LoginPage() {
   const { session, teams } = useAuth();
@@ -78,7 +82,7 @@ export default function LoginPage() {
     <AuthPage title={mode === "login" ? "登入" : "用 Email 註冊"} back="/" backText="回首頁"
       intro={mode === "login" ? "第一次用 Google 登入會自動建立帳號。" : "註冊後到信箱點確認連結，就可以登入。"}>
       {!configured && <ErrorBox text="網站還沒設定 Supabase（web/.env.local）。" />}
-      {error && <ErrorBox text={error} />}
+      {error && <div className="shake"><ErrorBox text={error} /></div>}
       {info && <p className="status ok" role="status">{info}</p>}
       {unconfirmed && (
         <button type="button" className="btn btn-line btn-wide" onClick={resend} disabled={busy || !check.ok || left > 0} style={{ marginBottom: 16 }}>
@@ -94,12 +98,14 @@ export default function LoginPage() {
         <span style={{ flex: 1, height: 1, background: "var(--line)" }} />或用 Email<span style={{ flex: 1, height: 1, background: "var(--line)" }} />
       </div>
       <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <label className="label">Email
+        <label className="label ok-box">Email
           <input className="field" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <OkMark on={/^\S+@\S+\.\S+$/.test(email.trim())} />
         </label>
-        <label className="label">密碼{mode === "signup" && `（至少 ${MIN_PASSWORD} 個字）`}
+        <label className="label ok-box">密碼{mode === "signup" && `（至少 ${MIN_PASSWORD} 個字）`}
           <input className="field" type="password" required minLength={mode === "signup" ? MIN_PASSWORD : undefined}
             autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <OkMark on={mode === "signup" && password.length >= MIN_PASSWORD} />
         </label>
         <RobotCheckBox check={check} />
         <button type="submit" className="btn btn-main" disabled={busy || !configured || !check.ok} style={{ minHeight: 48 }}>

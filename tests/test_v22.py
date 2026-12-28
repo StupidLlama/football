@@ -192,7 +192,7 @@ def test_web_package_is_agpl_and_has_tests():
 
 def test_pages_only_export_page():
     """Next.js 的 page.tsx / layout.tsx 只能 export 預設元件（和 metadata 這類設定），多 export 會 build 失敗。"""
-    allowed = {"metadata", "viewport", "dynamic", "revalidate"}
+    allowed = {"metadata", "viewport", "dynamic", "revalidate", "generateStaticParams"}
     for p in (WEB / "app").rglob("*.tsx"):
         if p.name not in {"page.tsx", "layout.tsx", "not-found.tsx"}:
             continue

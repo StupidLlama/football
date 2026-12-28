@@ -15,6 +15,9 @@ import { CareerPanel } from "@/components/career";
 import { ProgressPanel } from "@/components/progress";
 import { AttendanceRateCard } from "@/components/attendance-rate";
 import { Glide } from "@/components/glide";
+import { Swap } from "@/components/motion";
+
+const TABS = [["ability", "能力分析"], ["pos", "位置"], ["progress", "進步"], ["career", "生涯"], ["match", "比賽數據"]] as const;
 
 export default function ReportPage() {
   const { teamId, playerId } = useParams<{ teamId: string; playerId: string }>();
@@ -73,11 +76,12 @@ export default function ReportPage() {
       </div>
       <div className="tabs many" role="tablist" aria-label="球員報告" style={{ marginTop: 20 }}>
         <Glide />
-        {([["ability", "能力分析"], ["pos", "位置"], ["progress", "進步"], ["career", "生涯"], ["match", "比賽數據"]] as const).map(([k, l]) => (
+        {TABS.map(([k, l]) => (
           <button key={k} type="button" role="tab" className="tabbtn" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
 
+      <Swap at={TABS.findIndex(([k]) => k === tab)}>
       {tab === "ability" && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 16 }}>
           <figure className="panel" style={{ flex: "3 1 340px", minWidth: 0, margin: 0,  }}>
@@ -196,6 +200,7 @@ export default function ReportPage() {
           <div><p style={{ margin: 0, fontWeight: 700 }}>還沒有比賽數據</p><p className="muted" style={{ margin: "4px 0 0" }}>影片分析上線後（v3），跑動距離、傳球、熱區圖會出現在這裡。</p></div>
         </div>
       )}
+      </Swap>
       {msg}
     </>
   );

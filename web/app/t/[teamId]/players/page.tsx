@@ -16,11 +16,14 @@ import { rateTier } from "@/lib/rate-tier";
 import { AnimatedNumber } from "@/components/anim";
 import { diffs, groupAverage, playersAt, positionsWithPlayers } from "@/lib/compare";
 import { Glide } from "@/components/glide";
+import { FlowList, Swap } from "@/components/motion";
 
 type Col = { label: string; val: (p: PlayerView) => number; dec: number };
 
 
 type Tab = "list" | "cards" | "compare";
+
+const TAB_ORDER: Tab[] = ["list", "cards", "compare"];
 
 export default function PlayersPage() {
   const [tab, setTab] = useState<Tab>("list");
@@ -35,7 +38,7 @@ export default function PlayersPage() {
         <button type="button" role="tab" className="tabbtn" aria-selected={tab === "cards"} onClick={() => pick("cards")}>球員卡</button>
         <button type="button" role="tab" className="tabbtn" aria-selected={tab === "compare"} onClick={() => pick("compare")}>比較</button>
       </div>
-      <div key={tab} className="list fade">{tab === "list" ? <Overview /> : tab === "cards" ? <Cards /> : <Compare />}</div>
+      <Swap at={TAB_ORDER.indexOf(tab)} className="list">{tab === "list" ? <Overview /> : tab === "cards" ? <Cards /> : <Compare />}</Swap>
     </>
   );
 }
@@ -132,8 +135,8 @@ function Overview() {
   return (
     <>
       <div className="kpis">
-        <Kpi label="球員數" value={P.length} sub={unrated.length ? `已填能力表（另有 ${unrated.length} 人還沒填）` : "全部都填了能力表"} />
-        <Kpi label="隊伍平均能力" value={fmt(v.teamAvg)} sub="滿分 5" />
+        <Kpi label="球員數" value={<AnimatedNumber value={P.length} digits={0} id={`${teamId} rated`} />} sub={unrated.length ? `已填能力表（另有 ${unrated.length} 人還沒填）` : "全部都填了能力表"} />
+        <Kpi label="隊伍平均能力" value={<AnimatedNumber value={v.teamAvg} id={`${teamId} avg`} />} sub="滿分 5" />
         <Kpi label="最強類別" value={bestCat} sub={`平均 ${fmt(catAvg[bestCat])} 分`} />
         <Kpi label="最多人擅長" value={posCount[topPos] ? topPos : "—"} sub={posCount[topPos] ? `${posCount[topPos]} 人自評擅長` : "還沒有人填擅長位置"} />
       </div>
@@ -183,7 +186,7 @@ function Overview() {
         <p className="panel muted" style={{ margin: 0 }}>沒有符合篩選條件的球員。點上面的位置可以取消篩選。</p>
       ) : (
         <>
-          <div className="tbl" style={{ ["--n" as string]: cols.length, ["--scw" as string]: `${cols.length * 44 + (cols.length - 1) * 4}px` } as CSSProperties}>
+          <FlowList className="tbl" style={{ ["--n" as string]: cols.length, ["--scw" as string]: `${cols.length * 44 + (cols.length - 1) * 4}px` } as CSSProperties}>
             <div className="prow head" aria-hidden="true">
               <span className="c-num" style={hl(key === "num")}>{rankMode ? "名次" : "背號"}</span>
               <span className="c-name" style={hl(key === "name")}>球員</span>
@@ -198,7 +201,7 @@ function Overview() {
               const rk = rankMode ? (dir === "asc" ? rankAsc(sv, allVals) : rank(sv, allVals)) : 0;
               const podium = rankMode && dir === "desc" && rk <= 3;
               return (
-                <button key={p.id} type="button" className="prow" onClick={() => router.push(`/t/${teamId}/players/${p.id}`)}
+                <Link key={p.id} prefetch className="prow" href={`/t/${teamId}/players/${p.id}`}
                   aria-label={`打開${p.name}的球員報告，平均 ${fmt(p.avg)}`}>
                   <span className="c-num">
                     <span className="num" style={{ color: podium ? "var(--text)" : "var(--faint)" }}>
@@ -230,10 +233,10 @@ function Overview() {
                         : <span className="faint" style={{ fontSize: 13 }}>沒有填擅長位置</span>}
                     </span>
                   </span>
-                </button>
+                </Link>
               );
             })}
-          </div>
+          </FlowList>
           <p className="faint" style={{ margin: "8px 0 0", fontSize: 13 }}>
             {cell === "rank" ? "格子裡是隊內名次（1 = 最強），同分同名次，顏色越深名次越前面。"
               : `自評能力 1–5 分，顏色越深分數越高。${rankMode ? "同分同名次。" : ""}`}點任何一列可以打開球員報告。

@@ -32,6 +32,7 @@ export default function PracticePage() {
   const [ym, setYm] = useState(() => ({ year: now.getFullYear(), month: now.getMonth() + 1 }));
   const [selected, setSelected] = useState<string | null>(today);
   const [mode, setMode] = useState<Mode>(null);
+  const first = useRef<string | null>(today);      // 剛打開時選的那一天不用再浮一次
   const modeRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
 
@@ -80,7 +81,7 @@ export default function PracticePage() {
         </div>
       </header>
 
-      <div ref={modeRef}>
+      <div ref={modeRef} key={mode ? `${mode.kind}` : "none"} className={mode ? "rise" : undefined}>
         {mode?.kind === "form" && (
           <PracticeForm key={mode.practice?.id ?? `new-${mode.day}`} teamId={teamId} practice={mode.practice} day={mode.day} lastLocation={lastLocation}
             onSaved={(_id, tail, day) => { goDay(day); done(`${mode.practice ? "已儲存" : "已建立練習"}${tail}`); }}
@@ -103,10 +104,10 @@ export default function PracticePage() {
 
         <div ref={detailRef} className="stack" style={{ gap: 16 }}>
           {selected ? (
-            <PracticeDayPanel teamId={teamId} day={selected} practices={sel?.practices ?? []} matches={sel?.matches ?? []}
+            <div key={selected} className={first.current === selected ? undefined : "rise"}><PracticeDayPanel teamId={teamId} day={selected} practices={sel?.practices ?? []} matches={sel?.matches ?? []}
               canManage={canManage} now={now}
               onEdit={(p) => setMode({ kind: "form", practice: p, day: practiceDay(p) })}
-              onAdd={(day) => setMode({ kind: "form", practice: null, day })} />
+              onAdd={(day) => setMode({ kind: "form", practice: null, day })} /></div>
           ) : (
             <p className="faint">點月曆上的一天，看那天的練習。</p>
           )}

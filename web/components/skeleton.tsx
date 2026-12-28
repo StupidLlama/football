@@ -2,6 +2,7 @@
 // 讀取中的樣子（v3.3）：先畫出版面的輪廓，跟底色一起出現；資料到了內容再浮出來（.fade），不會跳來跳去。
 // 等超過 6 秒會說明還在讀，不讓人猜是不是壞了。閃動在「減少動態效果」時關掉（globals.css）。
 import { useEffect, useState, type CSSProperties } from "react";
+import { useEnterAfter } from "./motion";
 
 function Bone({ w = "100%", h = 16, style }: { w?: number | string; h?: number; style?: CSSProperties }) {
   return <span className="bone" aria-hidden="true" style={{ width: w, height: h, ...style }} />;
@@ -10,6 +11,7 @@ function Bone({ w = "100%", h = 16, style }: { w?: number | string; h?: number; 
 /** 給報讀軟體聽的文字；等太久時大家都看得到。 */
 function Waiting({ text }: { text: string }) {
   const [slow, setSlow] = useState(false);
+  useEnterAfter();
   useEffect(() => { const t = setTimeout(() => setSlow(true), 6000); return () => clearTimeout(t); }, []);
   return <p role="status" className={slow ? "faint" : "sr-only"} style={slow ? { margin: 0, fontSize: 14 } : undefined}>{slow ? `${text}網路有點慢，還在讀，不用重新整理。` : text}</p>;
 }

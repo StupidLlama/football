@@ -232,7 +232,7 @@ export function DriveUpload({ matchId, cloud, active, onStarted, video = null, a
       {file && (step === "sending" || step === "stopped") && (
         <>
           <div className="progress" role="progressbar" aria-label="上傳進度" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-            <span style={{ width: `${percent}%` }} />
+            <span style={{ transform: `scaleX(${percent / 100})` }} />
           </div>
           <div className="chips" style={{ alignItems: "center" }}>
             <span className="num">{step === "sending" ? `上傳中 ${label || "0%"}` : `停在 ${percent}%`}</span>

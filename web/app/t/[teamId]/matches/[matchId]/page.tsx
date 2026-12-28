@@ -17,6 +17,7 @@ import { sortRoster } from "@/lib/roster";
 import { message } from "@/lib/status";
 import { AttendBar, ErrorBox, ResultChip, useNow, useToast } from "@/components/ui";
 import { MatchVideoLink } from "@/components/match-video";
+import { Bump, FlowList } from "@/components/motion";
 
 const BUCKET_LABEL = { in: "出席", out: "請假", pending: "還沒回覆" } as const;
 
@@ -56,7 +57,7 @@ export default function MatchDetailPage() {
 
   if (editing) {
     return (
-      <section className="stack" style={{ gap: 16 }}>
+      <section className="stack rise" style={{ gap: 16 }}>
         <h1 className="hide-sm" style={{ margin: 0, fontSize: 24 }}>編輯比賽</h1>
         <MatchForm teamId={teamId} match={m} onSaved={async () => { setEditing(false); say("已儲存"); await v.reload(); }}
           onCancel={() => setEditing(false)} />
@@ -103,10 +104,10 @@ export default function MatchDetailPage() {
         <div className="stack" style={{ gap: 16 }}>
           {(["in", "out", "pending"] as const).filter((b) => groups[b].length > 0).map((b) => (
             <div key={b} className="stack" style={{ gap: 4 }}>
-              <p className="faint" style={{ margin: 0 }}>{BUCKET_LABEL[b]}（{groups[b].length}）</p>
-              <div className="names">
+              <p className="faint" style={{ margin: 0 }}>{BUCKET_LABEL[b]}（<Bump value={groups[b].length} />）</p>
+              <FlowList className="names">
                 {sortRoster(groups[b]).map((p) => <span key={p.id}><span className="num faint">{p.jersey_number ?? "—"}</span>{p.name}{p.id === myId && <> <span className="role">你</span></>}</span>)}
-              </div>
+              </FlowList>
             </div>
           ))}
         </div>
@@ -121,7 +122,7 @@ export default function MatchDetailPage() {
           </div>
         )}
         {manage && helping && (
-          <div className="fade">
+          <div className="rise">
             {v.players.map((p) => <AnswerRow key={p.id} what="match" id={m.id} playerId={p.id} name={p.name} status={answerOf(v.data.attendance, m.id, p.id)} />)}
           </div>
         )}

@@ -5,10 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { CHAT_POSTS, getLineups, getMessages, markChatRead, subscribeMessages, type LineupRow, type Message } from "@/lib/api";
 import { splitPinned, threadsOf } from "@/lib/chat";
+import { recall, remember } from "@/lib/memo";
 import { chatRead } from "@/lib/optimistic";
 import { useTeamView } from "@/lib/team";
 import { ChatComposer } from "@/components/chat-composer";
 import { ChatMessage } from "@/components/chat-message";
+import { FlowList } from "@/components/motion";
 import { ChatSkeleton } from "@/components/skeleton";
 import { ErrorBox, useNow } from "@/components/ui";
 
@@ -16,7 +18,9 @@ export default function ChatPage() {
   const { teamId } = useParams<{ teamId: string }>();
   const v = useTeamView();
   const now = useNow(30_000);
-  const [messages, setMessages] = useState<Message[] | null>(null);
+  // 剛剛看過：先顯示剛剛的，背後重讀，不用每次都從灰框開始
+  const memo = `chat ${v.me.user_id} ${teamId}`;
+  const [messages, setMessages] = useState<Message[] | null>(() => recall<{ messages: Message[] }>(memo)?.messages ?? null);
   const [error, setError] = useState("");
   const [lineups, setLineups] = useState<LineupRow[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -30,11 +34,11 @@ export default function ChatPage() {
     const mine = ++newest.current;
     try {
       const r = await getMessages(teamId, posts.current);
-      if (mine === newest.current) { setMessages(r.messages); setHasMore(r.hasMore); setError(""); }
+      if (mine === newest.current) { remember(memo, r); setMessages(r.messages); setHasMore(r.hasMore); setError(""); }
     } catch (e) {
       if (mine === newest.current) setError(e instanceof Error ? e.message : String(e));
     }
-  }, [teamId]);
+  }, [teamId, memo]);
 
   const loadOlder = async () => {
     posts.current += CHAT_POSTS;
@@ -74,6 +78,9 @@ export default function ChatPage() {
     void v.reload();
   }, [messages]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** 發出去的那一則先放上畫面，不用等重讀；重讀後換成資料庫的。 */
+  const posted = (m: Message) => { setMessages((all) => (all && !all.some((x) => x.id === m.id) ? [...all, m] : all)); void load(); };
+
   const toggle = (id: string) => setOpen((prev) => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -95,19 +102,19 @@ export default function ChatPage() {
       {/* 斷線一下不要把整頁（和打到一半的字）換掉 */}
       {error && <ErrorBox text={error} onRetry={load} />}
 
-      <ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={lineups} onPosted={load} />
+      <ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={lineups} onPosted={posted} />
 
       {pinned.length > 0 && (
         <div className="sec">
           <h2>置頂</h2>
-          <div className="cm-list">
+          <FlowList className="cm-list">
           {pinned.map((t) => (
             <ChatMessage key={t.post.id} thread={t} teamId={teamId} myUserId={myId} isCoach={v.isCoach}
               speaker={speaker} lineups={lineups} now={now} onChanged={load}
               open={open.has(t.post.id)} onToggleOpen={() => toggle(t.post.id)}
-              reply={<ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={[]} parentId={t.post.id} onPosted={load} />} />
+              reply={<ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={[]} parentId={t.post.id} onPosted={posted} />} />
           ))}
-          </div>
+          </FlowList>
         </div>
       )}
 
@@ -115,14 +122,14 @@ export default function ChatPage() {
         <p className="faint">還沒有人發言，第一句話留給你。</p>
       )}
 
-      <div className="cm-list">
+      <FlowList className="cm-list">
         {others.map((t) => (
           <ChatMessage key={t.post.id} thread={t} teamId={teamId} myUserId={myId} isCoach={v.isCoach}
             speaker={speaker} lineups={lineups} now={now} onChanged={load}
             open={open.has(t.post.id)} onToggleOpen={() => toggle(t.post.id)}
-            reply={<ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={[]} parentId={t.post.id} onPosted={load} />} />
+            reply={<ChatComposer teamId={teamId} isCoach={v.isCoach} lineups={[]} parentId={t.post.id} onPosted={posted} />} />
         ))}
-      </div>
+      </FlowList>
       {hasMore && (
         <button type="button" className="btn btn-line" disabled={older} onClick={loadOlder} style={{ alignSelf: "center" }}>
           {older ? "讀取中…" : "看更早的訊息"}

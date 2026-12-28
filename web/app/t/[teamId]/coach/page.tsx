@@ -23,6 +23,7 @@ import { SeasonPanel } from "@/components/season-panel";
 import { CaptainBadge, dateLabel, ErrorBox, RoleBadge, Soon, useToast } from "@/components/ui";
 import { Select } from "@/components/select";
 import { Glide } from "@/components/glide";
+import { FlowList, Swap } from "@/components/motion";
 
 type Tab = "progress" | "roster" | "members" | "codes" | "season" | "team";
 const TABS: [Tab, string][] = [
@@ -55,12 +56,14 @@ export default function CoachPage() {
         ))}
         {!v.archived && <span className="tabbtn hide-sm" aria-disabled="true" style={{ cursor: "default" }}>排裁判 <Soon /></span>}
       </div>
+      <Swap at={TABS.findIndex(([k]) => k === cur)}>
       {!v.archived && cur === "progress" && <Progress />}
       {!v.archived && cur === "roster" && <Roster />}
       {!v.archived && cur === "members" && <Members isAdmin={isAdmin} />}
       {!v.archived && cur === "codes" && <Codes />}
       {cur === "season" && <SeasonPanel />}
       {!v.archived && cur === "team" && <TeamSettings />}
+      </Swap>
       {/* 網站管理員看得到所有球隊的管理工具，但不一定是這一隊的球隊管理員（例如被取消過）：一樣可以用管理員碼升級 */}
       {!v.isCoach && isAdmin && !v.archived && <Redeem compact />}
       {v.isCoach && !v.archived && (
@@ -152,7 +155,7 @@ function Roster() {
       <p className="faint" style={{ margin: 0, fontSize: 14 }}>
         新增的球員還沒有帳號；他加入球隊後在「找到自己」認領這個名字，你確認後就連起來了。暱稱、位置、慣用腳由球員自己填。
       </p>
-      <div className="tbl" role="table" aria-label="球員名單">
+      <FlowList className="tbl" role="table" aria-label="球員名單">
         {rows.map((p) => (
           <div key={p.id} className="tr" role="row" style={{ gridTemplateColumns: "44px minmax(0, 1fr) 44px" }}>
             <span role="cell" className="num">{p.jersey_number ?? "–"}</span>
@@ -164,7 +167,7 @@ function Roster() {
             <span role="cell"><button type="button" className="btn btn-ico" aria-label={`編輯 ${p.name}`} aria-haspopup="dialog" onClick={(e) => open(p.id, e.currentTarget)}><Icon name="edit" /></button></span>
           </div>
         ))}
-      </div>
+      </FlowList>
       {editing?.id === "new" && (
         <PlayerForm rows={rows} from={editing.from} onCancel={() => setEditing(null)}
           onSave={async (input) => {

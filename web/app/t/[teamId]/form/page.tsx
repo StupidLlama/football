@@ -3,7 +3,7 @@
 // 每改一次就存草稿在這台裝置，關掉再回來會接著填；送出後草稿清掉。目標：手機 3 分鐘內填完。
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { actions } from "@/lib/api";
 import { ABILITIES, POSITIONS, RULES } from "@/lib/config";
 import { read, write } from "@/lib/prefs";
@@ -13,7 +13,9 @@ import { useTeamView } from "@/lib/team";
 import type { PlayerView } from "@/lib/teamview";
 import { fromChoice, PositionPicker, toChoice, WeakFootPicker, type PosChoice } from "@/components/position-picker";
 import { ErrorBox, Radar } from "@/components/ui";
-import { Glide } from "@/components/glide";
+import { Bump, Swap } from "@/components/motion";
+import { burst } from "@/components/motion-kit";
+import { ScoreSlider } from "@/components/score-slider";
 
 const SCALE = ["很弱", "偏弱", "普通", "不錯", "很強"];
 type Draft = { scores: Scores; pos: PosChoice; weak: "" | "left" | "right"; nick: string; msg: string; step: number; savedAt: string };
@@ -72,9 +74,9 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
     loaded.current = true;
   }, [draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const update = (patch: Partial<Draft>) => {
+  const update = ({ scores, ...patch }: Partial<Omit<Draft, "scores">> & { scores?: (cur: Scores) => Scores }) => {
     setD((cur) => {
-      const next = { ...cur, ...patch, savedAt: new Date().toISOString() };
+      const next = { ...cur, ...patch, ...(scores ? { scores: scores(cur.scores) } : {}), savedAt: new Date().toISOString() };
       if (loaded.current) write(draftKey, JSON.stringify(next));
       return next;
     });
@@ -92,7 +94,8 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
     top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  async function submit() {
+  async function submit(e: MouseEvent<HTMLButtonElement>) {
+    const b = e.currentTarget.getBoundingClientRect(), x = e.clientX || b.left + b.width / 2, y = e.clientY || b.top + b.height / 2;
     if (missingCats.length) { setError(`還有 ${ABILITIES.length - answered} 項沒填：${missingCats.map((c) => c.name).join("、")}`); return; }
     setBusy(true); setError("");
     const { good, bad } = fromChoice(d.pos);
@@ -101,7 +104,8 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
     if (r.status === "ok") {
       write(draftKey, null);
       await v.reload();
-      setDone(true);
+      setDone(true); burst(x, y);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } else {
       setError(message(r));
     }
@@ -110,7 +114,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
 
   if (done) {
     return (
-      <div className="panel" style={{ maxWidth: 640, borderTop: "3px solid var(--main)" }}>
+      <div className="panel rise" style={{ maxWidth: 640, borderTop: "3px solid var(--main)" }}>
         <h1 style={{ margin: "0 0 4px", fontSize: 24 }}>送出了，謝謝！</h1>
         <p className="muted" style={{ margin: "0 0 16px" }}>隊友現在看得到你的能力雷達圖和擅長位置。之後有進步，隨時可以回來重填（舊的紀錄會保留）。</p>
         <div className="chips">
@@ -138,10 +142,10 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
       <div style={{ position: "sticky", top: "var(--bar-top)", zIndex: 5, background: "var(--bg)", padding: "8px 0 12px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 6, gap: 8 }}>
           <span><b>第 {d.step + 1} / {steps.length} 步</b>：{steps[d.step]}</span>
-          <span className="faint num">{answered} / {ABILITIES.length} 項</span>
+          <span className="faint num"><Bump value={answered} /> / {ABILITIES.length} 項</span>
         </div>
         <div className="progress" role="progressbar" aria-label="已填幾項" aria-valuemin={0} aria-valuemax={ABILITIES.length} aria-valuenow={answered}>
-          <span style={{ width: `${(answered / ABILITIES.length) * 100}%` }} />
+          <span style={{ transform: `scaleX(${answered / ABILITIES.length})` }} />
         </div>
         <div className="chips" style={{ marginTop: 8, gap: 6 }}>
           {steps.map((s, i) => {
@@ -160,23 +164,12 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
         <section className="panel pad" style={{ flex: "3 1 340px", minWidth: 0 }} aria-label={steps[d.step]}>
-          {cat ? (
+          <Swap at={d.step}>{cat ? (
             <>
               <p className="faint" style={{ margin: "0 0 4px", fontSize: 13 }}>1 {SCALE[0]}・2 {SCALE[1]}・3 {SCALE[2]}・4 {SCALE[3]}・5 {SCALE[4]}</p>
               {cat.abilities.map((a) => (
-                <div key={a.key} className="qrow" role="radiogroup" aria-label={a.label}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
-                    <b style={{ fontSize: 17 }}>{a.label}</b>
-                    <span className="faint" style={{ fontSize: 13 }}>{d.scores[a.key] ? SCALE[d.scores[a.key] - 1] : "還沒選"}</span>
-                  </div>
-                  <div className="scale">
-                    <Glide />
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <button key={n} type="button" role="radio" aria-checked={d.scores[a.key] === n} aria-label={`${a.label} ${n} 分（${SCALE[n - 1]}）`}
-                        onClick={() => update({ scores: { ...d.scores, [a.key]: n } })}>{n}</button>
-                    ))}
-                  </div>
-                </div>
+                <ScoreSlider key={a.key} label={a.label} words={SCALE} value={d.scores[a.key] ?? null}
+                  onChange={(n) => update({ scores: (cur) => ({ ...cur, [a.key]: n }) })} />
               ))}
             </>
           ) : (
@@ -205,7 +198,7 @@ function AbilityForm({ p, teamId }: { p: PlayerView; teamId: string }) {
                 </div>
               )}
             </div>
-          )}
+          )}</Swap>
           {error && <div style={{ marginTop: 12 }}><ErrorBox text={error} /></div>}
           <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
             {d.step > 0 && <button type="button" className="btn btn-line" onClick={() => go(d.step - 1)}>上一步</button>}

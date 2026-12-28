@@ -3,11 +3,12 @@
 import Link from "next/link";
 import type { Todo } from "@/lib/todos";
 import { Icon } from "./icons";
+import { FlowList } from "./motion";
 
 export function TodoList({ todos }: { todos: Todo[] }) {
-  if (!todos.length) return <p className="muted" style={{ margin: 0 }}>都做完了，沒有要處理的事。</p>;
   return (
-    <div className="list">
+    <FlowList className="list">
+      {!todos.length && <p key="none" className="muted" style={{ margin: 0 }}>都做完了，沒有要處理的事。</p>}
       {todos.map((t) => {
         const body = (
           <>
@@ -16,8 +17,8 @@ export function TodoList({ todos }: { todos: Todo[] }) {
             {t.href && <Icon name="next" size={18} />}
           </>
         );
-        return t.href ? <Link key={t.key} className="rowb" href={t.href}>{body}</Link> : <div key={t.key} className="row">{body}</div>;
+        return t.href ? <Link key={t.key} prefetch className="rowb" href={t.href}>{body}</Link> : <div key={t.key} className="row">{body}</div>;
       })}
-    </div>
+    </FlowList>
   );
 }

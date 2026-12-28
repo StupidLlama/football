@@ -1,8 +1,9 @@
 "use client";
 // 發文／回覆的輸入框。主貼文：球員只能發「一般」，球隊管理員可以選類型、附正式陣容；回覆一律「一般」、沒有附件。
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useLeave, useLeaveGuard } from "./back-button";
-import { postMessage, type LineupRow, type MessageKind } from "@/lib/api";
+import { postMessage, type LineupRow, type Message, type MessageKind } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { message } from "@/lib/status";
 import { useTeam } from "@/lib/team";
 import { ErrorBox } from "./ui";
@@ -14,7 +15,8 @@ const MAX = 2000;
 
 export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onCancel, autoFocus }: {
   teamId: string; isCoach: boolean; lineups: LineupRow[]; parentId?: string;
-  onPosted: (id: string) => void; onCancel?: () => void; autoFocus?: boolean;
+  /** 發成功了：m = 剛發的那一則，可以先放上畫面 */
+  onPosted: (m: Message) => void; onCancel?: () => void; autoFocus?: boolean;
 }) {
   const [body, setBody] = useState("");
   const [kind, setKind] = useState<MessageKind>("general");
@@ -22,6 +24,14 @@ export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const isReply = !!parentId;
+  const { userId } = useAuth();
+  // 框跟著字數長高，最多八行左右
+  const area = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto"; el.style.height = `${Math.min(220, el.scrollHeight + 2)}px`;
+  }, [body]);
   const archived = !!useTeam().view?.archived;   // 舊賽季：只能看
   const { leave, dialog } = useLeave(body.trim() !== "", onCancel ?? (() => {}));
   const guard = useLeaveGuard(body.trim() !== "" && !busy);
@@ -35,7 +45,8 @@ export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onC
     setBusy(false);
     if (r.status === "ok" && r.id) {
       setBody(""); setKind("general"); setLineupId("");
-      onPosted(r.id);
+      onPosted({ id: r.id, team_id: teamId, author_id: userId, parent_id: parentId ?? null, kind: isReply ? "general" : kind,
+        body: text, lineup_id: isReply ? null : (lineupId || null), pinned_at: null, edited_at: null, deleted_at: null, created_at: new Date().toISOString() });
     } else {
       setError(message(r));
     }
@@ -62,7 +73,7 @@ export function ChatComposer({ teamId, isCoach, lineups, parentId, onPosted, onC
           ))}
         </div>
       )}
-      <textarea className="field" value={body} onChange={(e) => setBody(e.target.value)} maxLength={MAX} onKeyDown={keys}
+      <textarea ref={area} className="field" value={body} onChange={(e) => setBody(e.target.value)} maxLength={MAX} onKeyDown={keys}
         placeholder={isReply ? "回覆…" : "想跟隊友說什麼？"} autoFocus={autoFocus} rows={isReply ? 2 : 3} />
       {!isReply && isCoach && lineups.length > 0 && (
         <label className="label" style={{ fontSize: 13 }}>附上正式陣容（選填）

@@ -77,8 +77,8 @@ function MyNumbers({ p }: { p: PlayerView }) {
   const best = strengths(p.scores!, v.rated.map((x) => x.scores!), RULES, 1).strong[0];
   return (
     <div className="kpis four">
-      <Kpi label="能力平均" value={<AnimatedNumber value={p.avg} />} sub={<>比隊平均 <AnimatedNumber value={p.avg - v.teamAvg} signed /></>} />
-      <Kpi label="隊內排名" value={rank(p.avg, v.rated.map((x) => x.avg))} sub={`共 ${v.rated.length} 人`} />
+      <Kpi label="能力平均" value={<AnimatedNumber value={p.avg} id={`${p.id} avg`} />} sub={<>比隊平均 <AnimatedNumber value={p.avg - v.teamAvg} signed id={`${p.id} diff`} /></>} />
+      <Kpi label="隊內排名" value={<AnimatedNumber value={rank(p.avg, v.rated.map((x) => x.avg))} digits={0} id={`${p.id} rank`} />} sub={`共 ${v.rated.length} 人`} />
       <Kpi label="推薦位置" value={p.rec[0]} sub="用能力推算" />
       <Kpi label="最強能力" value={best.label} sub={`${best.score} 分`} />
     </div>

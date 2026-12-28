@@ -8,6 +8,7 @@ import { dayLabel, monthGrid, monthLabel, shiftMonth, weekHeader } from "@/lib/c
 import { answerOfPractice, hhmm, practiceCounts, timeRange, titleOf, type DayItems } from "@/lib/practices";
 import { kickoffLabel } from "@/lib/matches";
 import { Icon } from "./icons";
+import { Swap } from "./motion";
 
 type Props = {
   year: number; month: number; today: string; selected: string | null;
@@ -39,7 +40,7 @@ export function PracticeCalendar({ year, month, today, selected, items, attendan
       </div>
       <div className="cal-legend" aria-hidden="true"><span><i className="prac" />練習</span><span><i className="match" />本隊比賽</span></div>
 
-      <div className="cal-week" role="group" aria-label={monthLabel(year, month)}>
+      <Swap at={year * 12 + month}><div className="cal-week" role="group" aria-label={monthLabel(year, month)}>
         {weekHeader().map((w) => <div key={w} className="cal-wd" aria-hidden="true">{w}</div>)}
         {weeks.flat().map((c) => {
           const it = items.get(c.day);
@@ -93,7 +94,7 @@ export function PracticeCalendar({ year, month, today, selected, items, attendan
             </button>
           );
         })}
-      </div>
+      </div></Swap>
     </div>
   );
 }

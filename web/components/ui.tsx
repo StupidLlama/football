@@ -10,6 +10,7 @@ import type { Result } from "@/lib/teamview";
 import type { Ability } from "@/lib/rating";
 import { useInView } from "motion/react";
 import { useTween } from "@/components/anim";
+import { Bump } from "./motion";
 
 export const REPO_URL = "https://github.com/StupidLlama/football";
 
@@ -163,7 +164,7 @@ export function AttendBar({ c }: { c: { in: number; out: number; pending: number
       <div className="attend-bar" role="img" aria-label={`出席 ${c.in}、請假 ${c.out}、還沒回覆 ${c.pending}`}>
         <span style={{ background: "var(--red)", ...to(c.in + c.out) }} /><span style={{ background: "var(--main)", ...to(c.in) }} />
       </div>
-      <p className="faint" style={{ margin: "6px 0 0", fontSize: 13 }}><span style={{ color: "var(--blue)" }}>出席 {c.in}</span> · <span style={{ color: "var(--red)" }}>請假 {c.out}</span> · 還沒回覆 {c.pending}</p>
+      <p className="faint" style={{ margin: "6px 0 0", fontSize: 13 }}><span style={{ color: "var(--blue)" }}>出席 <Bump value={c.in} /></span> · <span style={{ color: "var(--red)" }}>請假 <Bump value={c.out} /></span> · 還沒回覆 <Bump value={c.pending} /></p>
     </div>
   );
 }
@@ -184,10 +185,10 @@ export function Bar({ frac, color = "var(--main)", height = 8, delay = 0 }: { fr
   // v2.11：捲到畫面裡才從 0 長出來
   const ref = useRef<HTMLSpanElement | null>(null);
   const seen = useInView(ref, { once: true });
-  const [f] = useTween([seen ? Math.max(0, Math.min(1, Number.isFinite(frac) ? frac : 0)) : 0], { duration: 650, delay });
+  const f = seen && Number.isFinite(frac) ? Math.max(0, Math.min(1, frac)) : 0;
   return (
     <span ref={ref} className="bar" style={{ height }}>
-      <span style={{ width: `${(f * 100).toFixed(1)}%`, background: color }} />
+      <span style={{ background: color, transform: `translateX(${(100 * f - 100).toFixed(1)}%)`, transitionDelay: `${delay}ms` }} />
     </span>
   );
 }
@@ -198,7 +199,7 @@ export type RadarSeries = { values: number[]; color: string; fill?: string; dash
 
 /** 一條雷達圖的線：進場時從中心長出來，數值改變（換球員、換比較對象）時平滑變形。 */
 function RadarShape({ s, max, delay, seen }: { s: RadarSeries; max: number; delay: number; seen: boolean }) {
-  const values = useTween(seen ? s.values : s.values.map(() => 0), { duration: 750, delay });
+  const values = useTween(seen ? s.values : s.values.map(() => 0), { duration: 420, delay });
   return (
     <polygon points={radarPoints(values, max)} fill={s.fill ?? "none"} stroke={s.color}
       strokeWidth={s.width ?? 0.8} strokeDasharray={s.dashed ? "1.6 1.2" : undefined} strokeLinejoin="round" />
@@ -242,7 +243,7 @@ export function Radar({ abilities, series, max = 5, label, showLabels = true }: 
       ))}
       <path d={spokes} stroke="var(--line-2)" strokeWidth={0.3} />
       {hover !== null && (() => { const [x, y] = axis(hover, 40); return <line x1={50} y1={50} x2={x} y2={y} stroke="var(--main)" strokeWidth={0.5} />; })()}
-      {series.map((s, i) => <RadarShape key={i} s={s} max={max} delay={i * 90} seen={seen} />)}
+      {series.map((s, i) => <RadarShape key={i} s={s} max={max} delay={i * 60} seen={seen} />)}
       {hover !== null && named.map((s, i) => {
         const [x, y] = axis(hover, (40 * Math.max(0, Math.min(s.values[hover] ?? 0, max))) / max);
         return <circle key={i} cx={x} cy={y} r={1.4} fill={s.color} stroke="var(--bg)" strokeWidth={0.4} />;

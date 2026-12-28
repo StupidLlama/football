@@ -15,6 +15,8 @@ import { TodoList } from "@/components/todos";
 import { AddToCalendar } from "@/components/add-to-calendar";
 import { Icon } from "@/components/icons";
 import { AttendBar, Avatar, CaptainBadge, Kpi, ResultChip, useNow } from "@/components/ui";
+import { AnimatedNumber } from "@/components/anim";
+import { Bump } from "@/components/motion";
 
 /** 「今天」「明天」「3 天後」 */
 function inDays(iso: string, now: Date): string {
@@ -108,16 +110,16 @@ export default function TeamHome() {
 
       {(results.length > 0 || rate.due > 0) && (
         <div className="kpis four">
-          <Kpi label="勝-和-負" value={<span className="wdl"><span className="w">{rec.w}</span><i>-</i><span className="d">{rec.d}</span><i>-</i><span className="l">{rec.l}</span></span>} sub={`積分 ${rec.points}`} />
-          <Kpi label={v.isCoach ? "全隊出席率" : "我的出席率"} value={rate.due ? `${Math.round((rate.got / rate.due) * 100)}%` : "—"} />
-          <Kpi label="進球" value={rec.gf} />
-          <Kpi label="失球" value={rec.ga} />
+          <Kpi label="勝-和-負" value={<span className="wdl"><span className="w"><AnimatedNumber value={rec.w} digits={0} id={`${teamId} w`} /></span><i>-</i><span className="d"><AnimatedNumber value={rec.d} digits={0} id={`${teamId} d`} /></span><i>-</i><span className="l"><AnimatedNumber value={rec.l} digits={0} id={`${teamId} l`} /></span></span>} sub={`積分 ${rec.points}`} />
+          <Kpi label={v.isCoach ? "全隊出席率" : "我的出席率"} value={rate.due ? <><AnimatedNumber value={Math.round((rate.got / rate.due) * 100)} digits={0} id={`${teamId} rate`} />%</> : "—"} />
+          <Kpi label="進球" value={<AnimatedNumber value={rec.gf} digits={0} id={`${teamId} gf`} />} />
+          <Kpi label="失球" value={<AnimatedNumber value={rec.ga} digits={0} id={`${teamId} ga`} />} />
         </div>
       )}
 
       <div className="grid2">
         <section className="sec" aria-labelledby="todo-h">
-          <div className="sec-head"><h2 id="todo-h">待辦</h2>{todos.length > 0 && <span className="faint">{todos.length} 件</span>}</div>
+          <div className="sec-head"><h2 id="todo-h">待辦</h2>{todos.length > 0 && <span className="faint"><Bump value={todos.length} /> 件</span>}</div>
           <TodoList todos={todos} />
         </section>
         <section className="sec" aria-labelledby="res-h">
@@ -171,7 +173,7 @@ export default function TeamHome() {
         {roster.length === 0 && <p className="muted" style={{ margin: 0 }}>名單上還沒有人。隊友加入後選「申請新增名字」，球隊管理員確認就會出現在這裡。</p>}
         <div className="mates">
           {roster.map((p) => (
-            <Link key={p.id} className="mate" href={`${base}/players/${p.id}`} aria-label={`打開${p.name}的球員報告`}>
+            <Link key={p.id} prefetch className="mate" href={`${base}/players/${p.id}`} aria-label={`打開${p.name}的球員報告`}>
               <Avatar size={44} />
               <span className="grow">
                 <b>{p.name} <CaptainBadge badge={p.badge} /></b>

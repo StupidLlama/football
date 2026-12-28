@@ -42,7 +42,7 @@ infra/charts/              style.py 深色配色、radar.py（Plotly 雷達圖�
 infra/ui/                  theme.py（CSS、圖例）、common.py（共用）、pages/（home 首頁、overview 能力總覽、player、compare、leaderboard、lineup、matches、coach 教練專區）
 web/                       v2.2 Next.js 網站（Tools shell，TypeScript）：瀏覽器直接連 Supabase（supabase-js），動作呼叫資料庫函式
   app/                     頁面：首頁、login、join、teams（選球隊）、settings、t/[teamId]/（我的、home、players、players/[playerId]、form 能力表、claim、coach 管理專區、lineup/matches/practice 即將推出）；v2.2.1：consent（同意頁）、privacy、terms、contact、api/contact/route.ts（伺服器端，轉發到 Discord）；v2.9：feedback（我的回饋、回饋管理）
-  components/              共用元件：ui.tsx（雷達圖＋滑鼠移上去顯示分數、標籤、KPI、提示訊息、頁尾）、anim.tsx（useTween、AnimatedNumber：圖表動畫，尊重「減少動態效果」）、line-chart.tsx（生涯趨勢折線圖）、career.tsx（球員報告的生涯分頁）、shell.tsx（側邊欄）、feedback.tsx（v2.9 右下角回饋按鈕、回饋表單、側邊欄數字）、add-to-calendar.tsx（.ics 下載）、guard.tsx（RequireLogin：要登入＋同意最新政策）、doc.tsx（政策頁版面）、position-picker.tsx…
+  components/              共用元件：motion-kit.ts、motion.tsx（v3.3.2 共用動畫）、score-slider.tsx（能力表滑桿）、team-layout.tsx（球隊頁外層）、ui.tsx（雷達圖＋滑鼠移上去顯示分數、標籤、KPI、提示訊息、頁尾）、anim.tsx（useTween、AnimatedNumber：圖表動畫，尊重「減少動態效果」）、line-chart.tsx（生涯趨勢折線圖）、career.tsx（球員報告的生涯分頁）、shell.tsx（側邊欄）、feedback.tsx（v2.9 右下角回饋按鈕、回饋表單、側邊欄數字）、add-to-calendar.tsx（.ics 下載）、guard.tsx（RequireLogin：要登入＋同意最新政策）、doc.tsx（政策頁版面）、position-picker.tsx…
   lib/                     calendar.ts、practices.ts、practice-import.ts（v2.7 練習月曆、固定練習展開、AI 匯入的指令與解析）、rating.ts（= domain/rating.py 的 TS 版，純計算）、teamview.ts、todos.ts、positions.ts、career.ts（生涯時間線）、compare.ts（同位置平均、進步退步）、anim.ts（緩動、插值）、roster.ts（名單檢查：背號、隊長不重複）、progress.ts（v2.8 賽季進步：每季取最後一份、進退步、全隊排行）、attendance-rate.ts（出席率：比賽／練習分開，請假不算分母，沒回覆算沒到）、seasons.ts（同一個 lineage 的賽季分組）、feedback.ts（v2.9 裝置名稱、回饋狀態、未讀回覆）、ics.ts（v2.9 加到日曆）、browser-notice.ts（v2.9 不是 iOS Safari 時的提醒）（純計算）；api.ts（所有 Supabase 查詢與 rpc）、policies.ts（POLICY_VERSION、網站管理員、資料存放地區）、status.ts（狀態訊息，跟 backend/accounts.py 一樣）、auth.tsx、team.tsx
   lib/config.json          由 config/settings.toml 產生：py web/scripts/sync_config.py（不要手改）
   tests/                   node --test 的計算測試（npm test）
@@ -52,7 +52,7 @@ config/settings.toml       能力分類、表單欄位、位置適合度權重�
 config/formations.toml     11 人制、8 人制陣型（位置、座標）
 config/performance.toml    比賽表現評分的維度與各位置權重（v4 才用）
 analysis/                  v3.0 run_job.py（Colab 跑品質檢查＋v3.1 追蹤、回報網站）、eval_tracking.py（v3.1 跟 MOT 標準答案打分數）、follow_eval.py（v3.2 新舊編號比一比）、potato_v3.ipynb（Colab 筆記本，進 repo 前清掉輸出）＋ import_match_csv.py
-tests/                     test_architecture.py（分層規則）、test_layers.py、test_lineup_ranking.py、test_v13.py、test_v14.py、test_v20.py、test_v21.py、test_v22.py（網站和資料庫對得起來）、test_v221.py（政策、同意、刪帳號、安全標頭）、test_v23.py（生涯、雷達切換、同位置比較、動畫）
+tests/                     test_architecture.py（分層規則）、test_layers.py、test_lineup_ranking.py、test_v13.py、test_v14.py、test_v20.py、test_v21.py、test_v22.py（網站和資料庫對得起來）、test_v221.py（政策、同意、刪帳號、安全標頭）、test_v23.py（生涯、雷達切換、同位置比較、動畫）、test_v332_motion.py（換頁速度、共用動畫）
 docs/PROJECT_PLAN.md       軟工專題規劃
 docs/SPEC.md               產品規格與版本規劃
 docs/V2_SETUP.md           v2 上線步驟（建表、權限測試、匯入、啟動後端）
@@ -96,6 +96,8 @@ docs/HANDOFF.md            交接說明：上一版做了什麼、下一版要�
 - Logo：`components/ui.tsx` 的 `Logo`（`text` = 加「FOOTBALL ANALYSIS Potato」字樣）；球的圖是 `web/public/logo.png`（使用者提供的透明 PNG），favicon 是同一顆球裁緊的 `app/icon.png`（96×96，v3.2.2 起）。不畫手繪／插畫風元素。
 - **加到手機主畫面（v2.11.2）**：`app/manifest.ts`（產生 `/manifest.webmanifest`）、圖示 `public/icon-192.png`／`icon-512.png`／`icon-maskable-512.png`、iPhone 圖示 `app/apple-icon.png`（都從使用者的 Logo 原檔做，深色底）。教學視窗 `components/install-guide.tsx`（步驟和判斷在 `lib/install-guide.ts`）：側邊欄和設定頁有按鈕；第一次用手機登入自動跳一次（`fap.installGuideSeen`），有「有新功能」或瀏覽器提醒要跳時先讓它們。不做離線（v3.3 有一個只用來播 Drive 影片的 service worker）。
 - **側邊欄自己捲動（v2.11.3）**：`.sidebar` 固定 `100dvh` 高、`overflow-y: auto`、`overscroll-behavior: contain`；手機抽屜打開時 `shell.tsx` 會鎖住 `body` 捲動。側邊欄加東西不用擔心太長。
+- **共用的動畫零件（v3.3.2）**在 `components/motion-kit.ts`（不綁 React）和 `components/motion.tsx`，`app/providers.tsx` 的 `<Motions />` 整站生效：換頁的灰框和淡入、按鈕彈一下、`<details>` 平順展開。頁面自己要接的：會變長變短的清單用 `FlowList`（每列要有 key）、分頁內容用 `Swap`、會變的人數用 `Bump`、數字用 `AnimatedNumber` 並給 `id`（回到同一頁不重跑）。讀取中的畫面一定要用 `skeleton.tsx`（換成內容時才會接著淡入）。底框滑動用 `slidingBox`（三片拼成、只動 transform），不要改回 `clip-path`。
+- **換頁要馬上有反應（v3.3.2）**：`/t/[teamId]` 底下是靜態的空外殼，每一層 `[參數]` 資料夾的 `layout.tsx` 都要有 `generateStaticParams`（`tests/test_v332_motion.py` 會檢查），頁面不能在伺服器讀資料；選單和清單的連結加 `prefetch`。看過的球隊和聊天室記在 `lib/memo.ts`（只在記憶體，鑰匙要包含 userId，登出時 `forgetAll()`）。
 - **動畫**：按下去 160ms、換選項 240ms、移動位置 280ms；只動 transform／translate／scale／opacity／clip-path，不動大小和位置，選到的框不能變大變小。圖表用 `components/anim.tsx` 的 `useTween`，捲到才播用 Motion 的 `useInView(ref, { once: true })`（`Bar`、`Radar` 的寫法）；其他動畫用 Motion（`motion/react`）。整站包在 `app/providers.tsx` 的 `<MotionConfig reducedMotion="user">` 裡，**Motion 只動 transform（x、y、scale、rotate）**，這樣「減少動態效果」才會關掉（`cx`、`cy` 這類屬性動畫不會被關）。CSS 動畫一樣要加進 `@media (prefers-reduced-motion: reduce)`。
 
 ## 常用指令（Windows，用 `py`，不是 `python`）

@@ -14,6 +14,7 @@ import { Icon } from "@/components/icons";
 import { SwipeAnswer } from "@/components/swipe-answer";
 import { ResultChip, useNow, useToast } from "@/components/ui";
 import { latestVideo, videoLabel } from "@/lib/video";
+import { FlowList } from "@/components/motion";
 
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -28,6 +29,8 @@ export default function MatchesPage() {
   const save = useAnswer("match");
   const now = useNow();
   const [tab, setTab] = useState<Tab>("upcoming");
+  const [dir, setDir] = useState("");
+  const go = (t: Tab) => { if (t !== tab) { setDir(t === "done" ? "in-r" : "in-l"); setTab(t); } };
   const [creating, setCreating] = useState(false);
 
   const { upcoming, done } = splitGames(v.data.matches, now);
@@ -52,9 +55,9 @@ export default function MatchesPage() {
       </header>
 
       {creating && (
-        <MatchForm teamId={teamId} match={null}
+        <div className="rise"><MatchForm teamId={teamId} match={null}
           onSaved={(id) => { setCreating(false); say("已建立比賽"); v.reload(); router.push(`/t/${teamId}/matches/${id}`); }}
-          onCancel={() => setCreating(false)} />
+          onCancel={() => setCreating(false)} /></div>
       )}
 
       {manage && importable.length > 0 && (
@@ -81,19 +84,19 @@ export default function MatchesPage() {
 
       <div role="radiogroup" aria-label="比賽狀態" className="seg">
         <Glide />
-        <button type="button" role="radio" aria-checked={tab === "upcoming"} onClick={() => setTab("upcoming")}>接下來（{upcoming.length}）</button>
-        <button type="button" role="radio" aria-checked={tab === "done"} onClick={() => setTab("done")}>已結束（{done.length}）</button>
+        <button type="button" role="radio" aria-checked={tab === "upcoming"} onClick={() => go("upcoming")}>接下來（{upcoming.length}）</button>
+        <button type="button" role="radio" aria-checked={tab === "done"} onClick={() => go("done")}>已結束（{done.length}）</button>
       </div>
 
       {list.length === 0 && <p className="muted" style={{ margin: 0 }}>{tab === "upcoming" ? "目前沒有排定的比賽。" : "還沒有比賽結束。"}</p>}
 
-      <div key={tab} className="list fade">
+      <FlowList key={tab} className={`list ${dir}`}>
         {list.map((m) => {
           const mine = myId ? answerOf(v.data.attendance, m.id, myId) : null;
           const d = new Date(m.kickoff), res = resultOf(m), c = countsFor(v.data.attendance, m.id, v.players.length), open = tab === "upcoming" && !!myId && !v.archived && !isLocked(m, now);
           const video = tab === "done" ? videoLabel(latestVideo(v.data.videos, m.id)) : "";
           const row = (
-            <Link className="rowb" href={`/t/${teamId}/matches/${m.id}`} draggable={false}>
+            <Link className="rowb" prefetch href={`/t/${teamId}/matches/${m.id}`} draggable={false}>
               <span className="when"><b>{pad(d.getMonth() + 1)}/{pad(d.getDate())}</b>週{WEEK[d.getDay()]} {pad(d.getHours())}:{pad(d.getMinutes())}</span>
               <span className="grow"><b style={{ fontSize: 17 }}>vs {m.opponent}</b>
                 <span className="faint" style={{ fontSize: 14 }}>{[m.location, m.jersey && `球衣 ${m.jersey}`, `${m.size} 人制`, video].filter(Boolean).join(" · ")}</span>
@@ -112,7 +115,7 @@ export default function MatchesPage() {
             ? <SwipeAnswer key={m.id} label={`vs ${m.opponent}`} answer={mine} onAnswer={(next) => onAnswer(m.id, next)}>{row}</SwipeAnswer>
             : <div key={m.id}>{row}</div>;
         })}
-      </div>
+      </FlowList>
       {tab === "upcoming" && myId && !v.archived && list.length > 0 && <p className="faint touch-only" style={{ margin: 0, fontSize: 14 }}>往左滑一場比賽，可以直接回覆。</p>}
     </section>
   );

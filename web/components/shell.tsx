@@ -8,6 +8,8 @@ import { groupSeasons } from "@/lib/seasons";
 import { useTeam } from "@/lib/team";
 import type { TeamView } from "@/lib/teamview";
 import { Caret, Icon, type IconName } from "./icons";
+import { PullRefresh } from "./motion";
+import { slidingBox } from "./motion-kit";
 import { TeamSkeleton } from "./skeleton";
 import { ErrorBox, Footer, Logo, RoleBadge, Soon } from "./ui";
 import { UpdateDot, UpdatePopup } from "./updates";
@@ -42,15 +44,14 @@ function Menu({ teamId, items, path, onGo }: { teamId: string; items: NavItem[];
   const { signOut } = useAuth();
   const router = useRouter();
   const box = useRef<HTMLDivElement | null>(null);
-  const mark = useRef<HTMLSpanElement | null>(null);
+  const box3 = useRef<ReturnType<typeof slidingBox> | null>(null);
   const place = (el: HTMLElement | null, slide: boolean) => {
-    const m = mark.current, b = box.current;
-    if (!m || !b) return;
-    if (!el) { m.style.visibility = "hidden"; return; }
-    if (!slide || m.style.visibility === "hidden") { m.style.transition = "none"; requestAnimationFrame(() => { m.style.transition = ""; }); }
-    m.style.visibility = "visible";
-    m.style.height = `${el.offsetHeight}px`;
-    m.style.transform = `translateY(${el.getBoundingClientRect().top - b.getBoundingClientRect().top}px)`;
+    const b = box.current;
+    if (!b) return;
+    box3.current ??= slidingBox([...b.querySelectorAll<HTMLElement>(".side-mark")], true, 240);
+    if (!el || !el.offsetHeight) { box3.current.hide(); return; }
+    const top = el.getBoundingClientRect().top - b.getBoundingClientRect().top;
+    box3.current.put({ from: top, to: top + el.offsetHeight, cross: 0, size: b.offsetWidth }, slide);
   };
   const first = useRef(true);
   useLayoutEffect(() => {
@@ -65,10 +66,10 @@ function Menu({ teamId, items, path, onGo }: { teamId: string; items: NavItem[];
   };
   return (
     <div ref={box} className="side-nav" onClick={onClick}>
-      <span ref={mark} className="side-mark" aria-hidden="true" style={{ visibility: "hidden" }} />
+      <span className="side-mark a" aria-hidden="true" /><span className="side-mark m" aria-hidden="true" /><span className="side-mark b" aria-hidden="true" />
       <nav aria-label="球隊功能" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         {items.map((n) => (
-          <Link key={n.href} href={n.href} className="side-item" aria-current={isOn(n, path) ? "page" : undefined}>
+          <Link key={n.href} href={n.href} prefetch className="side-item" aria-current={isOn(n, path) ? "page" : undefined}>
             <Icon name={n.icon} />
             <span style={{ flex: 1 }}>{n.label}</span>
             {n.soon && <Soon text={n.soon} />}
@@ -148,7 +149,7 @@ function BottomBar({ items, path }: { items: NavItem[]; path: string }) {
       {([["home", "首頁"], ["matches", "比賽"], ["chat", "聊天"], ["me", "我的"]] as const).map(([icon, label]) => {
         const n = pick(icon);
         return (
-          <Link key={icon} href={n.href} aria-current={isOn(n, path) ? "page" : undefined}>
+          <Link key={icon} href={n.href} prefetch aria-current={isOn(n, path) ? "page" : undefined}>
             <span className="bi"><Icon name={icon} size={22} />{!!n.badge && <span className="badge" aria-label={`${n.badge} 則新的`}>{n.badge > 99 ? "99+" : n.badge}</span>}</span>
             {label}
           </Link>
@@ -178,6 +179,9 @@ const TITLES: [RegExp, string][] = [
   [/\/claim$/, "找到自己"], [/\/coach$/, "管理專區"], [/\/lineup$/, "組隊"], [/\/matches\/[^/]+$/, "比賽詳情"],
   [/\/matches$/, "比賽"], [/\/analyse$/, "影片分析"], [/\/chat$/, "聊天室"], [/\/practice$/, "練習"],
 ];
+
+/** 手機可以往下拉重新整理的頁面（不含正在填表單、排陣容、打字的頁面）。 */
+const PULL = /^\/t\/[^/]+(\/(home|matches|players|practice))?$/;
 
 export function TeamShell({ teamId, children }: { teamId: string; children: ReactNode }) {
   const { view, loading, error, missing, reload } = useTeam();
@@ -209,6 +213,18 @@ export function TeamShell({ teamId, children }: { teamId: string; children: Reac
     if (missing) { auth.reload(); router.replace("/teams"); }
   }, [missing]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 每一頁先準備好：手機的選單平常收著，裡面的連結不會自己準備，所以在這裡一起做。電腦有側邊欄，連結自己會做。
+  const ready = !!view;
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => {
+      const full = { kind: "full" } as Parameters<typeof router.prefetch>[1];
+      for (const p of ["", "/home", "/players", "/form", "/lineup", "/matches", "/analyse", "/chat", "/practice", "/coach"]) router.prefetch(`/t/${teamId}${p}`, full);
+      for (const p of [`/settings?team=${teamId}`, "/updates", "/feedback", "/teams"]) router.prefetch(p, full);
+    }, 600);
+    return () => clearTimeout(t);
+  }, [ready, teamId, router]);
+
   if (error) return <div className="narrow"><ErrorBox text={error} onRetry={reload} /></div>;
   if (loading || !view) return <TeamSkeleton />;
 
@@ -233,7 +249,8 @@ export function TeamShell({ teamId, children }: { teamId: string; children: Reac
           <Menu teamId={teamId} items={items} path={path} />
         </aside>
         <main className="main">
-          <div key={path} className="fade">
+          <div key={path} className="page-in" data-split="">
+            {PULL.test(path) && <PullRefresh onRefresh={reload} />}
             {view.archived && <ArchivedBanner teamId={teamId} />}
             {children}
           </div>
