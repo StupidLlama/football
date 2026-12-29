@@ -16,7 +16,7 @@ import { driveVideoUrl } from "@/lib/drive-video";
 import { camAt, camPath, panOf, WIDE } from "@/lib/follow-cam";
 import { gapOf, toPlayed, toResult } from "@/lib/film-time";
 import { findSides, STEP, type Spot } from "@/lib/heatmap";
-import { dotsAt, matchRate, footAt, PathReader, pathTeams, recent, sideRoles, smoothLine, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
+import { dotsAt, lostSpots, matchRate, footAt, PathReader, pathTeams, recent, sideRoles, smoothLine, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
 import { CODES, findRoles, isOfficial, OFFICIAL, PLAYER, readMarks, sidesFromKeepers, type Chosen, type Marks } from "@/lib/match-roles";
 import { justReached, nextUnsure, stillNear, unsureSpots, type Unsure } from "@/lib/unsure";
 import { readNumber, shirtNumbers, trackName } from "@/lib/shirt-number";
@@ -28,7 +28,7 @@ import { findStops, STOP_TEXT, stopAt } from "@/lib/stoppage";
 import { useTeamView } from "@/lib/team";
 import { teamPaints, type Shirts } from "@/lib/team-color";
 import { clock, isOpponent, maySaveStill, noResultText, notPlayer, type HintQuestion, type Look, type MatchVideo, type OurSide, type VideoTrack } from "@/lib/video";
-import { CloseView, Divider } from "./film-tools";
+import { bodyOutline, CloseView, Divider } from "./film-tools";
 import { HeatMap, type Person } from "./heat-map";
 import { keyOf, MatchEvents, useAnswers } from "./match-events";
 import { FadingTrail, LivePitch, type PassLine } from "./live-pitch";
@@ -550,6 +550,22 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
     if (!r || time < r[0] - 1) { rerun.current = null; return; }
     if (time >= r[1]) { rerun.current = null; video.current?.pause(); }
   }, [time]);
+  /** AI 跟丟的地方：還在場上、比賽沒停，球員不見了。一次看一個。 */
+  const lostList = useMemo(() => (live && paths && fit ? lostSpots(paths, tracks, length).filter((x) => {
+    const f = footAt(x.path, x.t), at = f && toPitch(fit.camera, f.u, f.v), team = teamAt(x.no, x.t);
+    return at !== null && at[0] > 2 && at[0] < size.length - 2 && at[1] > 2 && at[1] < size.width - 2 && team !== "other" && team !== "referee" && !(skipStops && stopAt(stops, x.t));
+  }) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [live, paths, fit, tracks, length, size, keepers, teamOf, crew, our, skipStops, stops]);
+  const shownLost = useRef(-1);
+  const seeLost = () => {
+    const i = shownLost.current, near = i >= 0 && lostList[i] && Math.abs(time - lostList[i].t) < 4;
+    const next = near ? (i + 1) % lostList.length : Math.max(0, lostList.findIndex((x) => x.t > time));
+    const x = lostList[next];
+    shownLost.current = next;
+    replay(x.no, x.t);
+    say(`第 ${next + 1} 個：${clock(x.t)} 跟丟編號 ${x.no}`);
+  };
   const lookAt = (x: Unsure) => { showAt(x.no, x.t); setNaming(x.how === "two"); setAlertId(x.id); onAsk(x.how === "ask" ? x.id : null); };
   const seen = useRef(look);
   useEffect(() => {      // 下面的清單按「到影片上看」
@@ -661,6 +677,13 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   };
   /** 停下來看一個人：影片上其他地方變暗，他身上圈起來。 */
   const around = (d: Dot) => { const x = d.u * 1000, y = (d.v - d.h / 2) * H, a = d.h * H * 0.6, b = d.h * H * 0.75; return `M${x - a} ${y}a${a} ${b} 0 1 0 ${2 * a} 0a${a} ${b} 0 1 0 ${-2 * a} 0Z`; };
+  /** 沿著身體描邊；看不出人形（太小、跟地板同色）就退回橢圓。 */
+  const outline = (d: Dot) => {
+    const el = video.current, body = el && bodyOutline(el, d.u, d.v - d.h / 2, d.h);
+    if (!el || !body) return <path key={d.no} d={around(d)} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={3} vectorEffect="non-scaling-stroke" />;
+    return <image key={d.no} href={body.canvas.toDataURL()} x={(body.x / el.videoWidth) * 1000} y={(body.y / el.videoHeight) * H}
+                  width={(body.width / el.videoWidth) * 1000} height={(body.height / el.videoHeight) * H} preserveAspectRatio="none" />;
+  };
   const lines = useMemo(() => (fit ? gridOnFrame(fit, H) : ""), [fit, H]);
   // ---- 球在誰腳下（看不到球的時候，特寫就看他） ----
   const holder = ball && !ball.px && ball.no !== undefined ? dots.find((d) => d.no === ball.no) ?? null : null;
@@ -690,7 +713,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   const whoText = selected === null ? null : <>{trackName(selected, backs)} · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? `${teamName(sel)}${mine && !isOfficial(mine) && mine !== "GK" && mine !== PLAYER ? ` · ${mine}` : (!mine || mine === PLAYER) && guess && !sel.keeper && sel.team !== "referee" && sel.team !== "other" ? ` · ${guess}（猜的）` : ""}${sel.unseen ? "，這一刻被前面的人擋住" : ""}` : "這一刻看不到"}</>;
   // 放得下兩格又沒點人：第二格看最近控球的人
   const lastNo = two && selected === null ? play?.holds.filter((h) => h.from <= time && dots.some((d) => d.no === h.no)).at(-1)?.no ?? null : selected, last = lastNo === null ? null : dots.find((d) => d.no === lastNo) ?? null;
-  const manView = { who: `no${lastNo}`, at: last && { u: last.u, v: last.v - last.h / 2 }, tall: last ? last.h * 2 : undefined, ring: false,
+  const manView = { who: `no${lastNo}`, at: last && { u: last.u, v: last.v - last.h / 2 }, tall: last ? last.h * 2 : undefined, ring: false, box: true,
     caption: selected !== null ? whoText : lastNo === null ? "點球場圖上的人，這裡就看他" : `${playerOf(lastNo)?.name ?? trackName(lastNo, backs)} · ${owner?.no === lastNo ? "控球中" : "剛剛控球"}` };
   const lastSeen = play?.flights.filter((f) => f.to <= time).at(-1)?.spots.at(-1);
   const ballView = { who: "ball", was: lastSeen, at: ball?.px ?? (shown.ring ? { u: middle("u"), v: middle("v") } : holder && { u: holder.u, v: holder.v - holder.h * 0.2 }), tall: two ? 0.06 * aspect : undefined, ring: Boolean(ball?.px) && ball?.how !== "stay",
@@ -843,7 +866,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
               <svg viewBox={`0 0 1000 ${H}`} className="frame-svg" aria-hidden>
                 {grid && <path d={lines} fill="none" stroke="#FFFFFF" strokeOpacity={0.5} strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />}
                 {target && <path d={`M0 0H1000V${H}H0Z ${around(target)}`} fill="#000" fillOpacity={0.55} fillRule="evenodd" />}
-                {target && <path d={around(target)} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={3} vectorEffect="non-scaling-stroke" />}
+                {target && outline(target)}
                 {tags && dots.map((d) => (
                   <g key={d.no} transform={`translate(${d.u * 1000} ${d.v * H})`}>
                     <ellipse rx={d.h * H * 0.32} ry={d.h * H * 0.12} fill="none" stroke={d.no === selected ? "#FFFFFF" : paints[d.team].line}
@@ -851,9 +874,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
                     {(d.no === selected || d.keeper || d.assistant || d.team === "referee") && <text className="num" y={-d.h * H - 4} textAnchor="middle" fontSize={16 / Math.sqrt(wide)} fill="#FFFFFF" stroke="#0A0B0D" strokeWidth="3" paintOrder="stroke">{labelOf(d)}</text>}
                   </g>
                 ))}
-                {marked && time >= marked.from - 1 && time <= marked.to + 1 && dots.filter((d) => marked.nos.includes(d.no)).map((d) => (
-                  <path key={d.no} d={around(d)} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={3} vectorEffect="non-scaling-stroke" />
-                ))}
+                {marked && time >= marked.from - 1 && time <= marked.to + 1 && dots.filter((d) => marked.nos.includes(d.no)).map(outline)}
                 {lens && <circle cx={aim.u * 1000} cy={aim.v * H} r={12} fill="none" stroke="#FFFFFF" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
                 <FadingTrail lines={onFilm} color="var(--acc)" width={3} y={(v) => (v * H) / 1000} />
                 {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={2} strokeDasharray={ball.how !== "seen" ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />}
@@ -875,12 +896,13 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
             {wait}
             {pans && <div className="screen-bar">
               <input type="range" min={0} max={1} step={0.01} value={view16} aria-label="左右看" onChange={(e) => setPan(Number(e.target.value))} style={{ "--thumb": `${100 / wide}%` } as CSSProperties} />
-              {pan !== null && <button type="button" className="btn btn-main btn-sm" onClick={() => setPan(null)}>跟著比賽</button>}
             </div>}
             </div>
             <div className="film-bar">
               {controls}
               <div className="film-keys" role="group" aria-label="看影片的工具">
+                {pan !== null && <button type="button" className="on" onClick={() => setPan(null)}>跟著比賽</button>}
+                {manage && lostList.length > 0 && <button type="button" title="播放 AI 跟丟一個人的那幾秒" onClick={seeLost}>看跟丟的（{lostList.length}）</button>}
                 <button type="button" className={grid ? "on" : ""} aria-pressed={grid} onClick={() => setGrid(!grid)}>格線</button>
                 <button type="button" className={solid ? "on" : ""} aria-pressed={solid} onClick={() => setSolid(!solid)}>3D</button>
                 {stops.length > 0 && <button type="button" className={skipStops ? "on" : ""} aria-pressed={skipStops} title="受傷、慶祝、球出界的時間：播放時跳過，也不算進分析" onClick={() => setSkipStops(!skipStops)}>跳過暫停</button>}

@@ -2,9 +2,32 @@
 // v3.4 看影片用的工具（Evan 2026-12-29）：特寫（球、點到的人、放大鏡指的地方）、影片和球場圖中間可以拖的分隔線。
 // 畫面都從瀏覽器裡的影片即時畫，不存、不上傳。
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { outlineOf } from "../lib/silhouette.ts";
 
 const DARK = "#0A0B0D";
 const between = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+// ---------- 沿著身體描邊 ----------
+
+const BW = 64, BH = 100;
+
+/** 從現在這一格影片切出他（中心 u, v、身高 h，都是畫面的幾分之幾），回傳重要顏色的描邊和它在影片上的位置（像素）。看不出人形是 null。 */
+export function bodyOutline(el: HTMLVideoElement, u: number, v: number, h: number) {
+  const vw = el.videoWidth, vh = el.videoHeight, height = h * vh * 1.25, width = h * vh * 0.8, x = u * vw - width / 2, y = v * vh - height / 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = BW; canvas.height = BH;
+  const c = canvas.getContext("2d", { willReadFrequently: true });
+  if (!c || !vw) return null;
+  c.drawImage(el, x, y, width, height, 0, 0, BW, BH);
+  const on = outlineOf(c.getImageData(0, 0, BW, BH).data, BW, BH);
+  if (!on.includes(1)) return null;
+  const line = c.createImageData(BW, BH);
+  on.forEach((dot, i) => { if (dot) line.data[i * 4 + 3] = 255; });
+  c.putImageData(line, 0, 0);
+  c.globalCompositeOperation = "source-in";
+  c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--acc"); c.fillRect(0, 0, BW, BH);
+  return { canvas, x, y, width, height };
+}
 
 // ---------- 特寫：平常跟著球；點了人就看他；開著放大鏡就看滑鼠指的地方 ----------
 
@@ -12,8 +35,8 @@ const TALL = 0.035;       // 平常看多高（畫面寬度的幾分之幾）：
 const ZOOMS = [0.5, 1, 1.5, 2.5];
 
 /** who = 現在看的是誰（換了就忘掉上一個最後在哪）；at = 看畫面上哪裡，看不到是 null（was = 那就看最後在哪）；tall = 看多高（畫面高度的幾分之幾）。 */
-export function CloseView({ video, who, at, was, tall, ring, caption, time, tick }: {
-  video: RefObject<HTMLVideoElement | null>; who: string; at: { u: number; v: number } | null; was?: { u: number; v: number }; tall?: number; ring: boolean; caption: ReactNode; time: number; tick: number;
+export function CloseView({ video, who, at, was, tall, ring, box, caption, time, tick }: {
+  video: RefObject<HTMLVideoElement | null>; who: string; at: { u: number; v: number } | null; was?: { u: number; v: number }; tall?: number; ring: boolean; /** 看的是一個人：沿著身體用重要顏色描邊（人擠在一起才知道是誰） */ box?: boolean; caption: ReactNode; time: number; tick: number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null), last = useRef<{ who: string; u: number; v: number; tall?: number } | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -40,7 +63,11 @@ export function CloseView({ video, who, at, was, tall, ring, caption, time, tick
     c.globalAlpha = lost ? 0.35 : 1;      // 看不到：留在最後看到的地方，變暗
     c.drawImage(el, spot.u * el.videoWidth - w / 2, spot.v * el.videoHeight - h / 2, w, h, 0, 0, size.w * 2, size.h * 2);
     if (ring) { c.strokeStyle = getComputedStyle(c.canvas).getPropertyValue("--acc"); c.lineWidth = 3; c.beginPath(); c.arc(size.w, size.h, Math.max(20, el.videoWidth * 0.0035 * k), 0, Math.PI * 2); c.stroke(); }
-  }, [video, who, u, v, wasU, wasV, tall, lost, ring, size, zoom, time, tick]);
+    if (box && !lost && spot.tall) {      // tall = 他身高的 2 倍
+      const body = bodyOutline(el, spot.u, spot.v, spot.tall / 2), sx = spot.u * el.videoWidth - w / 2, sy = spot.v * el.videoHeight - h / 2;
+      if (body) c.drawImage(body.canvas, (body.x - sx) * k, (body.y - sy) * k, body.width * k, body.height * k);
+    }
+  }, [video, who, u, v, wasU, wasV, tall, lost, ring, box, size, zoom, time, tick]);
   return (
     <figure className="close-view">
       <canvas ref={canvas} width={size.w * 2} height={size.h * 2} aria-hidden />

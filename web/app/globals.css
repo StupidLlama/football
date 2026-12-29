@@ -564,9 +564,9 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 /* 字不蓋在畫面上：下面固定留兩行（40px），字多字少畫面都一樣大（Evan 2026-12-29） */
 .close-view { position: relative; margin: 0; height: 240px; }
 .close-view canvas { position: absolute; inset: 0; width: 100%; height: calc(100% - 40px); border-radius: 6px; background: #000; }
-.close-view figcaption { position: absolute; inset: auto 0 0; height: 40px; padding-top: 4px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text); font-size: 13px; line-height: 18px; }
-.view-keys { position: absolute; right: 4px; top: 4px; display: flex; border-radius: 6px; background: rgba(10, 11, 13, .72); color: #fff; }
-.view-keys button { all: unset; box-sizing: border-box; width: 44px; height: 44px; display: grid; place-items: center; font-size: 22px; cursor: pointer; }
+.close-view figcaption { position: absolute; inset: auto 92px 0 0; height: 40px; padding-top: 4px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text); font-size: 13px; line-height: 18px; }
+.view-keys { position: absolute; right: 0; bottom: 0; display: flex; color: var(--text); }      /* 在畫面下面、字的旁邊，不蓋住畫面（Evan 2026-12-29） */
+.view-keys button { all: unset; box-sizing: border-box; width: 44px; height: 40px; display: grid; place-items: center; font-size: 22px; cursor: pointer; }
 .view-keys button:disabled { opacity: .35; cursor: default; }
 .view-keys button:focus-visible { outline: 2px solid var(--acc); outline-offset: -3px; }
 .side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

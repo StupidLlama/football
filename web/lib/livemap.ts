@@ -218,3 +218,14 @@ export function sideRoles(paths: Path[], cam: Camera, tracks: VideoTrack[]): Map
   }
   return out;
 }
+
+/** v3.5 AI 跟丟的地方（Evan 2026-12-29：直接看那一段影片，不放小圖）：一個編號追了至少 3 秒、影片還沒完就不見了。時間順。 */
+export function lostSpots(paths: Path[], tracks: VideoTrack[], end: number): { no: number; t: number; path: Path }[] {
+  const seen = new Map<number, { from: number; t: number; path: Path }>();
+  for (const p of paths) {
+    if (p.ball || !p.t.length) continue;
+    const t = p.t[p.t.length - 1], no = splitNumber(p.no, t, tracks), was = seen.get(no);
+    seen.set(no, { from: Math.min(p.t[0], was?.from ?? Infinity), t: Math.max(t, was?.t ?? 0), path: was && was.t > t ? was.path : p });
+  }
+  return [...seen].filter(([, x]) => x.t - x.from >= 3 && x.t < end - 2).map(([no, x]) => ({ no, t: x.t, path: x.path })).sort((a, b) => a.t - b.t);
+}

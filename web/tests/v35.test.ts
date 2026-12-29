@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type BallPlay, suggestEvents } from "../lib/ball.ts";
+import { lostSpots } from "../lib/livemap.ts";
+import { outlineOf } from "../lib/silhouette.ts";
 
 // 一段直線飛行：from 秒在 a，to 秒在 b
 const fly = (from: number, to: number, a: [number, number], b: [number, number], no: number) => ({
@@ -22,4 +24,22 @@ test("傳球、丟球、射門的建議", () => {
 test("球很快回到同一個人、或根本沒移動：不算", () => {
   const play: BallPlay = { seen: 0, holds: [], touches: [touch(1, 0), touch(2, 0.3), touch(1, 0.6), touch(4, 3)], flights: [fly(0, 3, [40, 30], [40.5, 30], 1)] };
   assert.deepEqual(suggestEvents(play, () => "A", { length: 105, width: 68 }), []);
+});
+
+test("跟丟的地方：追夠久、影片沒完就不見的才算", () => {
+  const path = (no: number, t: number[], ball = false) => ({ no, ball, t, u: t, v: t, h: t, ab: null, shirt: [] });
+  const got = lostSpots([path(1, [0, 10]), path(2, [0, 1]), path(3, [0, 59]), path(4, [20, 30]), path(5, [0, 5], true)], [], 60);
+  assert.deepEqual(got.map((x) => [x.no, x.t]), [[1, 10], [4, 30]]);
+});
+
+test("身體描邊：圈中間那一塊，細白線不算", () => {
+  const w = 40, h = 60, rgba = new Uint8ClampedArray(w * h * 4).fill(100);
+  const paint = (x: number, y: number) => rgba.fill(250, (y * w + x) * 4, (y * w + x) * 4 + 3);
+  for (let y = 15; y < 45; y++) for (let x = 14; x < 26; x++) paint(x, y);
+  for (let x = 0; x < w; x++) paint(x, 55);
+  const on = outlineOf(rgba, w, h);
+  assert.equal(on[30 * w + 12], 1);
+  assert.equal(on[30 * w + 20], 0);
+  assert.equal(on.slice(50 * w).includes(1), false);
+  assert.equal(outlineOf(new Uint8ClampedArray(w * h * 4), w, h).includes(1), false);
 });
