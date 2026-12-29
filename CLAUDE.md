@@ -254,6 +254,7 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.4 分隊**：`domain/stitching.py` 的 `_two_means` 用距離和中位數，不要改回平方和平均：顏色很特別的一個人（螢光黃裁判）會自己占掉一隊（118576）。`SHADE` = 亮度只算四分之一。
 - **v3.4 場地線自動找**：`web/lib/find-pitch.ts`（白線＋試鏡頭位置，不用訓練、只在瀏覽器裡算），第一次打開影片會自己找；算出來都要可以拖點修正，沒把握就請人點。有標好的點時用 `web/scripts/pitch_check.ts` 算差幾公尺。格線（`pitch.ts` 的 `gridMarks`）對齊禁區、球門區的線，不是每 10 公尺。
 - **v3.4 球停在原地**：不見的球 30 秒內在 2.5 公尺內再出現，就當成一直在那裡（`ball.ts` 的 `how: "stay"`，畫空心虛線）；有人拿著球走遠了不算。
+- **v3.4 讀球衣號碼（Evan 2026-12-29）**：分析時 `infra/video/numbers.py` 讀框高 60 像素以上的人（`[tracking] numbers`），每格的猜測寫在 `.stitched.csv` 的 `num`（只在 Drive，不進資料庫）；網站 `web/lib/shirt-number.ts` 把好幾格合起來，問「這是誰」時先建議一個人，**只是建議，按了才算**，不自動對應、不拿來接編號。模型 `numbers.pt` 只用畫出來的假球衣訓練（`analysis/train_numbers.py`），所以可以進 repo；118577 是考題，不要拿來訓練。舊的結果用 `analysis/read_numbers.py` 補。
 - **v3.4 問球隊管理員就回到影片上（Evan 2026-12-29）**：問「這是誰」「是不是同一個人」一律經過 `match-map.tsx` 的 `showAt`（跳到那一刻、暫停、那個人圈起來、其他變暗、捲回影片），答案在影片旁邊的 `.ask-slot` 按；清單的題目用 portal 搬過去（`video-tracks.tsx` 的 `start`、`Look`），答完自動下一題。新的問題也要這樣做，不要叫人自己去找時間。
 - **v3.4 高球的頭尾可以在人身上**：凌空踢、胸口停球時，球不在地上，直接投影到地上會差好幾公尺（118577 的 1:57 差 9 公尺）。`ball.ts` 的 `tipsAt` 用旁邊那個人的距離算（離地 0.4–1.6 公尺；頭球先不算）；兩個高球中間彈一下也當成在空中。
 - **v3.4 球在空中不見**（Evan 2026-12-29）：`web/lib/ball.ts` 的 `SKY` 秒內、前後旁邊都沒有人、合起來是同一條拋物線才接，畫虛線（`how: "guess"`），不要當成看到的。

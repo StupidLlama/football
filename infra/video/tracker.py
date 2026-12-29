@@ -17,7 +17,7 @@ from domain.tracking import BALL, PLAYER, Detection
 from infra.video.quality import probe
 
 COCO_PERSON, COCO_BALL = 0, 32
-CSV_FIELDS = ("t", "track", "kind", "x", "y", "w", "h", "conf", "r", "g", "b", "look", "emb")
+CSV_FIELDS = ("t", "track", "kind", "x", "y", "w", "h", "conf", "r", "g", "b", "look", "emb", "num")
 
 
 def shirt_color(img: np.ndarray, x: float, y: float, w: float, h: float) -> tuple[int, int, int] | None:
@@ -112,12 +112,13 @@ def track(path: str, sample_fps: float, model: str = "yolo11s.pt", imgsz: int = 
           on_progress: Callable[[float], None] | None = None, tracker: str = "bytetrack.yaml",
           max_seconds: float | None = None, reid_fps: float = 0, reid_weights: str = "",
           watch: Callable[[float, np.ndarray, list], None] | None = None, people_every: int = 1,
-          fix: Callable[[np.ndarray], np.ndarray] | None = None) -> Iterator[Detection]:
+          fix: Callable[[np.ndarray], np.ndarray] | None = None, numbers: bool = False) -> Iterator[Detection]:
     """跑整支影片（或只跑前 max_seconds 秒），一個一個吐出框。on_progress(看到第幾秒)。
     v3.1.2：reid_fps > 0 時，每秒 reid_fps 格幫每個球員算 re-ID 指紋（infra/video/reid.py）；模型載不起來就不算，照常追蹤。
     v3.3：watch(第幾秒, 原始畫面, 這一格的人) 每一格叫一次，給 infra/video/ball.py 找球用，影片不用再讀一次。
     people_every：每幾格才找一次人（球飛得快，每格都要看；人跑得慢，隔一格就夠）。沒找人的那幾格，watch 拿到空的名單。
     fix：每一格先改過再看（v3.4：很暗的影片先調亮，quality.bright）。
+    numbers：順便讀近的人的球衣號碼（infra/video/numbers.py）；讀不了就不讀，照常追蹤。
     tracker = ""：只找人、不編號（track 都是 -1），編號交給 infra/video/follow.py。"""
     from ultralytics import YOLO   # 很大的套件：只有真的要追蹤才 import
 
@@ -131,6 +132,13 @@ def track(path: str, sample_fps: float, model: str = "yolo11s.pt", imgsz: int = 
             every = max(1, round(sample_fps / people_every / reid_fps))
         except Exception as e:  # noqa: BLE001
             print(f"（re-ID 模型載不起來：{type(e).__name__} {e}；這次只用顏色接）")
+    reader = None
+    if numbers:
+        try:
+            from infra.video.numbers import NumberReader
+            reader = NumberReader()
+        except Exception as e:  # noqa: BLE001
+            print(f"（球衣號碼讀不了：{type(e).__name__}，不影響追蹤）")
     yolo, how = YOLO(model), {"imgsz": imgsz, "conf": conf, "classes": [COCO_PERSON, COCO_BALL], "verbose": False}
     find = (lambda img: yolo.track(img, persist=True, tracker=tracker_file(tracker), **how)[0]) if tracker else (lambda img: yolo.predict(img, **how)[0])
     for i, (frame, img) in enumerate(read_ahead(path, stride)):
@@ -158,12 +166,17 @@ def track(path: str, sample_fps: float, model: str = "yolo11s.pt", imgsz: int = 
                 people = [k for k, c in enumerate(classes) if int(c) != COCO_BALL]
                 for k, v in zip(people, reid.embed(r.orig_img, [tuple(xywhn[k]) for k in people])):
                     embs[k] = quantize(v) if v is not None else None
-            for (x, y, w, h), c, p, tid, emb in zip(xywhn, classes, confs, ids, embs):
+            nums = [""] * len(xywhn)
+            if reader:
+                people = [k for k, c in enumerate(classes) if int(c) != COCO_BALL]
+                for k, v in zip(people, reader.read(r.orig_img, [tuple(xywhn[k]) for k in people])):
+                    nums[k] = v
+            for (x, y, w, h), c, p, tid, emb, num in zip(xywhn, classes, confs, ids, embs, nums):
                 kind = BALL if int(c) == COCO_BALL else PLAYER
                 color = shirt_color(r.orig_img, x, y, w, h) if kind == PLAYER else None
                 shape = look(r.orig_img, x, y, w, h) if kind == PLAYER else None
                 yield Detection(t, int(tid), kind, round(x, 4), round(y, 4), round(w, 4), round(h, 4), round(p, 3), color,
-                                shape, emb)
+                                shape, emb, num)
         if on_progress:
             on_progress(t)
 
@@ -178,7 +191,7 @@ def write_csv(path: str | Path, detections: list[Detection], slim: bool = False)
         for d in detections:
             r, g, b = d.color or ("", "", "")
             out.writerow((d.t, d.track, d.kind, d.x, d.y, d.w, d.h, d.conf, r, g, b, " ".join(map(str, (d.look or ())[:3 if slim else None])),
-                          "" if slim else pack(d.emb)))
+                          "" if slim else pack(d.emb), d.num))
     return path
 
 
@@ -191,5 +204,5 @@ def read_csv(path: str | Path) -> list[Detection]:
             shape = tuple(float(v) for v in row["look"].split()) if row.get("look") else None   # v3.1 的檔沒有這欄
             rows.append(Detection(float(row["t"]), int(row["track"]), row["kind"], float(row["x"]), float(row["y"]),
                                   float(row["w"]), float(row["h"]), float(row["conf"]), color, shape,
-                                  unpack(row.get("emb") or "")))   # v3.1.1 以前的檔沒有指紋
+                                  unpack(row.get("emb") or ""), row.get("num") or ""))   # v3.1.1 以前的檔沒有指紋
     return rows

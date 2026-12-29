@@ -131,6 +131,7 @@ min_track_seconds = 20      # 看得到少於幾秒的追蹤編號不列給球�
 max_tracks = 100            # 最多列幾個編號（資料庫最多收 100 個；v3.1.1 從 60 調高）
 min_detection = 0.9         # 驗收：球員偵測率（SPEC）
 max_switches_per_10min = 5  # 驗收：每 10 分鐘編號切換幾次以內（SPEC）
+numbers = true              # v3.4 順便讀近的人的球衣號碼（infra/video/numbers.py），網站拿來猜名字
 reid_fps = 1                # v3.1.2 re-ID 長相指紋：每秒幾格幫每個球員算（OSNet x0.25，infra/video/reid.py）；0 = 不算
 reid_weights = ""           # 空的 = 用 torchreid 的 osnet_x0_25_msmt17（第一次自動下載）；也可以填 Drive 上自己的 .pth 路徑
 

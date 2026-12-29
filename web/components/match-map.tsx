@@ -19,6 +19,7 @@ import { findSides, STEP, type Spot } from "@/lib/heatmap";
 import { dotsAt, matchRate, footAt, PathReader, pathTeams, recent, sideRoles, smoothLine, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
 import { CODES, findRoles, isOfficial, OFFICIAL, PLAYER, readMarks, sidesFromKeepers, type Chosen, type Marks } from "@/lib/match-roles";
 import { justReached, nextUnsure, stillNear, unsureSpots, type Unsure } from "@/lib/unsure";
+import { readNumber } from "@/lib/shirt-number";
 import { clearMoment, doubles, nearMoment, toName } from "@/lib/naming";
 import { calibrate, FULL_SIZE, gridLines, toFrame, toPitch, type Click, type Size, type XY } from "@/lib/pitch";
 import { findReferee, refereeAt, refereePlan, sideOf, type RefPlan } from "@/lib/referee";
@@ -680,6 +681,9 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
     </div>
   );
 
+  /** 背號看起來是誰：只有我們這隊、名單上有的號碼，這一刻不在場上別的地方。按了才算數。 */
+  const roster = data.players.map((p) => Number(p.jersey_number)).filter((n) => n > 0);
+  const shirtNo = known && manage && paths && selTrack && !selTrack.player_id && !isOpponent(selTrack, our) ? readNumber(selTrack.track_no, paths, tracks, roster) : null, maybe = shirtNo && data.players.find((p) => Number(p.jersey_number) === shirtNo.n && !here.has(p.id));
   const quit = () => { setSelected(null); setNaming(false); setSkipped(new Set()); };
   /** 這是誰：問的時候在影片旁邊（naming），自己點人的時候在選單裡。 */
   const whoPanel = manage && selected !== null && (
@@ -687,6 +691,12 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
       <div className="ask-head"><b>編號 <span className="num">{selected}</span> 是誰？</b>{naming && <IconButton icon="close" say="關掉" size={18} onClick={quit} />}</div>
       <div className={naming ? undefined : "who-row"}>
         {!naming && <CloseUp video={video} dot={sel} tick={tick} />}
+        {maybe && selTrack && (
+          <div className="stack" style={{ gap: 4, marginBottom: 8 }}>
+            <span style={{ fontSize: 14 }}>背號看起來是 <b className="num">{shirtNo.n}</b>（<span className="num">{shirtNo.times}</span> 格看得清楚）</span>
+            <button type="button" className="btn btn-main btn-sm" disabled={busy} onClick={() => { void settle(() => assignVideoTracks([selTrack.id], maybe.id), true); }}>是 {nameOf(maybe.id)}</button>
+          </div>
+        )}
         {selTrack ? <PlayerChoices players={data.players.map((p) => ({ id: p.id, label: nameOf(p.id), here: here.has(p.id) }))} current={selTrack.player_id} busy={busy}
                                    onPick={(id) => { void settle(() => assignVideoTracks([selTrack.id], selTrack.player_id === id ? null : id), !selTrack.player_id); }} />
           : <p className="muted" style={{ margin: 0, fontSize: 14 }}>這個編號出現的時間很短，沒有列在網站上，不用寫名字。</p>}

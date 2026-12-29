@@ -171,7 +171,8 @@ def run(video: str, conn: dict, tracking: bool = False, budget: Callable[[VideoI
             dets = list(track(video, trules.sample_fps, tools.get("model", "yolo11s.pt"), int(tools.get("imgsz", 1280)),
                               float(tools.get("conf", 0.25)), reporter(30, 99, "追蹤球員"),
                               tracker=tracker, people_every=people_every,
-                              reid_fps=float(tools.get("reid_fps", 0)), reid_weights=str(tools.get("reid_weights", "")), watch=look, fix=fix))
+                              reid_fps=float(tools.get("reid_fps", 0)), reid_weights=str(tools.get("reid_weights", "")), watch=look, fix=fix,
+                              numbers=bool(tools.get("numbers", False))))
             if finder:   # v3.3 比賽用的那顆球：換掉 YOLO＋ByteTrack 找的（大多是場邊的備用球）
                 balls = find_ball(finder.done(), [d for d in dets if d.kind == PLAYER], info.width / info.height, brules)
                 dets = sorted([d for d in dets if d.kind == PLAYER] + balls, key=lambda d: d.t)

@@ -110,7 +110,7 @@ def test_run_reports_tracks(monkeypatch, tmp_path, light, fixed):
     monkeypatch.setattr(q, "probe", lambda path: info)
     monkeypatch.setattr(q, "scan", lambda path, every, cb: (cb(0), cb(60), (info, [good] * 5))[-1])
 
-    def fake_track(path, sample_fps, model, imgsz, conf, cb, tracker="bytetrack.yaml", reid_fps=0, reid_weights="", watch=None, people_every=1, fix=None):
+    def fake_track(path, sample_fps, model, imgsz, conf, cb, tracker="bytetrack.yaml", reid_fps=0, reid_weights="", watch=None, people_every=1, fix=None, numbers=False):
         assert getattr(fix, "__name__", None) == fixed
         for i in range(200):
             cb(i / 5 * 3)
