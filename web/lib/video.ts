@@ -186,7 +186,7 @@ export function groupTracks(tracks: VideoTrack[], playerOrder: string[], our: Ou
       player_id, tracks: [...ts].sort((a, b) => Number(a.first_s) - Number(b.first_s)),
       seen_s: ts.reduce((n, t) => n + Number(t.seen_s), 0),
     }));
-  const open = tracks.filter((t) => !t.player_id).sort((a, b) => Number(b.seen_s) - Number(a.seen_s));
+  const open = tracks.filter((t) => !t.player_id).sort((a, b) => a.track_no - b.track_no);
   return {
     groups, unmatched: open.filter((t) => !notPlayer(t) && !isOpponent(t, our)),
     others: open.filter(notPlayer), opponents: open.filter((t) => isOpponent(t, our)),

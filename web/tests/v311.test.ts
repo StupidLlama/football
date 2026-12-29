@@ -17,7 +17,7 @@ test("依球員分組：照名單順序、沒對應的在最後", () => {
   assert.deepEqual(g.groups.map((x) => x.player_id), ["p1", "p2"]);
   assert.deepEqual(g.groups[1].tracks.map((t) => t.track_no), [3, 1]);
   assert.equal(g.groups[1].seen_s, 20);
-  assert.deepEqual(g.unmatched.map((t) => t.track_no), [5, 4]);
+  assert.deepEqual(g.unmatched.map((t) => t.track_no), [4, 5]);       // v3.5 起照編號（Evan 2026-12-29）
 });
 
 test("提示問題：回答過的、不在名單、兩邊都對應好的不問", () => {
