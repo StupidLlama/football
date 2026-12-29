@@ -5,7 +5,28 @@ import { toPitch, type Camera, type XY } from "./pitch.ts";
 import { isOpponent, notPlayer, type OurSide, type VideoTrack } from "./video.ts";
 
 /** 一個編號的所有格子。u、v 是「腳」的畫面位置（框的底邊中間，0–1）；ab 是上衣色調（Lab 的 a、b）平均；shirt 是每一格上衣的 Lab。 */
-export type Path = { no: number; ball: boolean; t: number[]; u: number[]; v: number[]; h: number[]; ab: XY | null; shirt: ([number, number, number] | null)[]; /** v3.4 每一格讀到的球衣號碼（"25:97 23:2"），舊檔沒有 */ num?: string[] };
+export type Path = { no: number; ball: boolean; t: number[]; u: number[]; v: number[]; h: number[]; ab: XY | null; shirt: ([number, number, number] | null)[]; /** v3.4 每一格讀到的球衣號碼（"25:97 23:2"），舊檔沒有 */ num?: string[]; /** 找人的把握（0–1） */ conf?: number[] };
+
+/** v3.5 柱子、護套、旗竿常被當成人（132831 一根柱子 195 格、7 個編號，顏色跟藍衣很像）。
+ *  真的人不會在幾公分內一直回來、AI 又總是沒把握：同一個小點 ≥ 40 格、前後超過 90 秒、換過 4 個以上編號、平均把握不到一半 = 固定的東西，那附近的框全部丟掉。 */
+export function dropFurniture(paths: Path[]): Path[] {
+  const cell = new Map<string, { u: number; v: number; n: number; sure: number; from: number; to: number; nos: Set<number> }>();
+  for (const p of paths) if (!p.ball) p.t.forEach((t, i) => {
+    const key = `${Math.round(p.u[i] / 0.0015)},${Math.round(p.v[i] / 0.004)}`;
+    let c = cell.get(key);
+    if (!c) cell.set(key, (c = { u: 0, v: 0, n: 0, sure: 0, from: t, to: t, nos: new Set() }));
+    c.u += p.u[i]; c.v += p.v[i]; c.n++; c.sure += p.conf?.[i] ?? 1; c.from = Math.min(c.from, t); c.to = Math.max(c.to, t); c.nos.add(p.no);
+  });
+  const still = [...cell.values()].filter((c) => c.n >= 40 && c.to - c.from >= 90 && c.nos.size >= 4 && c.sure / c.n < 0.5).map((c) => [c.u / c.n, c.v / c.n]);
+  if (!still.length) return paths;
+  return paths.flatMap((p) => {
+    if (p.ball) return [p];
+    const keep = p.t.map((_, i) => i).filter((i) => !still.some(([u, v]) => Math.abs(p.u[i] - u) < 0.003 && Math.abs(p.v[i] - v) < 0.008));
+    if (keep.length === p.t.length) return [p];
+    const pick = <T,>(a: T[]) => keep.map((i) => a[i]);
+    return keep.length ? [{ ...p, t: pick(p.t), u: pick(p.u), v: pick(p.v), h: pick(p.h), shirt: pick(p.shirt), ...(p.num && { num: pick(p.num) }), ...(p.conf && { conf: pick(p.conf) }) }] : [];
+  });
+}
 
 /** 逐行讀 CSV：整場比賽的檔案很大，不要一次把整個檔變成一個字串。 */
 export class PathReader {
@@ -35,6 +56,7 @@ export class PathReader {
     let p = this.paths.get(key);
     if (!p) this.paths.set(key, (p = { no, ball, t: [], u: [], v: [], h: [], ab: null, shirt: [], sum: [0, 0, 0] }));
     p.t.push(t); p.u.push(x); p.v.push(Math.min(1, y + h / 2)); p.h.push(h);
+    if (c.conf !== undefined && !ball) (p.conf ??= []).push(n("conf") || 0);
     this.rows++;
     const look = c.look === undefined ? "" : cells[c.look];
     const [L, a, b] = look ? look.split(" ", 3).map(Number) : [NaN, NaN, NaN], good = [L, a, b].every(Number.isFinite);
@@ -49,7 +71,7 @@ export class PathReader {
     return [...this.paths.values()].map(({ sum, ...p }) => {
       const order = p.t.some((t, i) => i > 0 && t < p.t[i - 1]) ? p.t.map((_, i) => i).sort((i, j) => p.t[i] - p.t[j]) : null;
       const pick = <T,>(a: T[]) => (order ? order.map((i) => a[i]) : a);
-      return { ...p, t: pick(p.t), u: pick(p.u), v: pick(p.v), h: pick(p.h), shirt: pick(p.shirt), ...(p.num && { num: pick(p.num) }), ab: sum[2] ? [sum[0] / sum[2], sum[1] / sum[2]] as XY : null };
+      return { ...p, t: pick(p.t), u: pick(p.u), v: pick(p.v), h: pick(p.h), shirt: pick(p.shirt), ...(p.num && { num: pick(p.num) }), ...(p.conf && { conf: pick(p.conf) }), ab: sum[2] ? [sum[0] / sum[2], sum[1] / sum[2]] as XY : null };
     });
   }
 }

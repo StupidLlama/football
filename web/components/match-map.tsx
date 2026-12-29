@@ -16,7 +16,7 @@ import { driveVideoUrl } from "@/lib/drive-video";
 import { camAt, camPath, panOf, WIDE } from "@/lib/follow-cam";
 import { gapOf, toPlayed, toResult } from "@/lib/film-time";
 import { findSides, STEP, type Spot } from "@/lib/heatmap";
-import { dotsAt, lostSpots, matchRate, footAt, PathReader, pathTeams, recent, sideRoles, smoothLine, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
+import { dotsAt, dropFurniture, lostSpots, matchRate, footAt, PathReader, pathTeams, recent, sideRoles, smoothLine, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
 import { CODES, findRoles, isOfficial, OFFICIAL, PLAYER, readMarks, sidesFromKeepers, type Chosen, type Marks } from "@/lib/match-roles";
 import { justReached, nextUnsure, stillNear, unsureSpots, type Unsure } from "@/lib/unsure";
 import { readNumber, shirtNumbers, trackName } from "@/lib/shirt-number";
@@ -174,7 +174,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   const readPaths = async (stream: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<Path[]> => {
     const reader = new PathReader(), text = stream.pipeThrough(new TextDecoderStream()).getReader();
     for (;;) { const { done, value } = await text.read(); if (done) break; reader.push(value); }
-    const got = reader.done();
+    const got = dropFurniture(reader.done());
     if (got.length === 0) throw new Error("not-tracks");
     return got;
   };

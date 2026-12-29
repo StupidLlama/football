@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type BallPlay, suggestEvents } from "../lib/ball.ts";
-import { lostSpots } from "../lib/livemap.ts";
+import { dropFurniture, lostSpots } from "../lib/livemap.ts";
 import { outlineOf } from "../lib/silhouette.ts";
 import { differentShirts } from "../lib/shirt.ts";
 
@@ -55,4 +55,13 @@ test("球衣紅和藍不問是不是同一人；同色照問", () => {
   assert.equal(differentShirts(red, blue), true);
   assert.equal(differentShirts(blue, blue), false);
   assert.equal(differentShirts(red, [pic(200, 200, 200)]), false);
+});
+
+test("柱子：同一個小點、很久、很多編號 → 丟掉；走來走去的人留著", () => {
+  const path = (no: number, at: number, moving = false) => {
+    const t = Array.from({ length: 20 }, (_, i) => at + i);
+    return { no, ball: false, t, u: t.map((_, i) => (moving ? 0.1 + i * 0.01 : 0.6816)), v: t.map(() => 0.231), h: t.map(() => 0.027), ab: null, shirt: t.map(() => null), conf: t.map(() => 0.3) };
+  };
+  const got = dropFurniture([path(1, 0), path(2, 30), path(3, 60), path(4, 90), path(5, 0, true)]);
+  assert.deepEqual(got.map((p) => p.no), [5]);
 });
