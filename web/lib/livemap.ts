@@ -7,6 +7,13 @@ import { isOpponent, notPlayer, type OurSide, type VideoTrack } from "./video.ts
 /** 一個編號的所有格子。u、v 是「腳」的畫面位置（框的底邊中間，0–1）；ab 是上衣色調（Lab 的 a、b）平均；shirt 是每一格上衣的 Lab。 */
 export type Path = { no: number; ball: boolean; t: number[]; u: number[]; v: number[]; h: number[]; ab: XY | null; shirt: ([number, number, number] | null)[]; /** v3.4 每一格讀到的球衣號碼（"25:97 23:2"），舊檔沒有 */ num?: string[]; /** 找人的把握（0–1） */ conf?: number[] };
 
+/** v3.5 有三成以上其實是柱子的編號：AI 是從柱子那裡猜「是不是同一個人」，那種題目不用問。 */
+export function furnitureNumbers(raw: Path[], kept: Path[]): number[] {
+  const rows = (paths: Path[]) => paths.reduce((m, p) => (p.ball ? m : m.set(p.no, (m.get(p.no) ?? 0) + p.t.length)), new Map<number, number>());
+  const left = rows(kept);
+  return [...rows(raw)].filter(([no, n]) => (left.get(no) ?? 0) <= n * 0.7).map(([no]) => no);
+}
+
 /** v3.5 柱子、護套、旗竿常被當成人（132831 一根柱子 195 格、7 個編號，顏色跟藍衣很像）。
  *  真的人不會在幾公分內一直回來、AI 又總是沒把握：同一個小點 ≥ 40 格、前後超過 90 秒、換過 4 個以上編號、平均把握不到一半 = 固定的東西，那附近的框全部丟掉。 */
 export function dropFurniture(paths: Path[]): Path[] {

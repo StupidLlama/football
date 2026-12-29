@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type BallPlay, readBall, suggestEvents } from "../lib/ball.ts";
-import { dropFurniture, lostSpots, PathReader } from "../lib/livemap.ts";
+import { dropFurniture, furnitureNumbers, lostSpots, PathReader } from "../lib/livemap.ts";
 import { calibrate } from "../lib/pitch.ts";
 import { grassGamma } from "../lib/grass.ts";
 import { findStill } from "../lib/squads.ts";
@@ -69,6 +69,7 @@ test("柱子：同一個小點、很久、很多編號 → 丟掉；走來走去
   };
   const got = dropFurniture([path(1, 0), path(2, 30), path(3, 60), path(4, 90), path(5, 0, true)]);
   assert.deepEqual(got.map((p) => p.no), [5]);
+  assert.deepEqual(furnitureNumbers([path(1, 0), path(5, 0, true)], got), [1]);
 });
 
 test("高球飛到一半不見：從起腳直接接到下一個人，不照後半段亂猜（132831 開頭）", () => {

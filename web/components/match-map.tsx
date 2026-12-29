@@ -17,7 +17,7 @@ import { driveVideoUrl } from "@/lib/drive-video";
 import { camAt, camPath, panOf, WIDE } from "@/lib/follow-cam";
 import { gapOf, toPlayed, toResult } from "@/lib/film-time";
 import { findSides, STEP, type Spot } from "@/lib/heatmap";
-import { dotsAt, dropFurniture, lostSpots, matchRate, footAt, PathReader, pathTeams, recent, sideRoles, smoothLine, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
+import { dotsAt, dropFurniture, furnitureNumbers, lostSpots, matchRate, footAt, PathReader, pathTeams, recent, sideRoles, smoothLine, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
 import { CODES, findRoles, isOfficial, OFFICIAL, PLAYER, readMarks, sidesFromKeepers, type Chosen, type Marks } from "@/lib/match-roles";
 import { justReached, nextUnsure, stillNear, unsureSpots, type Unsure } from "@/lib/unsure";
 import { readNumber, shirtNumbers, trackName } from "@/lib/shirt-number";
@@ -77,7 +77,7 @@ function Pick({ fold, children }: { fold: boolean; children: ReactNode }) {
   );
 }
 
-export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, onAsk, look, setSlot, onMoved, onNumbers }: { onNumbers: (backs: Map<number, number>) => void;  matchId: string; run: MatchVideo; tracks: VideoTrack[]; questions: HintQuestion[]; our: OurSide | null; shirts: Shirts; ask: string | null; onAsk: (id: string | null) => void; look: Look | null; setSlot: (el: HTMLElement | null) => void; onMoved: () => void }) {
+export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, onAsk, look, setSlot, onMoved, onNumbers, onNoAsk }: { onNoAsk: (nos: Set<number>) => void; onNumbers: (backs: Map<number, number>) => void;  matchId: string; run: MatchVideo; tracks: VideoTrack[]; questions: HintQuestion[]; our: OurSide | null; shirts: Shirts; ask: string | null; onAsk: (id: string | null) => void; look: Look | null; setSlot: (el: HTMLElement | null) => void; onMoved: () => void }) {
   const { id: videoId, file_name: fileName } = run;
   const { data, isCoach, archived } = useTeamView();
   const say = useToast();
@@ -172,10 +172,12 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
     setAspect(0); setTime(0); setPlaying(false); setSelected(null);
     setClicksRaw(old?.clicks ?? []); setSizeRaw(old?.size ?? FULL_SIZE); setMarking(!old || old.clicks.length < 6);
   };
+  const [poles, setPoles] = useState<number[]>([]);
   const readPaths = async (stream: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<Path[]> => {
     const reader = new PathReader(), text = stream.pipeThrough(new TextDecoderStream()).getReader();
     for (;;) { const { done, value } = await text.read(); if (done) break; reader.push(value); }
-    const got = dropFurniture(reader.done());
+    const raw = reader.done(), got = dropFurniture(raw);
+    setPoles(furnitureNumbers(raw, got));
     if (got.length === 0) throw new Error("not-tracks");
     return got;
   };
@@ -505,6 +507,8 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   /** 讀得到背號的編號，畫面上先寫背號 */
   const backs = useMemo(() => shirtNumbers(paths ?? [], tracks, our, data.players.map((p) => Number(p.jersey_number)).filter((n) => n > 0)), [paths, tracks, our, data.players]);
   useEffect(() => { onNumbers(backs); }, [backs, onNumbers]);
+  // v3.5 不用問「是不是同一人」的編號：被柱子搶走的、整段都在場外的
+  useEffect(() => { onNoAsk(new Set([...poles, ...[...(sides ?? [])].filter(([, r]) => r === "outside").map(([no]) => no)])); }, [poles, sides, onNoAsk]);
   const labelOf = useCallback((d: Dot, tight = false) => { if (d.team === "referee") return "R"; if (d.keeper) return "GK"; const p = playerOf(d.no); if (!p && d.assistant) return "AR"; const place = spotNames ? placeOf(d.no) : null; if (tight && !p && d.no !== selected) return ""; return place && !tight ? place : p ? String(p.jersey_number ?? p.name.slice(0, 1)) : backs.has(d.no) ? `#${backs.get(d.no)}` : String(d.no); }, [playerOf, spotNames, placeOf, selected, backs]);
 
   const seek = (t: number) => { const el = video.current; if (!el) return; el.currentTime = toPlayed(t, gap.current); setTime(t); };

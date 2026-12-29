@@ -61,7 +61,9 @@ function useTeamShirts(sides: ReturnType<typeof teamSides>, pics: Map<number, Vi
   return shirts;
 }
 
-export function VideoTracks({ videoId, ourSide, onState, refresh = 0, ask, onAsk, onLook, slot, backs }: {
+export function VideoTracks({ videoId, ourSide, onState, refresh = 0, ask, onAsk, onLook, slot, backs, noAsk }: {
+  /** v3.5：這些編號的「是不是同一人」不用問 */
+  noAsk: Set<number>;
   /** v3.4：讀得到背號的編號，先寫背號 */
   backs: Map<number, number>;
   videoId: string; ourSide: OurSide | null;
@@ -97,7 +99,7 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0, ask, onAsk
 
   const pics = useMemo(() => thumbsByTrack(thumbs), [thumbs]);
   const clashes = useClashes(hints, pics);
-  const questions = useMemo(() => (tracks ? hintQuestions(hints, tracks, our).filter((q) => q.kind !== "same" || !clashes.has(q.hint.id)) : []), [hints, tracks, our, clashes]);
+  const questions = useMemo(() => (tracks ? hintQuestions(hints, tracks, our).filter((q) => q.kind !== "same" || !(clashes.has(q.hint.id) || noAsk.has(q.hint.a_no) || noAsk.has(q.hint.b_no))) : []), [hints, tracks, our, clashes, noAsk]);
   const sides = useMemo(() => (tracks ? teamSides(tracks, (no) => Boolean(pics.get(no)?.length)) : null), [tracks, pics]);
   const shirts = useTeamShirts(sides, pics);
   useEffect(() => { if (tracks) onState?.(tracks, our, shirts, questions); }, [tracks, our, shirts, questions, onState]);
