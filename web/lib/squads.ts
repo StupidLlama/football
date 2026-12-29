@@ -119,3 +119,42 @@ export function findExtras(paths: Path[], cam: Camera, tracks: VideoTrack[], who
     ask: [...count].filter(([, c]) => c.secs >= ASK_SECONDS).map(([no, c]) => ({ no, ...c })).sort((a, b) => a.t - b.t),
   };
 }
+
+// ---------- 站著不動的（Evan 2026-12-29：2 秒不動 = 不確定，10 秒不動 = 拿掉；只改畫面） ----------
+
+export const STILL_UNSURE = 2, STILL_GONE = 10;
+const STILL_M = 0.5;        // 幾公尺以內算沒動（測試片段：2 秒約一成的時間變灰，10 秒 1～2% 拿掉）
+
+/** 每個編號哪幾秒要變灰、哪幾秒整個不畫。守門員、球隊管理員說過是球員的不算；多數人都不動（等開球、暫停）時也不算。 */
+export function findStill(paths: Path[], cam: Camera, tracks: VideoTrack[], who: Pick<Parameters<typeof findExtras>[3], "keeper" | "sure">) {
+  const at = new Map<number, Map<number, XY>>();      // 編號 → 第幾個半秒 → 在哪
+  for (const p of paths) {
+    if (p.ball || !p.t.length) continue;
+    for (let k = Math.ceil(p.t[0] * 2); k <= p.t[p.t.length - 1] * 2; k++) {
+      const f = footAt(p, k / 2), a = f && toPitch(cam, f.u, f.v), no = splitNumber(p.no, k / 2, tracks);
+      if (!a) continue;
+      let own = at.get(no);
+      if (!own) at.set(no, (own = new Map()));
+      own.set(k, a);
+    }
+  }
+  const stretch = (seconds: number) => {
+    const out = new Map<number, Set<number>>(), count = new Map<number, number>(), seen = new Map<number, number>();
+    for (const [no, own] of at) {
+      const set = new Set<number>();
+      for (const [k, a] of own) {
+        seen.set(k, (seen.get(k) ?? 0) + 1);
+        let i = 1;
+        for (; i <= seconds * 2; i++) { const b = own.get(k + i); if (!b || Math.hypot(b[0] - a[0], b[1] - a[1]) > STILL_M) break; }
+        if (i > seconds * 2) for (let j = 0; j <= seconds * 2; j++) set.add(k + j);
+      }
+      for (const k of set) count.set(k, (count.get(k) ?? 0) + 1);
+      out.set(no, set);
+    }
+    return (no: number, t: number) => {
+      const k = Math.round(t * 2);
+      return !!out.get(no)?.has(k) && (count.get(k) ?? 0) * 2 <= (seen.get(k) ?? 0) && !who.sure(no) && !who.keeper(no, t);
+    };
+  };
+  return { unsure: stretch(STILL_UNSURE), gone: stretch(STILL_GONE) };
+}

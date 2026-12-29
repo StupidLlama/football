@@ -24,7 +24,7 @@ import { readNumber, shirtNumbers, trackName } from "@/lib/shirt-number";
 import { clearMoment, doubles, nearMoment, toName } from "@/lib/naming";
 import { calibrate, FULL_SIZE, gridLines, toFrame, toPitch, type Click, type Size, type XY } from "@/lib/pitch";
 import { findReferee, refereeAt, refereePlan, sideOf, type RefPlan } from "@/lib/referee";
-import { findExtras, findFlips } from "@/lib/squads";
+import { findExtras, findFlips, findStill } from "@/lib/squads";
 import { findStops, STOP_TEXT, stopAt } from "@/lib/stoppage";
 import { useTeamView } from "@/lib/team";
 import { teamPaints, type Shirts } from "@/lib/team-color";
@@ -350,7 +350,8 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
       side: (p, no, t) => { const s = keeperAt(keepers, no, t)?.team ?? base(p, no, t); return s && flip(p, t) ? (s === "A" ? "B" : "A") : s; },
       keeper: (no, t) => keeperAt(keepers, no, t) !== null, sure: (no) => told.has(no),
     });
-    return { flip, ...extras };
+    const still = findStill(paths, fit.camera, basis, { keeper: (no, t) => keeperAt(keepers, no, t) !== null, sure: (no) => told.has(no) });
+    return { flip, still, ...extras };
   }, [live, paths, fit, basis, notOurs, keepers, sureKey]);
   // 被前面的人擋住的那幾秒：不跟著近的人飄，從最後看到的地方走到再出現的地方
   const calm = useMemo(() => (live && paths ? steady(paths, aspect) : null), [live, paths, aspect]);
@@ -359,8 +360,9 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
     if (!live || !paths || !fit || !teamOf || !calm) return [];
     const teamName = (side: "A" | "B"): Team => (our !== "A" && our !== "B" ? side : side === our ? "ours" : "theirs");
     const now = (p: Path, t: number): Team => { const x = teamOf(p, t); return crew?.drop(p, t) ? "other" : (crew?.flip(p, t) && SWAP[x]) || x; };
-    return dotsAt(paths, time, fit.camera, tracks, now, (p, t) => spotAt(calm.get(p)!, t)).map((d) => {
+    return dotsAt(paths, time, fit.camera, tracks, now, (p, t) => spotAt(calm.get(p)!, t)).filter((d) => !crew?.still.gone(d.no, time)).map((d) => {
       const mark = marks[d.no], k = keeperAt(keepers, d.no, time);
+      if (crew?.still.unsure(d.no, time)) return { ...d, team: "other" as const };
       if (isRef(d.no, time)) return { ...d, team: "referee" as const };
       if (mark === "AR") return { ...d, assistant: true };
       if (mark && mark !== "GK" && mark !== PLAYER) return d;
@@ -555,7 +557,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   /** AI 跟丟的地方：還在場上、比賽沒停，球員不見了。一次看一個。 */
   const lostList = useMemo(() => (live && paths && fit ? lostSpots(paths, tracks, length).filter((x) => {
     const f = footAt(x.path, x.t), at = f && toPitch(fit.camera, f.u, f.v), team = teamAt(x.no, x.t);
-    return at !== null && at[0] > 2 && at[0] < size.length - 2 && at[1] > 2 && at[1] < size.width - 2 && team !== "other" && team !== "referee" && !(skipStops && stopAt(stops, x.t));
+    return at !== null && at[0] > 2 && at[0] < size.length - 2 && at[1] > 2 && at[1] < size.width - 2 && team !== "other" && team !== "referee" && !crew?.still.gone(x.no, x.t) && !(skipStops && stopAt(stops, x.t));
   }) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [live, paths, fit, tracks, length, size, keepers, teamOf, crew, our, skipStops, stops]);
