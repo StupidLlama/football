@@ -14,9 +14,12 @@ type Spot = { t: number; u: number; v: number };
 type V3 = [number, number, number];
 type Flight = { from: number; to: number; spots: Spot[]; start: Hit | null; end: Hit | null; pos: (t: number) => V3; top: number };
 type Hit = { no: number; at: XY };
+type Grip = Hit & { up: boolean };
 /** 這一段的頭或尾一定在哪裡：某個人的腳附近，或（bounce）剛好落在地上彈起來。 */
 type Anchor = { at: XY; bounce?: boolean };
-export type BallPlay = { flights: Flight[]; touches: Touch[]; seen: number };
+/** 誰在控球（Evan 2026-12-29）：球一直在同一個人旁邊。up = 球在他身上不在腳邊（可能是守門員抱著、擲界外球，也可能只是剛好擋在前面），out = 他站在邊線上或外面。 */
+export type Hold = { no: number; from: number; to: number; up: boolean; out: boolean };
+export type BallPlay = { flights: Flight[]; touches: Touch[]; holds: Hold[]; seen: number };
 
 const G = 9.81, RADIUS = 0.11;
 const BREAK = 0.4;        // 幾秒沒看到球 → 分成兩段
@@ -24,6 +27,8 @@ const SKY = 3;            // 球在空中不見（飛出畫面上面、天空太
 const TURN = 0.45;        // 方向或速度變多少（0–2，0 = 完全一樣）→ 有人碰到，或落地彈起來
 const REACH = 0.45;       // 球離一個人幾個身高以內，才可能是他碰的
 const HOLD = 4;           // 前後都在同一個人旁邊、中間幾秒沒看到 → 球在他腳下
+const KEEP = 0.5, BRUSH = 0.25;            // 控球至少幾秒；比這短的一下不管它
+const OVERHEAD = 2.3, CONTROL = 2;        // 高過這麼多公尺 = 從頭上飛過；球離他的腳幾公尺以內才算在他腳邊
 const STILL = 2.5, STILL_FOR = 30;      // 不見的地方和再出現的地方差不到幾公尺、最多不見幾秒 → 球一直停在那裡（Evan 2026-12-29）
 const KICK = 14;          // 看不到球時，猜它一秒滾幾公尺：晚一點才離開腳下，不要慢慢滑過去
 const PIXEL = 0.0006;     // 球的位置平常差多少（弧度，全景大約 1 個像素）
@@ -164,6 +169,21 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
     return best && { no: best.no, at: best.at };
   };
 
+  /** 第 t 秒，球在誰腳邊：看「球場上」離他的腳幾公尺，不是看畫面（人站在球前面，畫面上會重疊，其實差好幾公尺）。都不在腳邊，才看是不是在誰身上。 */
+  const near = (s: Spot): Grip | null => {
+    const spot = toPitch(cam, s.u, s.v);
+    let best: (Grip & { d: number }) | null = null;
+    for (const p of people) {
+      const f = s.t < p.t[0] - 0.3 || s.t > p.t[p.t.length - 1] + 0.3 ? null : footAt(p, s.t), at = f && toPitch(cam, f.u, f.v);
+      if (!f || !at) continue;
+      const no = splitNumber(p.no, s.t, tracks), high = (f.v - s.v) / f.h, metres = spot ? Math.hypot(at[0] - spot[0], at[1] - spot[1]) : Infinity;
+      // 舉過頭的只有邊線上擲界外球的人；其他人頭上的球，其實在他後面的地上
+      const up = metres > CONTROL, d = !up ? metres : Math.abs(s.u - f.u) * A < 0.3 * f.h && high > 0.35 && high < (at[1] < 0.5 || at[1] > W - 0.5 ? 1.2 : 0.85) ? CONTROL + metres : Infinity;
+      if (d < Infinity && (!best || d < best.d) && !skip(no, s.t)) best = { no, at, up, d };
+    }
+    return best;
+  };
+
   // 1. 切成一段一段：中間斷掉，或方向、速度突然變了
   const cuts = [0];
   const speed = (i: number, j: number): XY => { const dt = spots[j].t - spots[i].t; return [((spots[j].u - spots[i].u) * A) / dt, (spots[j].v - spots[i].v) / dt]; };
@@ -224,8 +244,28 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
   };
   for (const f of flights) { add(f.start, f.from, f.top); add(f.end, f.to, 0); }
   const lit = flights.reduce((n, f) => n + f.spots.reduce((m, s, i) => m + (i && s.t - f.spots[i - 1].t <= BREAK ? s.t - f.spots[i - 1].t : 0), 0), 0);
-  return { flights, touches, seen: lit };
+  return { flights, touches, holds: findHolds(flights, near, W), seen: lit };
 }
+
+/** 球連續在同一個人旁邊至少 KEEP 秒 = 他在控球；只是滾過、飛過他旁邊的不算。中間別人碰一下（BRUSH 秒以內）、幾秒沒看到都還算他的。 */
+function findHolds(flights: Flight[], near: (s: Spot) => Grip | null, width: number): Hold[] {
+  type Part = { no: number | null; from: number; to: number; hits: Grip[] };
+  const parts: Part[] = [];
+  const put = (p: Part) => {
+    const last = parts.at(-1);
+    if (last && last.no === p.no && p.from - last.to <= HOLD) { last.to = p.to; last.hits.push(...p.hits); } else parts.push(p);
+  };
+  for (const f of flights) for (const s of f.spots) {
+    const hit = f.pos(s.t)[2] > OVERHEAD ? null : near(s);
+    put({ no: hit?.no ?? null, from: s.t, to: s.t, hits: hit ? [hit] : [] });
+  }
+  for (const p of parts.splice(0)) if (p.to - p.from > BRUSH) put(p);
+  const most = (hits: Grip[], is: (h: Grip) => boolean) => hits.filter(is).length * 2 > hits.length;
+  return parts.flatMap((p) => (p.no === null || p.to - p.from < KEEP ? [] : [{ no: p.no, from: p.from, to: p.to, up: most(p.hits, (h) => h.up), out: most(p.hits, (h) => h.at[1] < 0.5 || h.at[1] > width - 0.5) }]));
+}
+
+/** 第 t 秒誰在控球；沒有人就 null。 */
+export const holdAt = (play: BallPlay, t: number): Hold | null => play.holds.find((h) => h.from <= t && t <= h.to) ?? null;
 
 /** 第 t 秒球在哪、多高。看不到時：在同一個地方再出現 → 一直停在那裡（stay）；前後都在同一個人旁邊 → 在他腳下（feet）；
  *  很快就接上 → 先留在最後碰到的人腳下（near，大概在他那裡），照平常的球速來得及到下一個看得到的地方時才出發（guess）；都不是就 null。

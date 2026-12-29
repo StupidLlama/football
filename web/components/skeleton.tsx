@@ -47,9 +47,9 @@ export function TeamSkeleton() {
       <div className="mobilebar"><Bone w={24} h={24} style={{ margin: "0 10px" }} /><Bone w="40%" h={20} /></div>
       <div className="app">
         <div className="sidebar">
-          <div style={{ padding: "0 8px 16px" }}><Bone h={30} w="80%" /></div>
-          <Bone h={52} style={{ margin: "0 4px 16px", width: "auto" }} />
-          {[52, 40, 40, 58, 40, 40, 64, 58, 40, 64].map((w, n) => <Bone key={n} h={18} w={`${w}%`} style={{ margin: "12px 16px" }} />)}
+          <Bone h={30} w={30} style={{ margin: "0 0 28px 11px" }} />
+          <Bone h={28} w={28} style={{ margin: "0 0 22px 12px" }} />
+          {Array.from({ length: 10 }, (_, n) => <Bone key={n} h={20} w={20} style={{ margin: "12px 16px 14px" }} />)}
         </div>
         <main className="main">
           <div className="stack" style={{ gap: 28 }}>

@@ -1,7 +1,7 @@
 // v3.3 球的高度、傳球線、守門員：用真的全景鏡頭（118577 的場地校正）模擬，知道答案。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ballAt, eyeOf, lastTouches, readBall } from "../lib/ball.ts";
+import { ballAt, eyeOf, holdAt, lastTouches, readBall } from "../lib/ball.ts";
 import { findKeepers, keeperAt } from "../lib/keeper.ts";
 import type { Path } from "../lib/livemap.ts";
 import { calibrate, LANDMARKS, FULL_SIZE, toFrame, type XY } from "../lib/pitch.ts";
@@ -112,4 +112,13 @@ test("守門員：離球門最近、穿得不一樣；跑到更裡面的前鋒�
   assert.deepEqual(spans.map((s) => [s.no, s.side, s.team]), [[20, "left", "A"]]);
   assert.ok(spans[0].to - spans[0].from >= 38 && keeperAt(spans, 20, 15) && !keeperAt(spans, 30, 15));
   assert.deepEqual(findKeepers(paths, cam, T, (n) => n === 20), []);      // 已經知道是別人（例如主審）就不算
+});
+
+test("誰在控球：球跟著他跑才算，滾過旁邊的不算；守門員抱在手上看得出來", () => {
+  const run = (t: number): XY => [30 + 4 * t, 20], A = person(1, run, 8), B = person(2, () => [66, 24], 8), GK = person(3, (t) => [85 + t, 34], 8), T = [track(1, "A"), track(2, "B"), track(3, "B")];
+  const carry = ball(1, 0, 3.04, (s) => [30.4 + 4 * s, 19.8, 0.11]), pass = ball(2, 3.12, 5.04, (s) => [42.9 + 25 * s, 19.8 + 7.5 * s, 0.11]), held = ball(3, 5.6, 7.6, (s) => [90.6 + s, 34, 1.2]);
+  const play = readBall([A, B, GK, carry, pass, held], cam, T, no);
+  assert.deepEqual(play.holds.map((h) => [h.no, h.up, h.out]), [[1, false, false], [3, true, false]], JSON.stringify(play.holds));
+  assert.equal(holdAt(play, 1.5)?.no, 1);
+  assert.equal(holdAt(play, 4.2), null);
 });

@@ -117,17 +117,18 @@ function TeamMenu({ v, onGo }: { v: TeamView; onGo?: () => void }) {
   const all = auth.teams ?? [];
   const seasons = all.filter((t) => t.team.lineage_id === team.lineage_id && t.team.id !== team.id);
   const more = groupSeasons(all).length > 1;
+  const tile = <span className="team-tile" aria-hidden="true">{[...team.name][0]}</span>;      // 選單收成一排圖示時，球隊只剩這一格
   const head = (
-    <span style={{ minWidth: 0 }}>
+    <span className="team-name" style={{ minWidth: 0 }}>
       <b style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", lineHeight: 1.3 }}>{team.name}</b>
       <span className="faint" style={{ fontSize: 13, lineHeight: 1.3 }}>{team.season || "沒有填賽季"}{v.archived && " · 舊賽季"}</span>
     </span>
   );
-  if (!seasons.length && !more) return <div className="team-menu" style={{ padding: "8px 14px" }}>{head}</div>;
+  if (!seasons.length && !more) return <div className="team-menu team-btn" style={{ display: "flex", alignItems: "center", boxSizing: "border-box", width: "auto" }}>{tile}{head}</div>;
   return (
     <div ref={box} className="team-menu">
       <button type="button" className="btn btn-line team-btn" aria-expanded={state === "open"} aria-label={`${team.name} ${team.season ?? ""}，換賽季或球隊`}
-        onClick={() => (state === "open" ? close() : setState("open"))}>{head}<Caret up={state === "open"} /></button>
+        onClick={() => (state === "open" ? close() : setState("open"))}>{tile}{head}<Caret up={state === "open"} /></button>
       {state && (
         <div className={state === "out" ? "team-pop out" : "team-pop"}>
           {seasons.map(({ team: t }) => (
@@ -159,6 +160,33 @@ function BottomBar({ items, path }: { items: NavItem[]; path: string }) {
         );
       })}
     </nav>
+  );
+}
+
+/** 電腦和平板左邊的選單：平常只露出一排圖示，碰到才整塊滑出來、蓋在頁面上（頁面不會被推走）。Evan 2026-12-29。
+ *  滑鼠移上去就打開、點圖示直接換頁；手指第一下只打開，再點才換頁；鍵盤 Tab 進來也會打開。 */
+function SideRail({ children }: { children: (shut: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLElement | null>(null), finger = useRef(false);
+  const shut = () => setOpen(false);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) shut(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") shut(); };
+    document.addEventListener("pointerdown", out);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <aside ref={box} className={open ? "sidebar open" : "sidebar"} aria-label="主選單"
+           onPointerEnter={(e) => { if (e.pointerType === "mouse") setOpen(true); }}
+           onPointerLeave={(e) => { if (e.pointerType === "mouse") shut(); }}
+           onFocus={(e) => { if (e.target.matches(":focus-visible")) setOpen(true); }}
+           onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) shut(); }}
+           onPointerDownCapture={(e) => { finger.current = e.pointerType !== "mouse"; }}
+           onClickCapture={(e) => { if (!open && finger.current) { e.preventDefault(); e.stopPropagation(); setOpen(true); } finger.current = false; }}>
+      {children(shut)}
+    </aside>
   );
 }
 
@@ -246,12 +274,12 @@ export function TeamShell({ teamId, children }: { teamId: string; children: Reac
         <RoleBadge coach={view.isCoach} />
       </div>
       <div className="app">
-        <aside className="sidebar" aria-label="主選單">
-          <div style={{ padding: "0 8px 16px" }}><LogoLink size={30} /></div>
-          <TeamMenu v={view} />
-          <Menu teamId={teamId} items={items} path={path} />
-        </aside>
-        <main className={/\/chat$/.test(path) ? "main chat" : "main"}>
+        <SideRail>{(shut) => (<>
+          <div className="side-logo"><LogoLink size={30} /></div>
+          <TeamMenu v={view} onGo={shut} />
+          <Menu teamId={teamId} items={items} path={path} onGo={shut} />
+        </>)}</SideRail>
+        <main className={/\/chat$/.test(path) ? "main chat" : /\/analyse$/.test(path) ? "main wide" : "main"}>
           <div key={path} className="page-in" data-split="">
             {PULL.test(path) && <PullRefresh onRefresh={reload} />}
             {view.archived && <ArchivedBanner teamId={teamId} />}

@@ -5,8 +5,9 @@
 import { IconButton } from "./icon-button";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type PointerEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { ballSpots, scrumNow, spread, steadyScrum } from "@/lib/scrum";
 import { assignVideoTracks, collectResult, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
-import { ballAt, lastTouches, readBall } from "@/lib/ball";
+import { ballAt, holdAt, lastTouches, readBall } from "@/lib/ball";
 import { spotAt, steady } from "@/lib/covered";
 import { findKeepers, keeperAt } from "@/lib/keeper";
 import { FORMATIONS } from "@/lib/config";
@@ -303,7 +304,8 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   }, [live, paths, fit, basis, notOurs, keepers, sureKey]);
   // 被前面的人擋住的那幾秒：不跟著近的人飄，從最後看到的地方走到再出現的地方
   const calm = useMemo(() => (live && paths ? steady(paths, aspect) : null), [live, paths, aspect]);
-  const dots = useMemo(() => {
+  /** 第 t 秒場上的人（裁判、門將、換隊、手動標的都算進去了）。 */
+  const dotsNow = useCallback((time: number): Dot[] => {
     if (!live || !paths || !fit || !teamOf || !calm) return [];
     const teamName = (side: "A" | "B"): Team => (our !== "A" && our !== "B" ? side : side === our ? "ours" : "theirs");
     const now = (p: Path, t: number): Team => { const x = teamOf(p, t); return crew?.drop(p, t) ? "other" : (crew?.flip(p, t) && SWAP[x]) || x; };
@@ -315,7 +317,8 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
       if (k || mark === "GK") return { ...d, keeper: true, team: k?.team ? teamName(k.team) : d.team };
       return d.team === "other" && sides?.get(d.no) === "assistant" ? { ...d, assistant: true } : d;
     });
-  }, [live, paths, fit, calm, teamOf, crew, tracks, isRef, marks, keepers, sides, our, time]);
+  }, [live, paths, fit, calm, teamOf, crew, tracks, isRef, marks, keepers, sides, our]);
+  const dots = useMemo(() => dotsNow(time), [dotsNow, time]);
 
   // ---- 球：現在在哪、剛剛怎麼飛、最近幾次是誰碰到 ----
   /** 某個編號第 t 秒的腳在球場哪裡。 */
@@ -328,6 +331,9 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
     return null;
   }, [paths, tracks, fit]);
   const ball = play ? ballAt(play, time, feet) : null;
+  // 一群人在搶球：前後半秒看 5 次，有 2 次在才算。圈裡的人在圖上稍微推開，看得到每一個是誰
+  const scrum = useMemo(() => steadyScrum(play ? [-2, -1, 0, 1, 2].map((k) => scrumNow(k ? dotsNow(time + k * 0.25) : dots, ballSpots(play, time + k * 0.25), size)) : []), [play, dotsNow, dots, time, size]);
+  const shown = useMemo(() => spread(dots, scrum.nos, scrum.sure), [dots, scrum]);
   const trail = useMemo(() => {
     return play && passesOn ? recent(time, 2.5, 0.1, (t) => ballAt(play, t, feet)?.at ?? null).map((l) => smoothLine(l, 1)) : [];
   }, [play, passesOn, time, feet]);
@@ -534,13 +540,24 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const lines = useMemo(() => (fit ? gridOnFrame(fit, H) : ""), [fit, H]);
   // ---- 球在誰腳下（看不到球的時候，特寫就看他） ----
   const holder = ball && !ball.px && ball.no !== undefined ? dots.find((d) => d.no === ball.no) ?? null : null;
-  const holderName = holder ? playerOf(holder.no)?.name ?? `編號 ${holder.no}` : "";
+  // ---- 誰在控球：球一直在他旁邊；看不到球時用猜的 ----
+  const held = play ? holdAt(play, time) : null;
+  const hold = held && (!held.up || held.out || dots.some((d) => d.no === held.no && d.keeper)) ? held : null, ownerNo = hold?.no ?? holder?.no, owner = dots.find((d) => d.no === ownerNo && (hold || !shown.ring) && d.team !== "referee" && !d.assistant) ?? null;
+  const ownerText = owner && `${playerOf(owner.no)?.name ?? `編號 ${owner.no}`} · ${teamName(owner)} · ${!hold ? "大概是他在控球" : hold.up ? "球在手上" : "控球中"}`;
+  const fighters = dots.filter((d) => scrum.nos.includes(d.no)), fightText = shown.ring && `搶球：${[...new Set(fighters.map(teamName))].sort().map((side) => `${side} ${fighters.filter((d) => teamName(d) === side).map((d) => playerOf(d.no)?.name ?? labelOf(d)).join("、")}`).join("　")}`;
+  const middle = (k: "u" | "v") => fighters.reduce((n, d) => n + d[k] - (k === "v" ? d.h / 2 : 0), 0) / fighters.length;
+  /** 他的前面：這半秒往哪邊走；站著不動就看球在他哪一邊。 */
+  const front = ((): XY => {
+    const was = owner && feet(owner.no, time - 0.5), go: XY = was ? [owner.at[0] - was[0], owner.at[1] - was[1]] : [0, 0];
+    const to: XY = Math.hypot(...go) > 0.4 || !ball || !owner ? go : [ball.at[0] - owner.at[0], ball.at[1] - owner.at[1]], far = Math.hypot(...to);
+    return far > 0.05 ? [to[0] / far, to[1] / far] : [0, -1];
+  })();
   // ---- 特寫：放大鏡 → 點到的人 → 球 ----
   const whoText = selected === null ? null : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? `${teamName(sel)}${mine && !isOfficial(mine) && mine !== "GK" && mine !== PLAYER ? ` · ${mine}` : (!mine || mine === PLAYER) && guess && !sel.keeper && sel.team !== "referee" && sel.team !== "other" ? ` · ${guess}（猜的）` : ""}${sel.unseen ? "，這一刻被前面的人擋住" : ""}` : "這一刻看不到"}</>;
   const view = lens ? { who: "lens", at: aim, ring: false, caption: "放大鏡：指著想看的地方，點一下關掉" }
     : selected !== null ? { who: `no${selected}`, at: sel && { u: sel.u, v: sel.v - sel.h / 2 }, tall: sel ? sel.h * 2 : undefined, ring: false, caption: whoText }
-    : { who: "ball", at: ball?.px ?? (holder && { u: holder.u, v: holder.v - holder.h * 0.2 }), ring: Boolean(ball?.px) && ball?.how !== "stay",
-        caption: ball?.how === "stay" ? "球應該還在這裡" : ball?.px ? "球" : holder ? `大概在 ${holderName} 腳下` : "看不到球" };
+    : { who: "ball", at: ball?.px ?? (shown.ring ? { u: middle("u"), v: middle("v") } : holder && { u: holder.u, v: holder.v - holder.h * 0.2 }), ring: Boolean(ball?.px) && ball?.how !== "stay",
+        caption: fightText ? fightText : ownerText ? ownerText : ball?.how === "stay" ? "球應該還在這裡" : ball?.px ? "球" : "看不到球" };
   const pointAt = (e: PointerEvent<HTMLButtonElement>) => {
     if (!lens) return;
     const b = e.currentTarget.getBoundingClientRect();
@@ -675,8 +692,8 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
           {across && <Divider value={film} range={SPLIT} onChange={resize} />}
           {heat && fit && spots && <div className="live-map"><HeatMap side={beside} paints={paints} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
           {!heat && <div className="live-map">
-            {fit && <div className="map-face"><LivePitch size={size} dots={dots} labelOf={labelOf} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected}
-                               ball={ball} trail={trail} run={ran} passes={passes} paints={paints} grid={grid} sky={sky} />
+            {fit && <div className="map-face"><LivePitch size={size} dots={shown.dots} fight={shown.ring} labelOf={labelOf} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected}
+                               ball={ball} trail={trail} run={ran} passes={passes} paints={paints} grid={grid} sky={sky} owner={owner && { no: owner.no, sure: hold !== null, front }} />
               <ScoreBug label="影片時間" left={<><i style={{ background: paints.ours.fill }} />{known ? "我們" : "A 隊"}</>} middle="vs" right={<><i style={{ background: paints.theirs.fill }} />{known ? "對手" : "B 隊"}</>} clock={clock(time)} />
             </div>}
             {beside(<>

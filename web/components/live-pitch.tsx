@@ -63,7 +63,7 @@ function shorten([ax, ay]: XY, [bx, by]: XY, cut = 2.8): [XY, XY] | null {
   return [[ax + x, ay + y], [bx - x, by - y]];
 }
 
-export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, run = [], passes, paints, soft = false, grid = false, sky }: {
+export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, run = [], passes, paints, soft = false, grid = false, sky, owner, fight }: {
   size: Size; dots: Dot[]; labelOf: (d: Dot) => string; isNamed: (no: number) => boolean; selected: number | null; onSelect: (no: number | null) => void;
   ball: BallAt | null; trail: XY[][]; passes: PassLine[]; paints: Paints;
   /** 點選的那個人剛剛跑過的路線 */
@@ -72,11 +72,16 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
   soft?: boolean;
   /** 格線：對齊禁區、球門區的線（v3.4，Evan 2026-12-29） */
   grid?: boolean;
-  /** 3D（v3.4，Evan 2026-12-29）：球場放斜，球浮在推算的高度，地上畫影子。內容是球剛剛在空中的位置，舊的在前面 */
+  /** 3D（v3.4，Evan 2026-12-29）：球場放斜，球浮在推算的高度，地上畫影子。內容是球剛剛在空中的位置，舊的在前面。null = 平的，但隨時可以慢慢放斜 */
   sky?: [number, number, number][] | null;
+  /** 誰在控球（v3.4，Evan 2026-12-29）：外面多一圈球的顏色，球疊在他圓圈下面、從前面露出來；front = 他往哪邊走（長度 1）；sure = false（看不到球，猜的）畫虛線 */
+  owner?: { no: number; sure: boolean; front: XY } | null;
+  /** 一群人在搶球（v3.4，Evan 2026-12-29）：包住他們的圈 */
+  fight?: { at: XY; r: number } | null;
 }) {
   const y = (v: number) => size.width - v;
   const rank = (d: Dot) => (d.no === selected ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
+  const boss = owner ? dots.find((d) => d.no === owner.no) : undefined, reach = boss?.no === selected ? 4.3 : 3.2;
   const star = dots.find((d) => d.no === selected);
   const mark = soft ? "#FFFFFF" : "var(--acc)";
   const high = ball !== null && ball.z >= IN_AIR, big = ball ? 1 + Math.min(1.8, Math.max(0, ball.z) * 0.16) : 1;
@@ -98,11 +103,20 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
         <FadingTrail lines={trail} color={mark} width={0.8} y={y} />
         {star && run.map((t, i) => <g key={`run${i}`}><path d={curvePath(t, y)} stroke={DARK} strokeOpacity={0.6} strokeWidth={1.3} /><path d={curvePath(t, y)} stroke={paints[star.team === "other" && !star.assistant ? "unsure" : star.team].line} strokeWidth={0.8} /></g>)}
       </g>
+      {fight && (
+        <g className="fight" style={{ transform: `translate(${fight.at[0].toFixed(2)}px, ${y(fight.at[1]).toFixed(2)}px)` }} pointerEvents="none">
+          <circle r={1} style={{ transform: `scale(${fight.r.toFixed(2)})`, stroke: mark, fill: mark }} fillOpacity={0.12} strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+        </g>
+      )}
       {[...dots].sort((a, b) => rank(a) - rank(b)).map((d) => {
         const c = paints[d.team === "other" && !d.assistant ? "unsure" : d.team], on = d.no === selected, hollow = Boolean(d.keeper || d.unseen), r = on ? 3.3 : 2.2, dim = selected !== null && !on;
         return (
           <g key={d.no} className="live-dot" data-no={d.no} opacity={dim ? 0.5 : 1} transform={`translate(${d.at[0].toFixed(2)} ${y(d.at[1]).toFixed(2)})`}
              onClick={() => onSelect(on ? null : d.no)}>
+            {boss === d && owner && <>
+              <circle cx={owner.front[0] * reach} cy={-owner.front[1] * reach} r={1.3} fill="#FFFFFF" stroke={DARK} strokeWidth={0.3} />
+              <circle r={r + 0.95} fill={DARK} style={{ stroke: mark }} strokeWidth={0.6} strokeDasharray={owner.sure ? undefined : "1.2 0.9"} />
+            </>}
             {/* 白框（選到的、寫好名字的）跟圓圈中間留一條深色，白色球衣才看得出來 */}
             {(on || (isNamed(d.no) && !d.unseen)) && <circle r={r + 0.5} fill={DARK} stroke="#FFFFFF" strokeWidth={on ? 0.6 : 0.4} />}
             <circle r={r} fill={hollow ? DARK : c.fill} fillOpacity={d.unseen ? 0.5 : 1}
@@ -112,8 +126,13 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
           </g>
         );
       })}
-      {ball && sky && <circle cx={ball.at[0]} cy={y(ball.at[1])} r={1.1} fill={DARK} fillOpacity={0.55} pointerEvents="none" />}
-      {ball && !sky && (
+      {fight && (      // 字畫在人的上面，才不會被圓圈蓋住
+        <g className="fight" style={{ transform: `translate(${fight.at[0].toFixed(2)}px, ${y(fight.at[1]).toFixed(2)}px)` }} pointerEvents="none">
+          <text y={fight.at[1] + fight.r > size.width - 1 ? fight.r + 2.6 : -fight.r - 1.6} textAnchor="middle" fontSize={3} fontWeight={700} style={{ fill: mark }} stroke={DARK} strokeWidth={0.7} paintOrder="stroke">搶球</text>
+        </g>
+      )}
+      {ball && !boss && sky && <circle cx={ball.at[0]} cy={y(ball.at[1])} r={1.1} fill={DARK} fillOpacity={0.55} pointerEvents="none" />}
+      {ball && !boss && !sky && (
         <g transform={`translate(${ball.at[0].toFixed(2)} ${y(ball.at[1]).toFixed(2)})`} pointerEvents="none">
           {high && <circle r={big + 0.9} fill="none" style={{ stroke: mark }} strokeWidth={0.5} />}
           {ball.how === "near" || ball.how === "stay" || ball.how === "guess"
@@ -124,17 +143,17 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
       )}
     </PitchBase>
   );
-  if (!sky) return flat;
+  if (sky === undefined) return flat;
   const metre = 100 / (size.length + 2 * PAD);                     // 1 公尺 = 球場圖寬度的百分之幾
   const spot = (x: number, v: number) => ({ left: `${(x + PAD) * metre}%`, top: `${((y(v) + PAD) / (size.width + 2 * PAD)) * 100}%` });
   const up = (z: number) => ({ "--up": `${(z * metre).toFixed(2)}cqw` }) as CSSProperties;
   return (
     <div className="map-3d">
-      <div className="map-sheet">
+      <div className={sky ? "map-sheet up" : "map-sheet"}>
         {flat}
-        {sky.map(([x, v, z], i) => <i key={i} className="sky-dot" style={{ ...spot(x, v), ...up(z), opacity: (0.8 * (i + 1)) / sky.length }} />)}
-        {ball && ball.z > 0.3 && <i className="sky-pole" style={{ ...spot(...ball.at), ...up(ball.z) }} />}
-        {ball && (
+        {sky?.map(([x, v, z], i) => <i key={i} className="sky-dot" style={{ ...spot(x, v), ...up(z), opacity: (0.8 * (i + 1)) / sky!.length }} />)}
+        {sky && ball && !boss && ball.z > 0.3 && <i className="sky-pole" style={{ ...spot(...ball.at), ...up(ball.z) }} />}
+        {sky && ball && !boss && (
           <span className={ball.how === "seen" || ball.how === "feet" ? "sky-ball" : "sky-ball maybe"} style={{ ...spot(...ball.at), ...up(Math.max(1, ball.z)) }}>
             {high && <b className="num">{Math.round(ball.z)} m</b>}
           </span>

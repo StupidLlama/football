@@ -279,12 +279,25 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 /* 外框：電腦左邊選單；手機上面一條、下面四個常用頁面 */
 .app { display: flex; align-items: flex-start; overflow-x: clip; }
 /* 選單固定一個螢幕高、自己捲動（overscroll-behavior：捲到底不會帶動主頁面） */
-.sidebar { flex: 0 0 240px; display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; position: sticky; top: 0;
+.sidebar { --rail: 72px; flex: 0 0 240px; margin-right: calc(var(--rail) - 240px); z-index: 40; clip-path: inset(0 calc(240px - var(--rail)) 0 0); transition: clip-path var(--travel) var(--ease); display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; position: sticky; top: 0;
   box-sizing: border-box; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--panel); }
 .sidebar, .drawer-panel { scrollbar-width: none; }
 .sidebar::-webkit-scrollbar, .drawer-panel::-webkit-scrollbar { display: none; }
 .sidebar > *, .drawer-panel > * { flex-shrink: 0; }
-.main { flex: 1 1 0; min-width: 0; max-width: 1180px; padding: 28px 28px 96px; }
+/* 電腦、平板：平常只露出 72px 的一排圖示，碰到才滑出來蓋在頁面上（shell.tsx 的 SideRail）。用 clip-path，頁面和選單裡的東西都不會動 */
+.sidebar.open { clip-path: inset(0 -40px 0 0); box-shadow: 16px 0 32px rgba(0, 0, 0, .5); }
+.side-logo { padding: 0 0 16px 11px; }
+.sidebar :is(.logo-fa, .logo-potato, .team-name, .team-btn > svg, .side-item > span:not(.badge, .update-dot)) { transition: opacity var(--move) var(--ease); }
+.sidebar:not(.open) :is(.logo-fa, .logo-potato, .team-name, .team-btn > svg, .side-item > span:not(.badge, .update-dot)) { opacity: 0; }
+/* 數字：收起來時在圖示的角落，打開時移到最右邊（字才不會被蓋住） */
+.sidebar .side-item > .badge { position: absolute; left: 30px; top: 3px; transition: transform var(--travel) var(--ease); }
+.sidebar .side-item > .update-dot { position: absolute; left: 34px; top: 9px; margin: 0; transition: transform var(--travel) var(--ease); }
+.sidebar.open .side-item > .badge { transform: translate(162px, 9px); }
+.sidebar.open .side-item > .update-dot { transform: translate(164px, 9px); }
+.sidebar .team-btn > .caret { margin-left: auto; }
+.team-tile { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px; background: var(--dark); color: #fff; font-size: 15px; font-weight: 700; }
+.main { flex: 1 1 0; min-width: 0; max-width: 1180px; margin: 0 auto; padding: 28px 28px 96px; }
+.main.wide { max-width: 1600px; }
 .fade { animation: fade 200ms var(--ease); }
 /* 換分頁：往右邊的分頁換，內容從右邊進來；往左邊換就從左邊 */
 .in-r { animation: in-r var(--move) var(--ease) backwards; } .in-l { animation: in-l var(--move) var(--ease) backwards; }
@@ -328,7 +341,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .badge { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 3px; background: var(--main); color: var(--ink); font-size: 13px; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 /* 換球隊／賽季的小選單：蓋在選單上面，下面的東西不會動 */
 .team-menu { position: relative; z-index: 3; margin: 0 4px 10px; }
-.team-btn { width: 100%; padding: 8px 14px; justify-content: space-between; text-align: left; min-height: 52px; }
+.team-btn { width: 100%; padding: 8px 14px 8px 7px; gap: 10px; justify-content: flex-start; text-align: left; min-height: 52px; }
 .team-pop { position: absolute; left: 0; right: 0; top: calc(100% + 4px); display: flex; flex-direction: column; padding: 4px; border-radius: 6px; background: #1E2228;
   box-shadow: 0 12px 32px rgba(0, 0, 0, .6); transform-origin: 50% 0; animation: team-in var(--dur) var(--ease); }
 .team-pop.out { animation: team-out 150ms var(--ease) forwards; }
@@ -825,8 +838,14 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .map-face { position: relative; container-type: inline-size; }
 /* 3D：整張球場放斜，球和軌跡照推算的高度往上抬、轉回來面對人 */
 .map-3d { perspective: 170cqw; }
-.map-sheet { position: relative; transform: translateY(4%) rotateX(42deg) scale(.9); transform-style: preserve-3d; animation: map-tilt var(--move) var(--ease); }
-@keyframes map-tilt { from { transform: none; } }
+.map-sheet { position: relative; transform: translateY(0) rotateX(0deg) scale(1); transform-style: preserve-3d; transition: transform 700ms cubic-bezier(.45, 0, .15, 1); }
+.map-sheet.up { transform: translateY(4%) rotateX(42deg) scale(.9); }
+.map-sheet > :is(i, span) { animation: sky-in 700ms cubic-bezier(.45, 0, .15, 1); }
+@keyframes sky-in { from { transform: translate(-50%, -50%) translateZ(0) rotateX(0deg); } }
+.map-sheet > .sky-pole { animation-name: fade; }
+/* 搶球的圈：人進進出出時慢慢移過去、慢慢變大變小 */
+.fight, .fight circle { transition: transform var(--move) linear; }
+.fight { animation: fade var(--move) var(--ease); }
 .map-sheet > :is(i, span) { position: absolute; pointer-events: none; }
 .sky-dot, .sky-ball { border-radius: 50%; transform: translate(-50%, -50%) translateZ(var(--up)) rotateX(-42deg); }
 .sky-dot { width: .8cqw; height: .8cqw; background: var(--acc); }
