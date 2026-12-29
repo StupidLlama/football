@@ -924,7 +924,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
           <Divider value={film} range={SPLIT} onChange={resize} />
           {heat && fit && spots && <div className="live-map"><HeatMap side={beside} paints={paints} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
           {!heat && <div className="live-map">
-            {fit && <div className="map-face" onClick={(e) => { if (!(e.target as Element).closest(".live-dot")) setStack([]); }}><LivePitch size={size} dots={ghosts.length ? [...fan.dots, ...ghosts] : fan.dots} spot={showing?.nos} pulled={fan.pulled} fight={shown.ring} labelOf={(d) => labelOf(d, tight.has(d.no))} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={pick}
+            {fit && <div className="map-face" onClick={(e) => { if (!(e.target as Element).closest(".live-dot")) setStack([]); }}><LivePitch size={size} dots={ghosts.length ? [...fan.dots, ...ghosts] : fan.dots} spotlight={showing?.nos} pulled={fan.pulled} fight={shown.ring} labelOf={(d) => labelOf(d, tight.has(d.no))} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={pick}
                                ball={ball} trail={trail} run={ran} passes={passes} paints={paints} grid={grid} sky={sky} owner={owner && { no: owner.no, sure: hold !== null, front }} />
               <ScoreBug label="影片時間" left={<><i style={{ background: paints.ours.fill }} />{known ? "我們" : "A 隊"}</>} middle="vs" right={<><i style={{ background: paints.theirs.fill }} />{known ? "對手" : "B 隊"}</>} clock={clock(time)} />
               {stop && <span className="map-stop" role="status">{STOP_TEXT[stop.why]}</span>}

@@ -63,7 +63,7 @@ function shorten([ax, ay]: XY, [bx, by]: XY, cut = 2.8): [XY, XY] | null {
   return [[ax + x, ay + y], [bx - x, by - y]];
 }
 
-export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, run = [], passes, paints, soft = false, grid = false, sky, owner, fight, pulled, spot = [] }: {
+export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, run = [], passes, paints, soft = false, grid = false, sky, owner, fight, pulled, spotlight = [] }: {
   size: Size; dots: Dot[]; labelOf: (d: Dot) => string; isNamed: (no: number) => boolean; selected: number | null; onSelect: (no: number | null) => void;
   ball: BallAt | null; trail: XY[][]; passes: PassLine[]; paints: Paints;
   /** 點選的那個人剛剛跑過的路線 */
@@ -79,12 +79,12 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
   /** 一群人在搶球（v3.4，Evan 2026-12-29）：包住他們的圈 */
   fight?: { at: XY; r: number } | null;
   /** 正在說的人（重播跟丟、AI 提醒）：放大、重要顏色的圈，其他人變暗 */
-  spot?: number[];
+  spotlight?: number[];
   /** 點了疊在一起的人，暫時攤開的那幾個 → 他真正的位置（畫一條線連回去） */
   pulled?: Map<number, XY>;
 }) {
   const y = (v: number) => size.width - v;
-  const rank = (d: Dot) => (pulled?.has(d.no) ? 4 : d.no === selected || spot.includes(d.no) ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
+  const rank = (d: Dot) => (pulled?.has(d.no) ? 4 : d.no === selected || spotlight.includes(d.no) ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
   const boss = owner ? dots.find((d) => d.no === owner.no) : undefined, reach = boss?.no === selected ? 4.3 : 3.2;
   const star = dots.find((d) => d.no === selected);
   const mark = soft ? "#FFFFFF" : "var(--acc)";
@@ -114,7 +114,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
       )}
       {pulled && dots.map((d) => { const from = pulled.get(d.no); return from && <g key={`pull${d.no}`} pointerEvents="none"><path d={linePath([from, d.at], y)} stroke="#FFFFFF" strokeOpacity={0.7} strokeWidth={0.3} /><circle cx={from[0]} cy={y(from[1])} r={0.6} fill="#FFFFFF" /></g>; })}
       {[...dots].sort((a, b) => rank(a) - rank(b)).map((d) => {
-        const c = paints[d.team === "other" && !d.assistant ? "unsure" : d.team], lit = spot.includes(d.no), on = d.no === selected || lit, hollow = Boolean(d.keeper || d.unseen), r = on ? 3.3 : 2.2, dim = (selected !== null || spot.length > 0) && !on;
+        const c = paints[d.team === "other" && !d.assistant ? "unsure" : d.team], lit = spotlight.includes(d.no), on = d.no === selected || lit, hollow = Boolean(d.keeper || d.unseen), r = on ? 3.3 : 2.2, dim = (selected !== null || spotlight.length > 0) && !on;
         return (
           <g key={d.no} className="live-dot" data-no={d.no} opacity={dim ? 0.5 : 1} transform={`translate(${d.at[0].toFixed(2)} ${y(d.at[1]).toFixed(2)})`}
              onClick={() => onSelect(d.no === selected ? null : d.no)}>
