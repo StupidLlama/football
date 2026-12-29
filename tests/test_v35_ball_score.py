@@ -1,0 +1,18 @@
+"""v3.5 找球的成績單：Precision、Recall、F1 算得對。"""
+from analysis.ball_score import found_in, score
+
+
+def test_score_counts_wrong_missed_invisible_and_unsure(tmp_path):
+    marks = {"size": [1000, 500], "marks": [
+        {"t": 0.0, "ball": [100, 100]},   # 找對
+        {"t": 0.08, "ball": [100, 100]},  # 標錯地方
+        {"t": 0.16, "ball": [100, 100]},  # 漏掉
+        {"t": 0.24, "ball": None},        # 沒球卻標了
+        {"t": 0.32, "ball": "unsure"},    # 不算
+    ]}
+    csv = tmp_path / "a.csv"
+    csv.write_text("t,track,kind,x,y,w,h,conf\n0.0,1,ball,0.101,0.2,0,0,0.9\n0.08,1,ball,0.5,0.5,0,0,0.9\n"
+                   "0.24,1,ball,0.5,0.5,0,0,0.9\n0.32,1,ball,0.5,0.5,0,0,0.9\n0.16,3,player,0.1,0.2,0,0,0.9\n", encoding="utf-8")
+    s = score(marks, found_in(csv, (1000, 500)), 4.0)
+    assert (s["n"], s["visible"], s["shown"], s["right"]) == (4, 3, 3, 1)
+    assert round(s["precision"], 3) == round(s["recall"], 3) == round(s["f1"], 3) == 0.333

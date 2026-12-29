@@ -51,12 +51,13 @@ def look(finder, video: Path, step: int, seconds: float, who: list[Detection]) -
     return spots, spent + time.perf_counter() - t
 
 
-def grade(spots: list[Spot], who: list[Detection], truth: dict[float, tuple], rules: BallRules) -> tuple[int, int, int]:
-    """(有標球的格數, 找對, 認錯)。"""
+def grade(spots: list[Spot], who: list[Detection], truth: dict[float, tuple], rules: BallRules) -> tuple[int, ...]:
+    """(有標球的格數, 找對, 認錯, 4 像素內找對)。4 像素 = 1920 寬的 4 像素（WASB 論文的標準）換算到 6500 寬。"""
     W, H = SIZE
     got = {d.t: d for d in find_ball(spots, who, W / H, rules)}
     right = sum(t in got and math.hypot(got[t].x * W - x, got[t].y * H - y) <= max(20, 1.2 * d) for t, (x, y, d) in truth.items())
-    return len(truth), right, sum(t in got for t in truth) - right
+    near = sum(t in got and math.hypot(got[t].x * W - x, got[t].y * H - y) <= 4 * W / 1920 for t, (x, y, _) in truth.items())
+    return len(truth), right, sum(t in got for t in truth) - right, near
 
 
 def main() -> None:
@@ -76,10 +77,13 @@ def main() -> None:
         for tag, finder in (("現在", BallFinder(model, **seeing)), ("模型", NetBallFinder(str(a.net), str(video), a.conf))):
             spots, spent = look(finder, video, 2, 30, who)
             row = [*grade(spots, who, truth, rules), spent]
-            total[tag] = [x + y for x, y in zip(total.get(tag, [0] * 4), row)]
+            total[tag] = [x + y for x, y in zip(total.get(tag, [0] * 5), row)]
             print(f"{name}　{tag}　找對 {row[1] / row[0]:.0%}　認錯 {row[2] / row[0]:.0%}　{spent:.0f} 秒", flush=True)
-    for tag, (n, right, wrong, spent) in total.items():
+    for tag, (n, right, wrong, near, spent) in total.items():
         print(f"全部　{tag}　{int(n)} 格　找對 {right / n:.1%}　認錯 {wrong / n:.1%}　{spent:.0f} 秒")
+        for rule, ok in (("20 px", right), ("4px@1920", near)):
+            p, r = ok / max(1, right + wrong), ok / n
+            print(f"　{rule}　Precision {p:.1%}　Recall {r:.1%}　F1 {2 * p * r / (p + r) if p + r else 0:.1%}")
 
 
 if __name__ == "__main__":
