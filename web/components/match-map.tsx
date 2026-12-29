@@ -125,6 +125,18 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
       if (Number.isFinite(v) && v >= SPLIT[0] && v <= SPLIT[1]) setFilm(v);
     } catch { /* 無痕模式，或存壞了：用平常的大小 */ }
   }, []);
+  // 開著放大鏡：在哪裡點一下都會關掉（Evan 12-29）；特寫的 −、+ 和放大鏡按鈕自己不算，鍵盤（detail 0）也不算
+  useEffect(() => {
+    if (!lens) return;
+    const off = (e: MouseEvent) => {
+      const on = e.target as Element;
+      if (e.detail === 0 || on.closest('[data-i="zoom"], .view-keys')) return;
+      if (on.closest(".frame-pad")) e.stopPropagation();       // 點影片只關放大鏡，不要順便播放
+      setLens(false);
+    };
+    document.addEventListener("click", off, true);
+    return () => document.removeEventListener("click", off, true);
+  }, [lens]);
   const saveMarks = (m: Marks, c: Chosen) => {
     setMarks(m); setChosen(c);
     try { localStorage.setItem(`fap.roles.${videoId}`, JSON.stringify({ marks: m, chosen: c })); } catch { /* 無痕模式：這次用得到，下次要重標 */ }
@@ -519,7 +531,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const holderName = holder ? playerOf(holder.no)?.name ?? `編號 ${holder.no}` : "";
   // ---- 特寫：放大鏡 → 點到的人 → 球 ----
   const whoText = selected === null ? null : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? `${teamName(sel)}${mine && !isOfficial(mine) && mine !== "GK" && mine !== PLAYER ? ` · ${mine}` : (!mine || mine === PLAYER) && guess && !sel.keeper && sel.team !== "referee" && sel.team !== "other" ? ` · ${guess}（猜的）` : ""}${sel.unseen ? "，這一刻被前面的人擋住" : ""}` : "這一刻看不到"}</>;
-  const view = lens ? { who: "lens", at: aim, ring: false, caption: "放大鏡：指著影片上想看的地方" }
+  const view = lens ? { who: "lens", at: aim, ring: false, caption: "放大鏡：指著想看的地方，點一下關掉" }
     : selected !== null ? { who: `no${selected}`, at: sel && { u: sel.u, v: sel.v - sel.h / 2 }, tall: sel ? sel.h * 2 : undefined, ring: false, caption: whoText }
     : { who: "ball", at: ball?.px ?? (holder && { u: holder.u, v: holder.v - holder.h * 0.2 }), ring: Boolean(ball?.px) && ball?.how !== "stay",
         caption: ball?.how === "stay" ? "球應該還在這裡" : ball?.px ? "球" : holder ? `大概在 ${holderName} 腳下` : "看不到球" };
@@ -633,7 +645,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
               </svg>,
               <>
                 <button type="button" className="frame-pad" style={{ cursor: lens ? "zoom-in" : "pointer" }} aria-label={lens ? "放大鏡：用方向鍵移動" : playing ? "暫停" : "播放"}
-                        onPointerMove={pointAt} onPointerDown={pointAt} onClick={(e) => { if (!lens || (e.nativeEvent as unknown as { pointerType?: string }).pointerType !== "touch") toggle(); }}
+                        onPointerMove={pointAt} onPointerDown={pointAt} onClick={toggle}
                         onKeyDown={(e) => {
                           const d = lens && { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
                           if (!d) return;
