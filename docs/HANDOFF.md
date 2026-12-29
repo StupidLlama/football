@@ -27,7 +27,7 @@
 | 資料庫 | Supabase，migration **0001–0023 都已執行**，v3.4 沒有新的；**下一個編號是 0024** |
 | 隱私權政策 | `POLICY_VERSION = 2026-12-28` 沒改；v3.4 補了「會讀球衣號碼，只用來建議名字」，沒有要大家重新同意 |
 | 雲端 | Modal 的 `football-potato`，v3.4 上線時重新部署；找球的權重是第 2 輪，在私人空間 `football-potato-models`；每月免費 30 美元 |
-| GitHub 標籤 | 還沒確認：`v3.1.1`（`0c7650b`）、`v3.1.2`（`4a4afcd`）、`v3.2`（`5f9b3cf`）、`v3.2.1`（`82befcb`）、`v3.2.2`（`0b455a9`）、`v3.3`（`95e8a28`）、`v3.4`；有同名分支，用指令打：`git tag <名字> <commit>` → `git push origin refs/tags/<名字>` |
+| GitHub 標籤 | 還沒確認：`v3.1.1`（`0c7650b`）、`v3.1.2`（`4a4afcd`）、`v3.2`（`5f9b3cf`）、`v3.2.1`（`82befcb`）、`v3.2.2`（`0b455a9`）、`v3.4`（`4e14413`）（`v3.3` 已經打好）；有同名分支，用指令打：`git tag <名字> <commit>` → `git push origin refs/tags/<名字>` |
 
 ## 3. v3.4 做了什麼
 
