@@ -63,7 +63,7 @@ function shorten([ax, ay]: XY, [bx, by]: XY, cut = 2.8): [XY, XY] | null {
   return [[ax + x, ay + y], [bx - x, by - y]];
 }
 
-export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, run = [], passes, paints, soft = false, grid = false, sky, owner, fight }: {
+export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, run = [], passes, paints, soft = false, grid = false, sky, owner, fight, pulled }: {
   size: Size; dots: Dot[]; labelOf: (d: Dot) => string; isNamed: (no: number) => boolean; selected: number | null; onSelect: (no: number | null) => void;
   ball: BallAt | null; trail: XY[][]; passes: PassLine[]; paints: Paints;
   /** 點選的那個人剛剛跑過的路線 */
@@ -78,9 +78,11 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
   owner?: { no: number; sure: boolean; front: XY } | null;
   /** 一群人在搶球（v3.4，Evan 2026-12-29）：包住他們的圈 */
   fight?: { at: XY; r: number } | null;
+  /** 點了疊在一起的人，暫時攤開的那幾個 → 他真正的位置（畫一條線連回去） */
+  pulled?: Map<number, XY>;
 }) {
   const y = (v: number) => size.width - v;
-  const rank = (d: Dot) => (d.no === selected ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
+  const rank = (d: Dot) => (pulled?.has(d.no) ? 4 : d.no === selected ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
   const boss = owner ? dots.find((d) => d.no === owner.no) : undefined, reach = boss?.no === selected ? 4.3 : 3.2;
   const star = dots.find((d) => d.no === selected);
   const mark = soft ? "#FFFFFF" : "var(--acc)";
@@ -108,6 +110,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
           <circle r={1} style={{ transform: `scale(${fight.r.toFixed(2)})`, stroke: mark, fill: mark }} fillOpacity={0.12} strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
         </g>
       )}
+      {pulled && dots.map((d) => { const from = pulled.get(d.no); return from && <g key={`pull${d.no}`} pointerEvents="none"><path d={linePath([from, d.at], y)} stroke="#FFFFFF" strokeOpacity={0.7} strokeWidth={0.3} /><circle cx={from[0]} cy={y(from[1])} r={0.6} fill="#FFFFFF" /></g>; })}
       {[...dots].sort((a, b) => rank(a) - rank(b)).map((d) => {
         const c = paints[d.team === "other" && !d.assistant ? "unsure" : d.team], on = d.no === selected, hollow = Boolean(d.keeper || d.unseen), r = on ? 3.3 : 2.2, dim = selected !== null && !on;
         return (

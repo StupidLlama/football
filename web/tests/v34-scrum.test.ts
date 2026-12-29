@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Dot, Team } from "../lib/livemap.ts";
-import { packed, scrumNow, spread, steadyScrum } from "../lib/scrum.ts";
+import { fanOut, packed, scrumNow, spread, stackOf, steadyScrum } from "../lib/scrum.ts";
 
 const man = (no: number, team: Team, x: number, y: number): Dot => ({ no, team, at: [x, y], u: 0, v: 0, h: 0.1 });
 
@@ -28,4 +28,15 @@ test("搶球：一閃而過的人不算，圈裡的人推開到看得清楚", ()
 
 test("擠在一起的人不寫位置；只有兩個人靠近的照寫", () => {
   assert.deepEqual([...packed([man(1, "A", 50, 30), man(2, "B", 51, 30), man(3, "B", 50, 32), man(4, "A", 80, 30), man(5, "B", 81, 30)])], [1, 2, 3]);
+});
+
+test("疊在一起的人：點了就攤開，每個都隔得夠遠；沒疊的不動", () => {
+  const dots = [[1, 10, 10], [2, 11, 10], [3, 13.5, 10], [4, 30, 10]].map(([no, x, y]) => ({ no, at: [x, y] }) as unknown as Dot);
+  assert.deepEqual(stackOf(dots, 1).sort(), [1, 2, 3]);
+  assert.deepEqual(stackOf(dots, 4), [4]);
+  const { dots: out, pulled } = fanOut(dots, [1, 2, 3]);
+  for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) assert.ok(Math.hypot(out[a].at[0] - out[b].at[0], out[a].at[1] - out[b].at[1]) > 4.4);
+  assert.deepEqual(out[3].at, [30, 10]);
+  assert.deepEqual(pulled.get(2), [11, 10]);
+  assert.deepEqual(dots[1].at, [11, 10]);
 });

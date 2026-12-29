@@ -5,7 +5,7 @@
 import { IconButton } from "./icon-button";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type PointerEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { ballSpots, packed, scrumNow, spread, steadyScrum } from "@/lib/scrum";
+import { fanOut, ballSpots, packed, scrumNow, spread, steadyScrum, stackOf } from "@/lib/scrum";
 import { assignVideoTracks, collectResult, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
 import { ballAt, type BallAt, holdAt, lastTouches, readBall } from "@/lib/ball";
 import { spotAt, steady } from "@/lib/covered";
@@ -113,6 +113,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const small = useRef<number | null>(null);     // 按「球場圖放大」之前的大小
   const [heat, setHeat] = useState(false);           // 球場圖那一格：即時位置，還是熱區圖
   const [selected, setSelected] = useState<number | null>(null);
+  const [stack, setStack] = useState<number[]>([]);      // 球場圖上攤開的那一疊人
   const [loading, setLoading] = useState(false);     // 播到還沒讀到的地方（從 Drive 播、網路太慢）
   const [tick, setTick] = useState(0);               // 影片畫面真的換好了（跳時間之後）：放大畫面要重畫
   const [skipped, setSkipped] = useState<Set<number>>(new Set());
@@ -628,7 +629,14 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   // ---- 球在誰腳下（看不到球的時候，特寫就看他） ----
   const holder = ball && !ball.px && ball.no !== undefined ? dots.find((d) => d.no === ball.no) ?? null : null;
   // 擠在一起的地方不寫位置（搶球圈裡的已經推開了，照寫）
-  const tight = packed(shown.dots.filter((d) => !scrum.nos.includes(d.no)));
+  // 點到疊在一起的人：第一下攤開，第二下才選（Evan 2026-12-29）
+  const fan = fanOut(shown.dots, stack);
+  const pick = (no: number | null) => {
+    const near = stackOf(shown.dots, no ?? selected ?? -1);
+    if (near.length > 1 && !stack.includes(no ?? selected ?? -1)) return setStack(near);
+    setStack([]); setSelected(no);
+  };
+  const tight = packed(fan.dots.filter((d) => !scrum.nos.includes(d.no)));
   const stop = stopAt(stops, time);
   // ---- 誰在控球：球一直在他旁邊；看不到球時用猜的 ----
   const held = play && !paused ? holdAt(play, time) : null;
@@ -799,7 +807,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
           <Divider value={film} range={SPLIT} onChange={resize} />
           {heat && fit && spots && <div className="live-map"><HeatMap side={beside} paints={paints} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
           {!heat && <div className="live-map">
-            {fit && <div className="map-face"><LivePitch size={size} dots={shown.dots} fight={shown.ring} labelOf={(d) => labelOf(d, tight.has(d.no))} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected}
+            {fit && <div className="map-face" onClick={(e) => { if (!(e.target as Element).closest(".live-dot")) setStack([]); }}><LivePitch size={size} dots={fan.dots} pulled={fan.pulled} fight={shown.ring} labelOf={(d) => labelOf(d, tight.has(d.no))} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={pick}
                                ball={ball} trail={trail} run={ran} passes={passes} paints={paints} grid={grid} sky={sky} owner={owner && { no: owner.no, sure: hold !== null, front }} />
               <ScoreBug label="影片時間" left={<><i style={{ background: paints.ours.fill }} />{known ? "我們" : "A 隊"}</>} middle="vs" right={<><i style={{ background: paints.theirs.fill }} />{known ? "對手" : "B 隊"}</>} clock={clock(time)} />
               {stop && <span className="map-stop" role="status">{STOP_TEXT[stop.why]}</span>}

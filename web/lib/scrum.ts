@@ -41,17 +41,38 @@ export function steadyScrum(looks: number[][]): { nos: number[]; sure: number } 
   return nos.length >= 3 ? { nos, sure: Math.min(1, 0.3 + nos.reduce((n, no) => n + count.get(no)!, 0) / nos.length / looks.length) } : { nos: [], sure: 0 };
 }
 
+/** 靠太近的兩個互相推開，直到都隔 gap 公尺。直接改 men 的位置。 */
+function push(men: Dot[], gap: number): void {
+  for (let again = 0; again < 40; again++) men.forEach((a, i) => men.slice(i + 1).forEach((b) => {
+    const d = apart(a.at, b.at), half = (gap - d) / 2;
+    if (half <= 0) return;
+    const x = d > 0.01 ? (b.at[0] - a.at[0]) / d : 1, y = d > 0.01 ? (b.at[1] - a.at[1]) / d : 0;
+    a.at = [a.at[0] - x * half, a.at[1] - y * half];
+    b.at = [b.at[0] + x * half, b.at[1] + y * half];
+  }));
+}
+
+const STACKED = 3.6, FAN = 5.5;      // 圓圈直徑 4.4 公尺：比 STACKED 近就蓋住了，點不到下面的人；攤開到隔 FAN 公尺
+/** 跟這個人疊在一起的編號（包括他自己；一個疊一個都算）。 */
+export function stackOf(dots: Dot[], no: number): number[] {
+  const group = dots.filter((d) => d.no === no);
+  for (const g of group) for (const d of dots) if (!group.includes(d) && apart(d.at, g.at) < STACKED) group.push(d);
+  return group.map((d) => d.no);
+}
+
+/** 點了疊在一起的人：攤開，每一個都點得到（Evan 2026-12-29）。pulled = 他真正的位置。 */
+export function fanOut(dots: Dot[], nos: number[]): { dots: Dot[]; pulled: Map<number, XY> } {
+  const men = dots.filter((d) => nos.includes(d.no)).map((d) => ({ ...d }));
+  if (men.length < 2) return { dots, pulled: new Map() };
+  push(men, FAN);
+  return { dots: dots.map((d) => men.find((m) => m.no === d.no) ?? d), pulled: new Map(dots.filter((d) => nos.includes(d.no)).map((d) => [d.no, d.at])) };
+}
+
 /** 圈裡的人在圖上稍微推開，每個人都看得到；外面的人不動。ring = 剛好包住他們的圈。 */
 export function spread(dots: Dot[], nos: number[], sure = 1): { dots: Dot[]; ring: { at: XY; r: number } | null } {
-  const men = dots.filter((d) => nos.includes(d.no)).map((d) => ({ ...d, at: [...d.at] as XY }));
+  const men = dots.filter((d) => nos.includes(d.no)).map((d) => ({ ...d }));
   if (men.length < 3) return { dots, ring: null };
-  for (let again = 0; again < 40; again++) men.forEach((a, i) => men.slice(i + 1).forEach((b) => {
-    const d = apart(a.at, b.at), push = (GAP * sure - d) / 2;
-    if (push <= 0) return;
-    const x = d > 0.01 ? (b.at[0] - a.at[0]) / d : 1, y = d > 0.01 ? (b.at[1] - a.at[1]) / d : 0;
-    a.at = [a.at[0] - x * push, a.at[1] - y * push];
-    b.at = [b.at[0] + x * push, b.at[1] + y * push];
-  }));
+  push(men, GAP * sure);
   const mid = (k: 0 | 1) => (Math.min(...men.map((d) => d.at[k])) + Math.max(...men.map((d) => d.at[k]))) / 2, at: XY = [mid(0), mid(1)];
   return { dots: dots.map((d) => men.find((m) => m.no === d.no) ?? d), ring: { at, r: Math.max(...men.map((d) => apart(d.at, at))) + 3.4 } };
 }
