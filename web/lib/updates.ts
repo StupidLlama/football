@@ -13,6 +13,13 @@ export type Update = {
 
 export const UPDATES: Update[] = [
   {
+    version: "v3.5", date: "2026-12-29", title: "傳球和射門", big: true,
+    items: [
+      "影片分析會列出可能的傳球、丟球、射門。球隊管理員按「對」才算數，猜錯的按「不是」。",
+      "AI 沒把握的地方，可以按「重播」看那幾秒再回答。",
+    ],
+  },
+  {
     version: "v3.4.1", date: "2026-12-29", title: "修好影片分析打不開", big: false,
     items: ["有些影片的分析結果，影片分析頁會整頁打不開，修好了。"],
   },

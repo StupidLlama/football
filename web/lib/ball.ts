@@ -421,12 +421,12 @@ export const lastTouches = (play: BallPlay, t: number, n = 5, window = 20): Touc
 
 
 /** v3.5 可能的傳球、丟球、射門。只是「建議」：量過（docs/V3_5_PLAN.md）次數不夠準，要球隊管理員確認才能算數。 */
-export type Suggestion = { t: number; kind: "pass" | "lost" | "shot"; no: number; to?: number; team: "A" | "B" };
+export type Suggestion<S extends string = "A" | "B"> = { t: number; kind: "pass" | "lost" | "shot"; no: number; to?: number; team: S };
 const FLICK = 1, MOVED = 2, WAIT = 8;                       // 秒、公尺、秒
 const SHOT_SPEED = 14, SHOT_RANGE = 35, SHOT_WIDE = 10;     // 公尺/秒；離底線；偏出門柱（放寬：寧可多問，不要漏）
 
-export function suggestEvents(play: BallPlay, teamOf: (no: number, t: number) => "A" | "B" | null, size: Camera["size"]): Suggestion[] {
-  const out: Suggestion[] = [];
+export function suggestEvents<S extends string>(play: BallPlay, teamOf: (no: number, t: number) => S | null, size: Camera["size"]): Suggestion<S>[] {
+  const out: Suggestion<S>[] = [];
   const hits = play.touches.flatMap((x) => { const team = teamOf(x.no, x.from); return team ? [{ ...x, team }] : []; });
   for (let i = 1; i + 1 < hits.length; ) {      // A→B→A 很快又回來：多半只是球從 B 旁邊經過
     const [a, b, c] = [hits[i - 1], hits[i], hits[i + 1]];

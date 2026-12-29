@@ -6,7 +6,7 @@ import { IconButton } from "./icon-button";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type PointerEvent, type ReactNode } from "react";
 import { fanOut, ballSpots, packed, scrumNow, spread, steadyScrum, stackOf } from "@/lib/scrum";
 import { assignVideoTracks, collectResult, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
-import { ballAt, type BallAt, holdAt, lastTouches, readBall } from "@/lib/ball";
+import { ballAt, type BallAt, holdAt, lastTouches, readBall, suggestEvents } from "@/lib/ball";
 import { spotAt, steady } from "@/lib/covered";
 import { findKeepers, keeperAt } from "@/lib/keeper";
 import { FORMATIONS } from "@/lib/config";
@@ -30,6 +30,7 @@ import { teamPaints, type Shirts } from "@/lib/team-color";
 import { clock, isOpponent, maySaveStill, noResultText, notPlayer, type HintQuestion, type Look, type MatchVideo, type OurSide, type VideoTrack } from "@/lib/video";
 import { CloseView, Divider } from "./film-tools";
 import { HeatMap, type Person } from "./heat-map";
+import { MatchEvents } from "./match-events";
 import { FadingTrail, LivePitch, type PassLine } from "./live-pitch";
 import { ScoreBug } from "./turf";
 import { PlayBar } from "./play-bar";
@@ -461,6 +462,11 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
     const k = keeperAt(keepers, no, t)?.team, p = paths?.find((x) => !x.ball && splitNumber(x.no, t, tracks) === no && footAt(x, t));
     return k ? (our !== "A" && our !== "B" ? k : k === our ? "ours" : "theirs") : p && teamOf ? (crew?.flip(p, t) && SWAP[teamOf(p, t)]) || teamOf(p, t) : "other";
   };
+  const manage = isCoach && !archived;
+  const suggested = useMemo(() => (manage && play && fit ? suggestEvents(play, (no, t) => { const s = teamAt(no, t); return s === "other" || s === "referee" ? null : s; }, fit.camera.size).filter((e) => !skipStops || !stopAt(stops, e.t)) : []),
+    // teamAt 每次畫面更新都是新的函式，列它裡面用到的東西
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [manage, play, fit, keepers, paths, tracks, teamOf, crew, our, skipStops, stops]);
   const passes: PassLine[] = passesOn && !paused ? touches.slice(1).flatMap((b, i) => {
     const a = touches[i];
     if (skipStops && stops.some((s) => s.from < b.from && s.to > a.to)) return [];      // 中間比賽停過，不是傳球
@@ -497,7 +503,6 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   const jump = (s: number) => { const el = video.current; if (el) seek(Math.max(0, Math.min(length || Infinity, toResult(el.currentTime, gap.current) + s))); };
   const toggle = () => { const el = video.current; if (!el) return; if (el.paused) void el.play().catch(() => setProblem("這個瀏覽器播不了這支影片")); else el.pause(); };
   const known = our === "A" || our === "B";
-  const manage = isCoach && !archived;
   const nameOf = (id: string) => { const p = data.players.find((x) => x.id === id); return p ? `${p.jersey_number ? `#${p.jersey_number} ` : ""}${p.name}` : "？"; };
 
   // ---- 幫編號寫名字：一次問一個，跳到他旁邊沒有人的那一刻 ----
@@ -524,6 +529,19 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
     setHeat(false); setLens(false); setStack([]); setPan(null); setSelected(no); seek(t);
     if (!full) stage.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
+  /** 重播那幾秒（Evan 2026-12-29：按了才播，不自動）。 */
+  const rerun = useRef<[number, number] | null>(null);
+  const replay = (no: number, t: number) => {
+    const from = Math.max(0, t - 3);
+    showAt(no, from);
+    rerun.current = [from, t + 2];
+    void video.current?.play().catch(() => setProblem("這個瀏覽器播不了這支影片"));
+  };
+  useEffect(() => {
+    const r = rerun.current;
+    if (!r || time < r[0] - 1) { rerun.current = null; return; }
+    if (time >= r[1]) { rerun.current = null; video.current?.pause(); }
+  }, [time]);
   const lookAt = (x: Unsure) => { showAt(x.no, x.t); setNaming(x.how === "two"); setAlertId(x.id); onAsk(x.how === "ask" ? x.id : null); };
   const seen = useRef(look);
   useEffect(() => {      // 下面的清單按「到影片上看」
@@ -734,6 +752,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
         <div key={notice.id} className="unsure" role="status">
           <span><b className="num">{clock(notice.t)}</b> {notice.text}</span>
           <span className="chips" style={{ gap: 4 }}>
+            <button type="button" className="btn btn-line btn-sm" onClick={() => replay(notice.no, notice.t)}>重播</button>
             {extra ? <>
               <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => { mark(extra.no, PLAYER); after(notice); }}>是球員</button>
               <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => { void outOf(extra.track); after(notice); }}>不是球員</button>
@@ -931,6 +950,8 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
                 {touches.length > 0 && <span className="muted">最近碰球：<span className="num">{touches.map((t) => labelOf({ no: t.no, team: "other", at: t.at, u: 0, v: 0, h: 0, keeper: keeperAt(keepers, t.no, t.to) !== null })).join(" → ")}</span></span>}
               </div>
             ) : <p className="faint" style={{ margin: 0, fontSize: 13 }}>這個檔案裡沒有比賽用的球。用新版重新分析一次，就看得到球和傳球線。</p>}
+            {suggested.length > 0 && <MatchEvents videoId={videoId} events={suggested} side={(s) => (s === "A" || s === "B" ? sideName(s) : s === "ours" ? "我們這隊" : "對手")}
+              who={(no) => { const p = playerOf(no); return p ? nameOf(p.id) : `編號 ${no}`; }} onReplay={replay} />}
             {manage && selected === null && waiting.length > 0 && (
               <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
                 <p style={{ margin: 0 }}>還有 <b className="num">{waiting.length}</b> 個編號沒有名字{named > 0 && <>（寫好 <span className="num">{named}</span> 個）</>}。一次看一個，按他是誰就好。</p>
@@ -952,6 +973,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
                   <div key={x.no} className="chips" style={{ alignItems: "center" }}>
                     <span style={{ fontSize: 14 }}>編號 <b className="num">{x.no}</b>（{sideName(x.side)}，<span className="num">{clock(x.t)}</span>）</span>
                     <button type="button" className="btn btn-line btn-sm" onClick={() => { const u = unsure.find((y) => y.id === `extra-${x.no}`); if (u) lookAt(u); else showAt(x.no, x.t); }}>看那一刻</button>
+                    <button type="button" className="btn btn-line btn-sm" onClick={() => replay(x.no, x.t)}>重播</button>
                     <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => mark(x.no, PLAYER)}>是球員</button>
                     <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => { void outOf(x.track); }}>不是球員</button>
                   </div>
@@ -965,6 +987,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
                   <div key={`${d.a}-${d.b}`} className="chips" style={{ alignItems: "center" }}>
                     <span style={{ fontSize: 14 }}>{nameOf(d.player)}：編號 <b className="num">{d.a}</b> 和 <b className="num">{d.b}</b></span>
                     <button type="button" className="btn btn-line btn-sm" onClick={() => { setNaming(true); onAsk(null); showAt(d.b, d.t); }}>看那一刻</button>
+                    <button type="button" className="btn btn-line btn-sm" onClick={() => replay(d.b, d.t)}>重播</button>
                   </div>
                 ))}
               </div>
@@ -984,6 +1007,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
                     <div className="chips">
                       <button type="button" className="btn btn-main btn-sm" disabled={busy} onClick={() => { void cut(c); }}>切開</button>
                       <button type="button" className="btn btn-line btn-sm" onClick={() => showAt(c.track.track_no, Math.max(0, c.at - 2))}>先看那一刻</button>
+                      <button type="button" className="btn btn-line btn-sm" onClick={() => replay(c.track.track_no, c.at)}>重播</button>
                     </div>
                   </div>
                 ))}
