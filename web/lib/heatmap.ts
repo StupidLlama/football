@@ -6,7 +6,7 @@ export const STEP = 0.5;     // 每幾秒記一次位置
 const BLUR = 3.5;            // 一個位置往外暈開幾公尺（追蹤本來就有一兩公尺的誤差，太細反而是假的）
 
 /** 某一刻一個人的位置。side = 哪一隊；sure = false 是被擋住、用推的。守門員、裁判、場邊的人在外面就先標好。 */
-export type Spot = { t: number; no: number; side: "A" | "B"; at: XY; keeper: boolean };
+export type Spot = { t: number; no: number; side: "A" | "B"; at: XY; keeper: boolean; /** 在影片畫面左右的哪裡（跟著比賽的鏡頭用） */ u?: number };
 
 // ---------- 進攻方向：下半場會換邊 ----------
 

@@ -5,7 +5,9 @@ import type { BallPlay } from "./ball.ts";
 import type { Spot } from "./heatmap.ts";
 import type { Size } from "./pitch.ts";
 
-export type Stop = { from: number; to: number };
+export type Stop = { from: number; to: number; why: "still" | "out" };      // still = 大家都停下來，out = 球出界
+/** 球場圖上寫的字。 */
+export const STOP_TEXT = { still: "比賽暫停", out: "比賽暫停 · 球出界" } as const;
 
 const STEP = 0.5;         // spots 每幾秒一點（= heatmap 的 STEP）
 const SLOW = 1.1, BACK = 1.5;     // 全部的人平均一秒走不到幾公尺 = 停下來；中間沒有超過 BACK 就還是同一次暫停
@@ -36,7 +38,7 @@ export function findStops(spots: Spot[], play: BallPlay | null, size: Size): Sto
   });
   // ① 大家都停下來
   let first = -1, last = -1;
-  const close = () => { if (first >= 0 && (last - first) * STEP >= LONG) stops.push({ from: first * STEP, to: last * STEP }); first = -1; };
+  const close = () => { if (first >= 0 && (last - first) * STEP >= LONG) stops.push({ from: first * STEP, to: last * STEP, why: "still" }); first = -1; };
   pace.forEach((v, k) => { if (v < SLOW) { if (first < 0) first = k; last = k; } else if (v > BACK) close(); });
   close();
   // ② 球在場外
@@ -49,7 +51,7 @@ export function findStops(spots: Spot[], play: BallPlay | null, size: Size): Sto
     while (j + 1 < seen.length && seen[j + 1].off >= OUT) j++;
     const back = seen[j + 1]?.t ?? Infinity, ready = play!.holds.find((h) => h.out && h.to > seen[i].t)?.from ?? Infinity;
     const to = Math.min(back, Math.max(ready, seen[i].t));
-    if (!jump(i) && seen[j].t - seen[i].t >= OUT_FOR && to - seen[j].t <= WAIT) stops.push({ from: seen[i].t, to });
+    if (!jump(i) && seen[j].t - seen[i].t >= OUT_FOR && to - seen[j].t <= WAIT) stops.push({ from: seen[i].t, to, why: "out" });
     i = j;
   }
   // 疊在一起的合成一次；太短的不用跳

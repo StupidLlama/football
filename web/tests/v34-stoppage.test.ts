@@ -33,8 +33,8 @@ test("暫停中間有人走動一下，還是同一次；有人在傳球就不�
 
 test("球出界：到球回場內，或有人在邊線拿好球", () => {
   const spots = walk(60, () => 2.5);
-  assert.deepEqual(findStops(spots, ball([[10, 50, 60], [11, 50, 71], [12, 50, 72], [20, 50, 60]]), size), [{ from: 11, to: 20 }]);
-  assert.deepEqual(findStops(spots, ball([[10, 50, 60], [11, 50, 71], [12, 50, 72], [20, 50, 60]], [{ no: 1, from: 16, to: 19, up: true, out: true }]), size), [{ from: 11, to: 16 }]);
+  assert.deepEqual(findStops(spots, ball([[10, 50, 60], [11, 50, 71], [12, 50, 72], [20, 50, 60]]), size), [{ from: 11, to: 20, why: "out" }]);
+  assert.deepEqual(findStops(spots, ball([[10, 50, 60], [11, 50, 71], [12, 50, 72], [20, 50, 60]], [{ no: 1, from: 16, to: 19, up: true, out: true }]), size), [{ from: 11, to: 16, why: "out" }]);
   assert.deepEqual(findStops(spots, ball([[10, 50, 40], [10.4, 50, 71], [11.2, 50, 72], [20, 50, 60]]), size), [], "高空球：地面位置跳太快");
   assert.deepEqual(findStops(spots, ball([[10, 50, 60], [11, 50, 68.5], [12, 50, 60]]), size), [], "剛好在線上不算出界");
 });

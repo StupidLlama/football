@@ -55,3 +55,7 @@ export function spread(dots: Dot[], nos: number[], sure = 1): { dots: Dot[]; rin
   const mid = (k: 0 | 1) => (Math.min(...men.map((d) => d.at[k])) + Math.max(...men.map((d) => d.at[k]))) / 2, at: XY = [mid(0), mid(1)];
   return { dots: dots.map((d) => men.find((m) => m.no === d.no) ?? d), ring: { at, r: Math.max(...men.map((d) => apart(d.at, at))) + 3.4 } };
 }
+
+const PACKED = 3.5;       // 旁邊幾公尺內還有兩個人以上，圓圈疊在一起，裡面的字也看不清楚
+/** 擠在一起的人：球場圖上不寫位置（Evan 2026-12-29）。 */
+export const packed = (dots: Dot[]): Set<number> => new Set(dots.filter((d) => dots.filter((o) => o !== d && Math.hypot(o.at[0] - d.at[0], o.at[1] - d.at[1]) < PACKED).length >= 2).map((d) => d.no));

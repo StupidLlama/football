@@ -496,6 +496,20 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .frame { position: relative; border-radius: 6px; background: #000; user-select: none; -webkit-user-select: none; }
 .frame video { display: block; width: 100%; height: auto; border-radius: 6px; }
 .frame-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+/* 16:9 的框：裡面的影片比框寬，左右移 */
+.screen { position: relative; overflow: hidden; border-radius: 6px; background: #000; }
+.screen .frame { border-radius: 0; will-change: transform; }
+.screen .frame video { border-radius: 0; }
+.screen .frame-pad { touch-action: pan-y; }
+.screen-bar { position: absolute; inset: auto 8px 4px; display: flex; flex-direction: column-reverse; align-items: center; gap: 4px; pointer-events: none; }
+.screen-bar > * { pointer-events: auto; }
+.screen-bar input { appearance: none; width: 100%; height: 20px; margin: 0; background: none; opacity: .55; cursor: grab; touch-action: none; transition: opacity var(--dur) var(--ease); }
+.screen-bar input:is(:hover, :active, :focus-visible) { opacity: 1; }
+.screen-bar input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: rgba(10, 11, 13, .6); }
+.screen-bar input::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(10, 11, 13, .6); }
+.screen-bar input::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: 6px; border-radius: 3px; background: #fff; }
+.screen-bar input::-moz-range-thumb { width: var(--thumb); height: 6px; border: 0; border-radius: 3px; background: #fff; }
+.screen-bar input:focus-visible { outline: 2px solid var(--acc); }
 .frame-pad { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: crosshair; touch-action: none; }
 .loupe { position: absolute; z-index: 6; border: 2px solid var(--acc); border-radius: 4px; background: #000; pointer-events: none; }
 .play-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px 10px; }
@@ -542,10 +556,11 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 @media (hover: hover) { .film-keys button:not(.btn):hover { color: var(--text); } }
 .live-near { position: relative; display: grid; gap: 8px; min-width: 0; }
 .live-near > * { min-width: 0; }
+.live-near > .unsure { position: absolute; inset: auto 0 0; z-index: 1; }      /* 蓋在特寫下緣，三個框的大小都不變 */
 .close-view { position: relative; margin: 0; height: 200px; overflow: hidden; border-radius: 6px; background: #000; box-shadow: inset 0 0 0 1px var(--line-2); }
 .close-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.close-view figcaption { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 108px); padding: 2px 8px; border-radius: 4px; background: rgba(10, 11, 13, .72); color: #fff; font-size: 13px; }
-.view-keys { position: absolute; right: 4px; bottom: 4px; display: flex; border-radius: 6px; background: rgba(10, 11, 13, .72); color: #fff; }
+.close-view figcaption { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 2px 8px; border-radius: 4px; background: rgba(10, 11, 13, .72); color: #fff; font-size: 13px; }
+.view-keys { position: absolute; right: 4px; top: 4px; display: flex; border-radius: 6px; background: rgba(10, 11, 13, .72); color: #fff; }
 .view-keys button { all: unset; box-sizing: border-box; width: 44px; height: 44px; display: grid; place-items: center; font-size: 22px; cursor: pointer; }
 .view-keys button:disabled { opacity: .35; cursor: default; }
 .view-keys button:focus-visible { outline: 2px solid var(--acc); outline-offset: -3px; }
@@ -556,13 +571,13 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .divider:focus-visible { outline: 2px solid var(--acc); outline-offset: 0; border-radius: 4px; }
 .live-map { display: grid; gap: 8px; }
 .live-map > * { min-width: 0; }
-/* v3.3 影片和球場圖同時看得到（不用全螢幕）：
-   全景影片（很寬）→ 影片佔滿上面一整排，球場圖用剩下的高度，特寫在右邊；
-   一般影片（16:9）→ 左影片、右球場圖，特寫在下面。--film = 影片多寬。--ar = 影片寬÷高，--pr = 球場圖寬÷高 */
+/* v3.4 影片和球場圖同時看得到：左邊影片（16:9 的框，全景會跟著比賽左右移）、右上球場圖、右下特寫；選單打開時在下面一整排，三個框都不動。--film = 影片多寬 */
 .live-wrap { container-type: inline-size; scroll-margin-top: 8px; }
+/* 全螢幕：蓋滿整個視窗，蓋住側邊欄和回饋按鈕；提示訊息（80）、清單還在上面 */
+.live-wrap.full { position: fixed; inset: 0; z-index: 50; display: grid; align-content: start; padding: 12px 16px; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
 .live-side { align-content: start; animation: side-in var(--move) var(--ease); }
-.live-side[hidden], .live-near:has(> .live-side:not([hidden])) > .close-view { display: none; }
-@keyframes side-in { from { opacity: 0; transform: translateX(16px); } }
+.live-side[hidden] { display: none; }
+@keyframes side-in { from { opacity: 0; transform: translateY(-8px); } }
 .live-side > * { flex-shrink: 0; }
 @container (min-width: 640px) {
   .live-wrap .play-bar { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 12px; }
@@ -573,21 +588,20 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
   .live-wrap .play-main { width: 44px; height: 44px; }
   .live-wrap .play-jump { width: 40px; height: 40px; }
   .live-view { gap: 10px; }
-  .live-view:not(.side) { --map-w: max(330px, min(100cqw - 290px, (100dvh - 100cqw / var(--ar) - 104px) * var(--pr))); }
-  .live-view:not(.side) .live-map { grid-template-columns: var(--map-w) minmax(0, 1fr); gap: 16px; align-items: start; }
-  .live-near.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-  .live-near.two .live-side { grid-column: 1 / -1; }
-  .live-near > .unsure { position: absolute; inset: auto 0 0; z-index: 1; }      /* 蓋在特寫下緣，三個框的大小都不變 */
-  .live-view:not(.side) .live-near { height: calc(var(--map-w) / var(--pr)); grid-template-rows: minmax(0, 1fr); }
-  .live-view:not(.side) :is(.close-view, .live-side) { height: 100%; }
-  .live-view:not(.side) .live-side { overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; }
-  .live-view.side { grid-template-columns: var(--film) 14px minmax(0, 1fr); align-items: start; gap: 10px 4px; }
+  .live-near.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .live-view { grid-template: auto minmax(0, 1fr) / var(--film) 14px minmax(0, 1fr); gap: 8px 4px; }
+  .film, .divider { grid-row: 1 / 3; }
+  .live-map { display: contents; }
+  .live-map > :first-child { grid-area: 1 / 3; }
+  .live-near { grid-area: 2 / 3; height: 0; min-height: 100%; }      /* 高度由左邊的影片決定，特寫剛好填滿 */
+  .live-near > .close-view { height: 100%; }
+  .live-side { grid-area: 3 / 1 / auto / -1; padding-top: 8px; }
+  .live-view.low .live-near { grid-area: 3 / 1 / auto / -1; height: 200px; min-height: 0; }
+  .live-view.low .live-side { grid-row: 4; }
   .film-bar { flex-flow: row wrap; align-items: center; }
   .film-bar .play-bar { flex: 1 1 400px; }
   .divider { display: grid; }
   .film-keys .big-key.big-key { display: inline-flex; }
-  .live-view.side .live-map { display: contents; }
-  .live-view.side .live-near { grid-column: 1 / -1; }
 }
 .points-side { display: grid; gap: 14px; }
 @media (min-width: 760px) { .points-side { grid-template-columns: 1fr 1fr; align-items: center; } }
@@ -856,6 +870,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .sky-ball.maybe { background: rgba(10, 11, 13, .6); border-style: dashed; }
 .sky-ball b { position: absolute; left: 130%; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: max(11px, 2.8cqw); color: #fff; text-shadow: 0 0 3px #0A0B0D, 0 0 3px #0A0B0D; }
 .sky-pole { width: .3cqw; height: var(--up); background: #fff; opacity: .6; transform-origin: 50% 100%; transform: translate(-50%, -100%) rotateX(-90deg); }
+.map-stop { position: absolute; left: 50%; top: 8px; translate: -50% 0; padding: 4px 12px; border-radius: 4px; background: #23272E; color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .map-face .tv-bug { left: .8cqw; top: .7cqw; font-size: clamp(9px, 2.1cqw, 14px); border-radius: 3px; box-shadow: none; pointer-events: none; }
 .map-face .tv-bug span { padding: 0 .55em; line-height: 1.6; font-size: 1em; }
 .map-face .tv-score { min-width: 0; }
