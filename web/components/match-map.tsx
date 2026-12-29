@@ -109,7 +109,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const [room, setRoom] = useState({ w: 0, h: 0 });
   // 平常：影片盡量大，但整排剛好放進一個畫面
   const film = picked ?? Math.min(USUAL, Math.max(SPLIT[0], room.w ? ((room.h - 80) * WIDE * 100) / room.w : USUAL));
-  const [full, setFull] = useState(false);           // 蓋滿整個視窗；瀏覽器允許的話連網址列都不見
+  const [full, setFull] = useState(false);           // 蓋滿整個視窗
   const small = useRef<number | null>(null);     // 按「球場圖放大」之前的大小
   const [heat, setHeat] = useState(false);           // 球場圖那一格：即時位置，還是熱區圖
   const [selected, setSelected] = useState<number | null>(null);
@@ -309,27 +309,19 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
     window.addEventListener("resize", measureRoom);
     return () => { look.disconnect(); window.removeEventListener("resize", measureRoom); };
   }, [live, aspect, size, film]);
-  // ---- 全螢幕（Evan 2026-12-29）：打開影片就自己蓋滿視窗。瀏覽器的全螢幕一定要有人按過才准，所以按播放時再要一次。
-  // 用整頁進全螢幕，不是只有這一塊：不然提示訊息、下拉選單會看不到
-  const asked = useRef<boolean | null>(null);      // true = 瀏覽器現在是我們要的全螢幕；false = 使用者按 Esc 離開了，不要再要一次
-  const askScreen = () => { if (asked.current !== false && !document.fullscreenElement) void document.documentElement.requestFullscreen?.().then(() => { asked.current = true; }).catch(() => { /* 還沒按過、或不支援（iPhone）：蓋滿視窗就好 */ }); };
-  const enterFull = () => { asked.current = null; setFull(true); askScreen(); };
-  const leaveFull = () => { setFull(false); if (document.fullscreenElement && asked.current) void document.exitFullscreen(); asked.current = null; };
+  // ---- 蓋滿視窗（Evan 2026-12-29）：打開影片就自己蓋滿；不用瀏覽器的全螢幕（Evan：這樣就夠了） ----
   useEffect(() => {
     if (!live || window.innerWidth < 640) return;
-    enterFull();
-    return leaveFull;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setFull(true);
+    return () => setFull(false);
   }, [live]);
   useEffect(() => {
     if (!full) return;
-    const out = () => { if (!document.fullscreenElement && asked.current) asked.current = false; };      // 第一次 Esc 只離開瀏覽器的全螢幕，還是蓋滿視窗；再按一次才回到頁面
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.fullscreenElement) leaveFull(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
     const old = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    document.addEventListener("fullscreenchange", out);
     document.addEventListener("keydown", key);
-    return () => { document.body.style.overflow = old; document.removeEventListener("fullscreenchange", out); document.removeEventListener("keydown", key); stage.current?.scrollIntoView({ block: "start", behavior: "auto" }); };
+    return () => { document.body.style.overflow = old; document.removeEventListener("keydown", key); stage.current?.scrollIntoView({ block: "start", behavior: "auto" }); };
   }, [full]);
   // 開始看球場圖時捲到剛好：影片和球場圖一起在畫面裡
   useEffect(() => { if (live) stage.current?.scrollIntoView({ block: "start", behavior: "auto" }); }, [live]);
@@ -499,7 +491,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const seek = (t: number) => { const el = video.current; if (!el) return; el.currentTime = toPlayed(t, gap.current); setTime(t); };
   /** 前後跳幾秒：從影片真正的時間算，畫面上的時間可能慢一點點（剛按播放、連按兩下的時候）。 */
   const jump = (s: number) => { const el = video.current; if (el) seek(Math.max(0, Math.min(length || Infinity, toResult(el.currentTime, gap.current) + s))); };
-  const toggle = () => { const el = video.current; if (!el) return; if (el.paused) { if (full) askScreen(); void el.play().catch(() => setProblem("這個瀏覽器播不了這支影片")); } else el.pause(); };
+  const toggle = () => { const el = video.current; if (!el) return; if (el.paused) void el.play().catch(() => setProblem("這個瀏覽器播不了這支影片")); else el.pause(); };
   const known = our === "A" || our === "B";
   const manage = isCoach && !archived;
   const nameOf = (id: string) => { const p = data.players.find((x) => x.id === id); return p ? `${p.jersey_number ? `#${p.jersey_number} ` : ""}${p.name}` : "？"; };
@@ -527,7 +519,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
     const el = document.getElementById(x.anchor) ?? document.getElementById("ask-list");
     if (!el) return;
     video.current?.pause();
-    if (!stage.current?.contains(el)) flushSync(leaveFull);            // 問題在下面的清單：先離開全螢幕
+    if (!stage.current?.contains(el)) flushSync(() => setFull(false));            // 問題在下面的清單：先回到頁面
     if (el.closest(".live-side")) flushSync(() => setMenu(true));      // 問題在選單裡：先打開才捲得到
     el.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
@@ -801,7 +793,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
                 <button type="button" className={big ? "big-key on" : "big-key"} aria-pressed={big} onClick={() => { if (big) resize(small.current ?? USUAL); else { small.current = picked; resize(SPLIT[0]); } }}>球場圖放大</button>
                 {stops.length > 0 && <button type="button" className={skipStops ? "on" : ""} aria-pressed={skipStops} title="受傷、慶祝、球出界的時間：播放時跳過，也不算進分析" onClick={() => setSkipStops(!skipStops)}>跳過暫停</button>}
                 <IconButton icon="zoom" say="放大鏡" aria-pressed={lens} onClick={() => { setLens(!lens); setMenu(false); }} />
-                <IconButton icon={full ? "shrink" : "expand"} say={full ? "離開全螢幕" : "全螢幕"} onClick={full ? leaveFull : enterFull} />
+                <IconButton icon={full ? "shrink" : "expand"} say={full ? "回到頁面" : "放大到整個視窗"} onClick={() => setFull(!full)} />
                 <IconButton icon="menu" say="選單" aria-expanded={menu} aria-controls="live-side" onClick={() => { setMenu(!menu); setLens(false); }} />
               </div>
             </div>

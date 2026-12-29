@@ -573,7 +573,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .live-map > * { min-width: 0; }
 /* v3.4 影片和球場圖同時看得到：左邊影片（16:9 的框，全景會跟著比賽左右移）、右上球場圖、右下特寫；選單打開時在下面一整排，三個框都不動。--film = 影片多寬 */
 .live-wrap { container-type: inline-size; scroll-margin-top: 8px; }
-/* 全螢幕：蓋滿整個視窗，蓋住側邊欄和回饋按鈕；提示訊息（80）、清單還在上面 */
+/* 蓋滿整個視窗，蓋住側邊欄和回饋按鈕；提示訊息（80）、清單還在上面 */
 .live-wrap.full { position: fixed; inset: 0; z-index: 50; display: grid; align-content: start; padding: 12px 16px; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
 .live-side { align-content: start; animation: side-in var(--move) var(--ease); }
 .live-side[hidden] { display: none; }
