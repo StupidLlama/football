@@ -85,7 +85,7 @@ test("草地調成差不多的綠：太亮的壓下來、本來就對的不動�
   assert.equal(grassGamma(flat(170, 90, 80)), null);
 });
 
-test("站著不動：2 秒變不確定、10 秒拿掉；大家都不動（等開球）不算；說過是球員的不動", () => {
+test("站著不動：5 秒變不確定、10 秒拿掉；大家都不動（等開球）不算；說過是球員的不動", () => {
   const f = JSON.parse(readFileSync(new URL("./fixtures/ball_high_lost.json", import.meta.url), "utf8"));
   const cam = calibrate(f.points, 3840 / 1504)!.camera;
   const path = (no: number, move: number) => {

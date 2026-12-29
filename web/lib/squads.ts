@@ -120,10 +120,10 @@ export function findExtras(paths: Path[], cam: Camera, tracks: VideoTrack[], who
   };
 }
 
-// ---------- 站著不動的（Evan 2026-12-29：2 秒不動 = 不確定，10 秒不動 = 拿掉；只改畫面） ----------
+// ---------- 站著不動的（Evan 2026-12-29：5 秒不動 = 不確定，10 秒不動 = 拿掉；只改畫面） ----------
 
-export const STILL_UNSURE = 2, STILL_GONE = 10;
-const STILL_M = 0.5;        // 幾公尺以內算沒動（測試片段：2 秒約一成的時間變灰，10 秒 1～2% 拿掉）
+export const STILL_UNSURE = 5, STILL_GONE = 10;
+const STILL_M = 0.5;        // 幾公尺以內算沒動（測試片段：5 秒會跑的球員約 3% 時間變灰，10 秒 1～2% 拿掉）
 
 /** 每個編號哪幾秒要變灰、哪幾秒整個不畫。守門員、球隊管理員說過是球員的不算；多數人都不動（等開球、暫停）時也不算。 */
 export function findStill(paths: Path[], cam: Camera, tracks: VideoTrack[], who: Pick<Parameters<typeof findExtras>[3], "keeper" | "sure">) {
