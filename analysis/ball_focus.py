@@ -18,7 +18,7 @@ from infra.config import load_ball, load_ball_net, load_tracking
 from infra.video.tracker import read_ahead, read_csv
 
 FAINT = 0.02            # 跑一次時留到這麼沒把握的點
-TRY = ((0.0, 0.0), (0.2, 0.0), (0.2, 0.1), (0.2, 0.05), (0.2, 0.03))      # 兩頭追、第 8 步各用信心多高的點（0 = 關）
+TRY = ((0.05, 0.0), (0.05, 0.36), (0.03, 0.36))      # 第 8 步用信心多高的點、滾的球每秒慢多少（0 = 不照滾的路線找）
 
 
 def spots_of(video: Path, net: str, out: Path) -> tuple[list[Spot], float]:
@@ -94,23 +94,21 @@ def main() -> None:
         with a.truth.open(encoding="utf-8") as f:
             truth = {round(float(t), 2): (float(x), float(y)) for t, x, y in csv.reader(f)}
     rules, base = load_ball()[1], set()
-    for least, lane in TRY:
+    for lane, roll in TRY:
         began = time.perf_counter()
-        balls = [d for d in find_ball(spots, people, aspect, replace(rules, chase=least, lane=lane)) if d.kind == BALL]
-        line = f"兩頭追 {least or '（關）'}　跟著人和路線找 {lane or '（關）'}　看得到 {seen(balls) / info.seconds:.1%}　挑球 {time.perf_counter() - began:.1f} 秒"
+        balls = [d for d in find_ball(spots, people, aspect, replace(rules, lane=lane, roll=roll)) if d.kind == BALL]
+        line = f"沒把握的點看到 {lane}　照滾的路線找 {roll or '（關）'}　看得到 {seen(balls) / info.seconds:.1%}　挑球 {time.perf_counter() - began:.1f} 秒"
         if truth:
             right = sum(d.t in truth and hypot((d.x - truth[d.t][0]) * aspect, d.y - truth[d.t][1]) < 0.015 for d in balls)
             line += f"　找對 {right / len(truth):.1%}　認錯 {(sum(d.t in truth for d in balls) - right) / len(truth):.1%}"
         print(line, flush=True)
-        if not least:
-            base = {d.t for d in balls}
-        elif not lane:                        # 後面的只看第 8 步多補的
+        if not roll:                          # 後面的只看照滾的路線多補的
             base = {d.t for d in balls}
         else:
             new = [d for d in balls if d.t not in base]
             print("    補的", ";".join(f"{d.t},{d.x},{d.y},{d.conf}" for d in new))
             if a.pictures:
-                pictures(a.video, new, a.out / f"{a.video.stem}.chase{least}.{lane}.jpg")
+                pictures(a.video, new, a.out / f"{a.video.stem}.roll{lane}.jpg")
 
 
 if __name__ == "__main__":

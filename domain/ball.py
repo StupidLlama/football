@@ -11,13 +11,15 @@
 6. 一次只有一顆球：挑出時間不重疊、前後接得上、總分最高的那一串。
 7. v3.4 兩頭追（Evan 的點子）：球不見的那幾秒，從不見的地方往後、從再出現的地方往回，一格一格只看上一格附近，
    前面太短、太零星而沒被挑到的點就用得上；追不到就停，照舊說看不到。
+8. 還是空白的（都是 Evan 的點子）：有人帶球就看他的腳邊和兩頭之間那條路；路上沒有人就當作球還在滾，照草地摩擦越滾越慢，
+   只看它該滾到的地方。這一步連模型沒把握的點也看。
 
 長度的單位都用「那個位置的人有多高」，遠近不同的球才能用同一套門檻。門檻在 config/settings.toml 的 [ball]。
 """
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from math import hypot
+from math import exp, hypot
 
 from domain.tracking import BALL, PLAYER, Detection
 
@@ -51,6 +53,7 @@ class BallRules:
     chase: float = 0.0           # 第 7 步只用信心這麼高的點（0 = 沒有第 7 步）
     sure: float = 0.0            # 自己訓練的模型：信心低於這個的點只在第 8 步用
     lane: float = 0.0            # 第 8 步只用信心這麼高的點（0 = 沒有第 8 步）
+    roll: float = 0.0            # 滾的球每秒慢多少（自然對數，0.36 = 一秒後剩七成速度）；0 = 不照滾的路線找
     routes: int = 8              # 第 7 步同時試幾條路
 
 
@@ -125,6 +128,10 @@ def find_ball(spots: list[Spot], people: list[Detection], aspect: float, rules: 
         if rules.lane:
             weak = [[s for s in [*f, *faint[t]] if not on_head(s)] for t, f in zip(times, frames)]
             _chase(best, _lanes(best, weak, times, boxes, aspect, tall, rules), times, aspect, tall, replace(rules, miss_s=0.5), meet_only=True)
+        if rules.lane and rules.roll:
+            by = dict(zip(times, weak))
+            free = [[s for s in by[t] if not any(_feet(d, s, aspect) for d in boxes.get(t, ()))] for t in times]
+            _chase(best, free, times, aspect, tall, rules, walk=lambda known, gap: _roll(known, gap, boxes, aspect, tall, rules))
     return [Detection(s.t, i + 1, BALL, round(s.x, 5), round(s.y, 5), round(s.w, 5), round(s.h, 5), round(s.conf, 3))
             for i, r in enumerate(best) for s in r.spots]
 
@@ -290,13 +297,14 @@ def _chain(runs: list[Run], aspect: float, tall, rules: BallRules) -> list[Run]:
     return out[::-1]
 
 
-def _chase(runs: list[Run], frames: list[list[Spot]], times: list[float], aspect: float, tall, rules: BallRules, meet_only: bool = False) -> None:
+def _chase(runs: list[Run], frames: list[list[Spot]], times: list[float], aspect: float, tall, rules: BallRules, meet_only: bool = False, walk=None) -> None:
     """第 7 步：每兩段球中間，從前面往後追、從後面往回追，在兩邊說一樣的地方接起來；一直對不上就各留還沒碰到對方的那一截。"""
+    walk = walk or (lambda known, gap: _creep(known, gap, aspect, tall, rules))
     for a, b in zip(runs, runs[1:]):
         lo, hi = bisect_right(times, a.spots[-1].t), bisect_left(times, b.spots[0].t)
         gap = [(times[i], frames[i]) for i in range(lo, hi)]
-        ahead = _creep(a.spots[-4:], gap, aspect, tall, rules)
-        back = _creep(b.spots[3::-1], gap[::-1], aspect, tall, rules)
+        ahead = walk(a.spots[-4:], gap)
+        back = walk(b.spots[3::-1], gap[::-1])
         meet = next((t for t, s in ahead.items() if t in back and hypot((s.x - back[t].x) * aspect, s.y - back[t].y) <= 0.25 * tall(s.y)), None)
         if meet is None and meet_only:
             continue
@@ -331,17 +339,39 @@ def _creep(known: list[Spot], gap: list[tuple[float, list[Spot]]], aspect: float
     return {s.t: s for s in best[1][len(best[1]) - best[2]:]}
 
 
+def _feet(p: Detection, s: Spot, aspect: float) -> bool:
+    """這個點在不在這個人的腳邊。"""
+    return abs(s.x - p.x) * aspect < 0.5 * p.w * aspect + 0.25 * p.h and -0.35 * p.h < s.y - (p.y + p.h / 2) < 0.15 * p.h
+
+
+def _roll(known: list[Spot], gap: list[tuple[float, list[Spot]]], boxes: dict[float, list[Detection]], aspect: float, tall, rules: BallRules) -> dict[float, Spot]:
+    """球自己在滾、路上沒有人：照摩擦算它該滾到哪，只看那附近，最多 2 秒沒看到。有人到了那裡就停（可能被他踢走）；至少對到 3 個點才算。
+    gap 倒過來給就是往回推，越早越快。"""
+    trail, new = list(known), {}
+    for t, spots in gap:
+        p, q = trail[-4:][0], trail[-1]
+        wait = t - q.t
+        if abs(wait) > 2 or p.t == q.t:
+            break
+        k = (1 - exp(-rules.roll * wait)) / rules.roll / (q.t - p.t)
+        here = Spot(t, q.x + (q.x - p.x) * k, q.y + (q.y - p.y) * k, q.w, q.h)
+        if any(_feet(d, here, aspect) for d in boxes.get(t, ())):
+            break
+        off, s = min(((hypot((s.x - here.x) * aspect, s.y - here.y), s) for s in spots), key=lambda w: w[0], default=(9.0, here))
+        if off < (0.2 + 0.5 * abs(wait)) * tall(here.y):
+            trail.append(s)
+            new[t] = s
+    return new if len(new) >= 3 else {}
+
+
 def _lanes(runs: list[Run], weak: list[list[Spot]], times: list[float], boxes: dict[float, list[Detection]], aspect: float, tall, rules: BallRules) -> list[list[Spot]]:
     """第 8 步看哪裡（Evan 的點子）：球不見前、再出現時旁邊那個人的腳邊（他跑到哪就看到哪），加上從不見的地方到再出現的地方那條路的附近。"""
-    def feet(p: Detection, s: Spot) -> bool:
-        return abs(s.x - p.x) * aspect < 0.5 * p.w * aspect + 0.25 * p.h and -0.35 * p.h < s.y - (p.y + p.h / 2) < 0.15 * p.h
-
     out: list[list[Spot]] = [[] for _ in times]
     for a, b in zip(runs, runs[1:]):
         p, q = a.spots[-1], b.spots[0]
         if q.t - p.t > 4:
             continue
-        who = {d.track for s in (p, q) for d in boxes.get(s.t, ()) if feet(d, s)}
+        who = {d.track for s in (p, q) for d in boxes.get(s.t, ()) if _feet(d, s, aspect)}
         dx, dy = (q.x - p.x) * aspect, q.y - p.y
         far = dx * dx + dy * dy
         for i in range(bisect_right(times, p.t), bisect_left(times, q.t)):
@@ -349,6 +379,6 @@ def _lanes(runs: list[Run], weak: list[list[Spot]], times: list[float], boxes: d
             for s in weak[i]:
                 ux, uy = (s.x - p.x) * aspect, s.y - p.y
                 k = max(0.0, min(1.0, (ux * dx + uy * dy) / far)) if far else 0.0
-                if hypot(ux - k * dx, uy - k * dy) < 0.4 * tall(s.y) or any(feet(d, s) for d in carriers):
+                if hypot(ux - k * dx, uy - k * dy) < 0.4 * tall(s.y) or any(_feet(d, s, aspect) for d in carriers):
                     out[i].append(s)
     return out

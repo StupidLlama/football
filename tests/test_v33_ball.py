@@ -126,3 +126,18 @@ def test_faint_marks_count_only_along_the_carrier_and_when_both_ends_meet():
     found = seen(middle + shoe)
     assert len({d.t for d in found} & {s.t for s in middle}) >= 17 and all(abs(d.x - where(round((d.t - 1) / STEP))[0]) < 0.004 for d in found)
     assert not {d.t for d in seen(middle[:6] + shoe)} & {s.t for s in middle}
+
+
+def test_a_rolling_ball_is_followed_along_its_slowing_path_until_someone_is_there():
+    """球往前滾、越滾越慢，模型只零星看到一點點，1 秒後才又看清楚；路旁的亮點不算。有人站在路上就不猜。"""
+    where = lambda t: 0.2 + 0.1 * (1 - math.exp(-0.36 * t)) / 0.36  # noqa: E731
+    at = lambda i, c, dy=0.0: _net(1 + i * STEP, where(i * STEP), 0.6 + dy, c)  # noqa: E731
+    ends, middle = [at(i, 0.6) for i in range(16)] + [at(i, 0.6) for i in range(70, 90)], [at(i, 0.06) for i in range(24, 60, 8)]
+    glint = [at(i, 0.09, 0.05) for i in range(20, 60, 8)]
+    def seen(roll, block=()):
+        rules = BallRules(chase=0.2, sure=0.1, lane=0.05, roll=roll)
+        return {d.t for d in find_ball(ends + middle + glint, _people(9) + list(block), ASPECT, rules)}
+    stand = [Detection(round(1 + i * STEP, 2), 9, PLAYER, where(28 * STEP), 0.6 - H / 2, 0.012, H, 0.9) for i in range(90)]
+    want, wrong = {s.t for s in middle}, {s.t for s in glint}
+    assert want <= seen(0.36) and not wrong & seen(0.36) and not want & seen(0.0)
+    assert middle[0].t not in seen(0.36, stand)
