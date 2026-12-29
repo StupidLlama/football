@@ -10,7 +10,7 @@ const keyOf = (e: Suggestion<string>) => `${e.kind}-${e.t.toFixed(1)}`;
 
 export function MatchEvents({ videoId, events, who, side, onReplay }: {
   videoId: string; events: Suggestion<string>[];
-  who: (no: number) => string; side: (team: string) => string; onReplay: (no: number, t: number) => void;
+  who: (no: number) => string; side: (team: string) => string; onReplay: (no: number, t: number, other?: number) => void;
 }) {
   const [said, setSaid] = useState<[string, boolean][]>([]);
   useEffect(() => {
@@ -35,7 +35,7 @@ export function MatchEvents({ videoId, events, who, side, onReplay }: {
           <div key={keyOf(e)} className="stack" style={{ gap: 6 }}>
             <span style={{ fontSize: 14 }}><span className="num">{clock(e.t)}</span> {side(e.team)}{WHAT[e.kind]}：{who(e.no)}{e.to !== undefined && ` → ${who(e.to)}`}</span>
             <div className="chips">
-              <button type="button" className="btn btn-line btn-sm" onClick={() => onReplay(e.no, e.t)}>重播</button>
+              <button type="button" className="btn btn-line btn-sm" onClick={() => onReplay(e.no, e.t, e.to)}>重播</button>
               <button type="button" className="btn btn-line btn-sm" onClick={() => save([...said, [keyOf(e), true]])}>對</button>
               <button type="button" className="btn btn-line btn-sm" onClick={() => save([...said, [keyOf(e), false]])}>不是</button>
             </div>

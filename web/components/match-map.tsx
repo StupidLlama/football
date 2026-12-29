@@ -531,10 +531,12 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   };
   /** 重播那幾秒（Evan 2026-12-29：按了才播，不自動）。 */
   const rerun = useRef<[number, number] | null>(null);
-  const replay = (no: number, t: number) => {
+  const [marked, setMarked] = useState<{ nos: number[]; from: number; to: number } | null>(null);      // 重播時用重要顏色框住在說誰（人擠在一起才分得出來）
+  const replay = (no: number, t: number, other?: number) => {
     const from = Math.max(0, t - 3);
     showAt(no, from);
     rerun.current = [from, t + 2];
+    setMarked({ nos: other === undefined ? [no] : [no, other], from, to: t + 2 });
     void video.current?.play().catch(() => setProblem("這個瀏覽器播不了這支影片"));
   };
   useEffect(() => {
@@ -844,6 +846,9 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
                     {(d.no === selected || d.keeper || d.assistant || d.team === "referee") && <text className="num" y={-d.h * H - 4} textAnchor="middle" fontSize={16 / Math.sqrt(wide)} fill="#FFFFFF" stroke="#0A0B0D" strokeWidth="3" paintOrder="stroke">{labelOf(d)}</text>}
                   </g>
                 ))}
+                {marked && time >= marked.from - 1 && time <= marked.to + 1 && dots.filter((d) => marked.nos.includes(d.no)).map((d) => (
+                  <path key={d.no} d={around(d)} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={3} vectorEffect="non-scaling-stroke" />
+                ))}
                 {lens && <circle cx={aim.u * 1000} cy={aim.v * H} r={12} fill="none" stroke="#FFFFFF" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
                 <FadingTrail lines={onFilm} color="var(--acc)" width={3} y={(v) => (v * H) / 1000} />
                 {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={2} strokeDasharray={ball.how !== "seen" ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />}
@@ -987,7 +992,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
                   <div key={`${d.a}-${d.b}`} className="chips" style={{ alignItems: "center" }}>
                     <span style={{ fontSize: 14 }}>{nameOf(d.player)}：編號 <b className="num">{d.a}</b> 和 <b className="num">{d.b}</b></span>
                     <button type="button" className="btn btn-line btn-sm" onClick={() => { setNaming(true); onAsk(null); showAt(d.b, d.t); }}>看那一刻</button>
-                    <button type="button" className="btn btn-line btn-sm" onClick={() => replay(d.b, d.t)}>重播</button>
+                    <button type="button" className="btn btn-line btn-sm" onClick={() => replay(d.b, d.t, d.a)}>重播</button>
                   </div>
                 ))}
               </div>
