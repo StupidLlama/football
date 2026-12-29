@@ -72,6 +72,41 @@ def pictures(video: Path, balls: list[Detection], to: Path, most: int = 60) -> N
     cv2.imwrite(str(to), np.vstack([np.hstack(tiles[i:i + 10]) for i in range(0, len(tiles), 10)]))
 
 
+def creep(known: list[Spot], points: dict[float, list[Spot]], times: list[float], aspect: float, tall, least: float) -> list[Spot]:
+    """從看得到球的地方一格一格往下追（times 倒過來給就是往回追，Evan 12-29 的點子）：照剛剛的速度猜下一格在哪，只看那附近；連續 3 格找不到就停。"""
+    out, trail, misses = [], [(s.t, s.x, s.y) for s in known[-4:]], 0
+    for t in times:
+        (t0, x0, y0), (t1, x1, y1) = trail[max(0, len(trail) - 4)], trail[-1]
+        k = (t - t1) / (t1 - t0) if t1 != t0 and abs(t1 - t0) < 0.6 else 0.0
+        x, y = x1 + (x1 - x0) * k, y1 + (y1 - y0) * k
+        room = (0.35 + 0.15 * misses) * tall(y1)
+        near = [(s.conf - 0.5 * far / room, s) for s in points.get(t, ()) if s.conf >= least and (far := hypot((s.x - x) * aspect, s.y - y)) <= room]
+        if not near:
+            misses += 1
+            if misses == 3:
+                break
+            continue
+        misses, s = 0, max(near, key=lambda n: n[0])[1]
+        out.append(s)
+        trail.append((s.t, s.x, s.y))
+    return out
+
+
+def both_ways(runs: list[Run], faint: list[Spot], times: list[float], aspect: float, tall, rules, least: float) -> list[Spot]:
+    """每一段看不到球的時間，從前面往後追、從後面往回追；同一格兩邊說的不一樣就都不要。"""
+    points: dict[float, list[Spot]] = {}
+    for s in faint:
+        points.setdefault(s.t, []).append(s)
+    out: list[Spot] = []
+    for a, b in zip(runs, runs[1:]):
+        gap = [t for t in times if a.spots[-1].t < t < b.spots[0].t]
+        ahead = {s.t: s for s in creep(a.spots, points, gap, aspect, tall, least)}
+        back = {s.t: s for s in creep(b.spots[::-1], points, gap[::-1], aspect, tall, least)}
+        out += [ahead.get(t) or back[t] for t in gap if (t in ahead or t in back)
+                and not (t in ahead and t in back and hypot((ahead[t].x - back[t].x) * aspect, ahead[t].y - back[t].y) > 0.25 * tall(ahead[t].y))]
+    return out
+
+
 def zoom(video: Path, net: str, balls: list[Detection], people: list[Detection], aspect: float, rules, out: Path) -> None:
     """放大再找。先拿「本來就看得到的球」考一次（放大後模型還認不認得），再去補不見的那幾秒。"""
     import cv2
@@ -116,7 +151,12 @@ def zoom(video: Path, net: str, balls: list[Detection], people: list[Detection],
             shots.append((i / fps, img))
     began = time.perf_counter()
     known, faint, last = {k: [0, 0] for k in (1, 2)}, {k: [] for k in (1, 2)}, []
-    for i, img in read_ahead(str(video), stride):
+    raw = out / f"{video.stem}.zoomraw.csv"
+    if raw.is_file():                                                # 跑過了：直接用存好的點
+        with raw.open(encoding="utf-8") as f:
+            for k, t, x, y, c in csv.reader(f):
+                faint[int(k)].append(Spot(float(t), float(x), float(y), 0.0, 0.0, float(c)))
+    for i, img in read_ahead(str(video), stride) if not raw.is_file() else ():
         last = (last + [(round(i / fps, 2), img)])[-3:]
         if len(last) < 3 or last[1][0] not in want:
             continue
@@ -140,13 +180,16 @@ def zoom(video: Path, net: str, balls: list[Detection], people: list[Detection],
                     faint[k] += got
     print(f"跑模型 {time.perf_counter() - began:.0f} 秒")
     rows = []
-    with (out / f"{video.stem}.zoomraw.csv").open("w", encoding="utf-8", newline="") as f:      # 全部的點：之後改門檻不用再跑模型
+    with raw.open("w", encoding="utf-8", newline="") as f:      # 全部的點：之後改門檻不用再跑模型
         csv.writer(f).writerows((k, s.t, round(s.x, 6), round(s.y, 6), s.conf) for k in faint for s in faint[k])
     for k in known:
         seen_at = np.array([(s.x * aspect, s.y) for s in faint[k]]).reshape(-1, 2)      # 一直在同一個點上的：草地的字、亮點、備用球，不是滾著的球
         faint[k] = [s for s, at in zip(faint[k], seen_at) if (np.hypot(*(seen_at - at).T) < 0.25 * rules.size * tall(s.y)).sum() < 5]
         print(f"放大 {k} 倍　本來就看得到的球認得 {known[k][0]}/{known[k][1]}　會動的點 {len(faint[k])}/{len(seen_at)}")
         for least in (0.3, 0.2, rules.sure):
+            way = both_ways(runs, faint[k], times, aspect, tall, rules, least)
+            print(f"    信心 {least} 以上　兩頭追　補了 {len(way)} 格　看得到 {seen(sorted(balls + [Detection(s.t, 0, BALL, s.x, s.y, 0, 0, s.conf) for s in way], key=lambda d: d.t)) / (total / fps):.1%}")
+            rows += [(k, -least, s.t, round(s.x, 5), round(s.y, 5), s.conf) for s in way]      # 負的信心 = 兩頭追的
             new = [s for r in _fill(runs, [s for s in faint[k] if s.conf >= least], times, aspect, tall, rules) if not hasattr(r, "no") for s in r.spots]
             both = balls + [Detection(s.t, 0, BALL, s.x, s.y, s.w, s.h, s.conf) for s in new]
             print(f"    信心 {least} 以上　補了 {len(new)} 格　看得到 {seen(sorted(both, key=lambda d: d.t)) / (total / fps):.1%}", flush=True)
