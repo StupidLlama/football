@@ -1284,3 +1284,5 @@ button.lp { cursor: pointer; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .btn:active, .chip:active, .card-btn:active, .side-item:active { transform: none; }
 }
+/* v3.5 草地顏色校正：--grass 由影片分析頁給，沒有就是原本的畫面 */
+.live-wrap .screen video, .live-wrap .close-view canvas, .live-wrap canvas.close-up { filter: var(--grass, none); }

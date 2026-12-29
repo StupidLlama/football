@@ -4,6 +4,7 @@ import test from "node:test";
 import { type BallPlay, readBall, suggestEvents } from "../lib/ball.ts";
 import { dropFurniture, lostSpots, PathReader } from "../lib/livemap.ts";
 import { calibrate } from "../lib/pitch.ts";
+import { grassGamma } from "../lib/grass.ts";
 import { outlineOf } from "../lib/silhouette.ts";
 import { differentShirts } from "../lib/shirt.ts";
 
@@ -73,4 +74,12 @@ test("高球飛到一半不見：從起腳直接接到下一個人，不照後�
   const r = new PathReader(); r.push(f.csv);
   const high = readBall(r.done(), calibrate(f.points, 3840 / 1504)!.camera, [], () => false).flights.find((x) => x.top > 5)!;
   assert.ok(high.from < 1.6 && Math.abs(high.to - 4.32) < 0.2, `${high.from}-${high.to}`);
+});
+
+test("草地調成差不多的綠：太亮的壓下來、本來就對的不動、不是草地不調", () => {
+  const flat = (r: number, g: number, b: number) => [r, g, b, 255, r, g, b, 255, r, g, b, 255];
+  const bright = grassGamma(flat(165, 185, 170))!;
+  assert.ok(bright.every((x) => x > 1.5));
+  assert.ok(grassGamma(flat(90, 130, 74))!.every((x) => Math.abs(x - 1) < 0.01));
+  assert.equal(grassGamma(flat(170, 90, 80)), null);
 });

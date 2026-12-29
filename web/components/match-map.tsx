@@ -8,6 +8,7 @@ import { fanOut, ballSpots, packed, scrumNow, spread, steadyScrum, stackOf } fro
 import { assignVideoTracks, collectResult, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
 import { ballAt, type BallAt, holdAt, lastTouches, readBall, suggestEvents } from "@/lib/ball";
 import { spotAt, steady } from "@/lib/covered";
+import { grassGamma } from "@/lib/grass";
 import { findKeepers, keeperAt } from "@/lib/keeper";
 import { FORMATIONS } from "@/lib/config";
 import { pairOf } from "@/lib/drive";
@@ -678,6 +679,18 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
     setFilm(v);
     try { localStorage.setItem("fap.film", JSON.stringify({ side: v })); } catch { /* 無痕模式：下次回到平常的大小 */ }
   };
+  // ---- 草地顏色校正：每支影片量一次中間那一帶，只改畫面（lib/grass.ts） ----
+  const [gamma, setGamma] = useState<[number, number, number] | null>(null), [raw, setRaw] = useState(false);
+  const later = Math.floor(time / 5);
+  useEffect(() => {
+    const el = video.current;
+    if (gamma || !el?.videoWidth) return;      // 第一格可能是黑的：換時間時再量
+    const c = document.createElement("canvas"); c.width = 64; c.height = 24;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    if (!g) return;
+    g.drawImage(el, el.videoWidth * 0.2, el.videoHeight * 0.35, el.videoWidth * 0.6, el.videoHeight * 0.45, 0, 0, 64, 24);
+    setGamma(grassGamma(g.getImageData(0, 0, 64, 24).data));
+  }, [gamma, tick, later]);
   /** 停下來看一個人：影片上其他地方變暗，他身上圈起來。 */
   const around = (d: Dot) => { const x = d.u * 1000, y = (d.v - d.h / 2) * H, a = d.h * H * 0.6, b = d.h * H * 0.75; return `M${x - a} ${y}a${a} ${b} 0 1 0 ${2 * a} 0a${a} ${b} 0 1 0 ${-2 * a} 0Z`; };
   /** 沿著身體描邊；看不出人形（太小、跟地板同色）就退回橢圓。 */
@@ -854,7 +867,14 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
       )}
 
       {clip && !marking && (
-        <div className={full ? "live-wrap full" : "live-wrap"} ref={stage}>
+        <div className={full ? "live-wrap full" : "live-wrap"} ref={stage} style={gamma && !raw ? ({ "--grass": "url(#grass-fix)" } as CSSProperties) : undefined}>
+          {gamma && (
+            <svg width={0} height={0} aria-hidden style={{ position: "absolute" }}>
+              <filter id="grass-fix" colorInterpolationFilters="sRGB">
+                <feComponentTransfer><feFuncR type="gamma" exponent={gamma[0]} /><feFuncG type="gamma" exponent={gamma[1]} /><feFuncB type="gamma" exponent={gamma[2]} /></feComponentTransfer>
+              </filter>
+            </svg>
+          )}
         <div className={swapped ? "live-view swapped" : low ? "live-view low" : "live-view"} style={{ "--film": `${film}cqw` } as CSSProperties}
              onKeyDown={(e) => {   // 左右鍵 = 前後 5 秒，空白鍵 = 播放／暫停（在輸入欄、時間軸、選單、按鈕上不搶）
                const on = e.target as HTMLElement, arrow = e.key === "ArrowLeft" || e.key === "ArrowRight";
@@ -910,6 +930,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
             <div className="film-bar">
               {controls}
               <div className="film-keys" role="group" aria-label="看影片的工具">
+                {gamma && <button type="button" className={raw ? "on" : ""} aria-pressed={raw} title="看沒調過顏色的畫面" onClick={() => setRaw(!raw)}>原色</button>}
                 {pan !== null && <button type="button" className="on" onClick={() => setPan(null)}>跟著比賽</button>}
                 {manage && lostList.length > 0 && <button type="button" title="播放 AI 跟丟一個人的那幾秒" onClick={seeLost}>看跟丟的（{lostList.length}）</button>}
                 <button type="button" className={grid ? "on" : ""} aria-pressed={grid} onClick={() => setGrid(!grid)}>格線</button>
