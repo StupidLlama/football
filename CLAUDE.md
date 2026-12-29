@@ -254,6 +254,7 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.4 分隊**：`domain/stitching.py` 的 `_two_means` 用距離和中位數，不要改回平方和平均：顏色很特別的一個人（螢光黃裁判）會自己占掉一隊（118576）。`SHADE` = 亮度只算四分之一。
 - **v3.4 場地線自動找**：`web/lib/find-pitch.ts`（白線＋試鏡頭位置，不用訓練、只在瀏覽器裡算），第一次打開影片會自己找；算出來都要可以拖點修正，沒把握就請人點。有標好的點時用 `web/scripts/pitch_check.ts` 算差幾公尺。格線（`pitch.ts` 的 `gridMarks`）對齊禁區、球門區的線，不是每 10 公尺。
 - **v3.4 球停在原地**：不見的球 30 秒內在 2.5 公尺內再出現，就當成一直在那裡（`ball.ts` 的 `how: "stay"`，畫空心虛線）；有人拿著球走遠了不算。
+- **v3.4 球在空中不見**（Evan 2026-12-29）：`web/lib/ball.ts` 的 `SKY` 秒內、前後旁邊都沒有人、合起來是同一條拋物線才接，畫虛線（`how: "guess"`），不要當成看到的。
 - **v3.4 很暗的影片先調亮**（Evan 2026-12-29 同意）：品質檢查說 `dark` 才用 `infra/video/quality.py` 的 `bright`（`run_job.py` 的 `fix`）。正常的影片不要調，球會少看到。用故意弄暗的影片量的，還沒用真的晚上比賽試過。
 - **v3.4 點一個人（Evan 2026-12-29）**：球場圖上選到的人放大、畫出他最近 5 秒跑過的線，其他人變暗、半透明（`live-pitch.tsx` 的 `dim`、`run`）。軌跡一律經過 `livemap.ts` 的 `recent`（固定時間取樣，播放時不抖）和 `smoothLine`，用曲線畫。
 - **v3.4 球用重要顏色（Evan 2026-12-29）**：影片分析的球外框、軌跡用 `--acc`（球本身還是白的），軌跡越舊越淡（`live-pitch.tsx` 的 `FadingTrail`，影片和球場圖共用）；登入、首頁的動畫（`soft`）維持白色。

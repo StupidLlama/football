@@ -70,6 +70,21 @@ test("高球：推算的最高點差不到 1.5 公尺，落點差不到 2 公尺
   assert.deepEqual([held.how, held.at], ["feet", [62, 40]]);
 });
 
+test("高球在空中不見：前後接成同一條拋物線；中間落地滾一段的、有人碰到的不接", () => {
+  const A = person(1, () => [30, 20], 6), B = person(2, () => [78, 50], 6), T = [track(1, "A"), track(2, "A")];
+  const up = (s: number) => [30 + 16 * s, 20 + 10 * s, 0.3 + 14.6 * s - 4.905 * s * s];         // 3 秒、最高 11 公尺
+  const part = (from: number, to: number, where = up) => ball(from * 10, 1 + from, 1 + to, (s) => where(from + s));
+  const play = readBall([A, B, part(0, 0.8), part(2.24, 2.96)], cam, T, no);
+  assert.equal(play.flights.length, 1);
+  const mid = ballAt(play, 2.5, () => null)!, want = up(1.5);
+  assert.ok(mid.how === "guess" && !mid.px && Math.hypot(mid.at[0] - want[0], mid.at[1] - want[1]) < 3 && Math.abs(mid.z - want[2]) < 2, JSON.stringify([mid, want]));
+  assert.ok(play.seen < 1.7 && ballAt(play, 1.4, () => null)!.how === "seen");
+  const header = person(3, () => [46, 30], 6);                                                    // 不見之前剛好有人在旁邊：可能是他頂的
+  const low = (s: number) => [30 + 16 * s, 20 + 10 * s, 0.11];
+  assert.ok(readBall([A, B, part(0, 0.8, low), part(2.24, 2.96, low)], cam, T, no).flights.length === 2);
+  assert.ok(readBall([A, header, part(0, 0.96, low), part(2.24, 2.96)], cam, [...T, track(3, "B")], no).flights.length === 2);
+});
+
 test("一直都在的備用球不算球；看不到又接不上就不畫", () => {
   const spare = ball(9, 0, 6, () => [90, 5, 0.11], 0), T = [track(1, "A")];
   assert.equal(readBall([person(1, () => [30, 20], 6), spare], cam, T, no).flights.length, 0);

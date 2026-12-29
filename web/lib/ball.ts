@@ -20,6 +20,7 @@ export type BallPlay = { flights: Flight[]; touches: Touch[]; seen: number };
 
 const G = 9.81, RADIUS = 0.11;
 const BREAK = 0.4;        // 幾秒沒看到球 → 分成兩段
+const SKY = 3;            // 球在空中不見（飛出畫面上面、天空太亮）最多幾秒，前後還接得成同一條拋物線（Evan 2026-12-29）
 const TURN = 0.45;        // 方向或速度變多少（0–2，0 = 完全一樣）→ 有人碰到，或落地彈起來
 const REACH = 0.45;       // 球離一個人幾個身高以內，才可能是他碰的
 const HOLD = 4;           // 前後都在同一個人旁邊、中間幾秒沒看到 → 球在他腳下
@@ -182,8 +183,10 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
   const joinedAt = (i: number) => spots[i].t - spots[i - 1].t <= BREAK;
   if (eye) for (let k = 1; k < cuts.length;) {
     const a = cuts[k - 1], b = cuts[k], c = k + 1 < cuts.length ? (joinedAt(cuts[k + 1]) ? cuts[k + 1] + 1 : cuts[k + 1]) : spots.length;
-    const all = joinedAt(b) && c - a >= 6 && !who(spots[b]) ? fit(eye, spots.slice(a, c), who(spots[a]), who(spots[c - 1]), true) : null;
-    if (all && all.top > 0.6 && all.top < HIGHEST && all.speed < FASTEST && all.chi < 2.5 * (c - a)) cuts.splice(k, 1); else k++;
+    const gone = !joinedAt(b), ok = c - a >= 6 && !who(spots[b]) && (!gone || (spots[b].t - spots[b - 1].t <= SKY && b - a >= 3 && c - b >= 3 && !who(spots[b - 1])));
+    const [all, roll] = [true, false].map((air) => (ok && (air || gone) ? fit(eye, spots.slice(a, c), who(spots[a]), who(spots[c - 1]), air) : null));
+    const clear = !gone || (all && all.sure < SURE && (!roll || roll.chi > all.chi + CLEARLY));      // 中間沒看到的，要更有把握才接
+    if (all && clear && all.top > 0.6 && all.top < HIGHEST && all.speed < FASTEST && all.chi < 2.5 * (c - a)) cuts.splice(k, 1); else k++;
   }
 
   // 3. 每一段算是滾還是飛。突然轉彎但旁邊沒有人 → 只可能是落地彈起來，那一刻一定在地上
@@ -220,7 +223,7 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
     touches.push({ no: hit.no, from: t, to: t, at: hit.at, air });
   };
   for (const f of flights) { add(f.start, f.from, f.top); add(f.end, f.to, 0); }
-  const lit = flights.reduce((n, f) => n + f.to - f.from, 0);
+  const lit = flights.reduce((n, f) => n + f.spots.reduce((m, s, i) => m + (i && s.t - f.spots[i - 1].t <= BREAK ? s.t - f.spots[i - 1].t : 0), 0), 0);
   return { flights, touches, seen: lit };
 }
 
@@ -234,6 +237,7 @@ export function ballAt(play: BallPlay, t: number, feet: (no: number, t: number) 
   const b = flights[lo], a = flights[lo - 1];
   if (b && t >= b.from) {
     const p = b.pos(t), i = Math.max(1, b.spots.findIndex((s) => s.t >= t)), s0 = b.spots[i - 1], s1 = b.spots[i], w = (t - s0.t) / (s1.t - s0.t);
+    if (s1.t - s0.t > BREAK) return { at: [p[0], p[1]], z: p[2], how: "guess" };      // 在空中不見的那一截：照拋物線算的
     return { at: [p[0], p[1]], z: p[2], how: "seen", px: { u: s0.u + (s1.u - s0.u) * w, v: s0.v + (s1.v - s0.v) * w } };
   }
   if (!a || !b) return null;
