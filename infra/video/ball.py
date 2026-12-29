@@ -97,7 +97,7 @@ class NetBallFinder:
     EVERY, SHOTS = 8.0, 15           # 背景：每幾秒留一格、留幾格
     REDO = 5                         # 每多幾格新的就重算一次背景
 
-    def __init__(self, net: str, video: str, conf: float = 0.2, max_side: int = 4096):
+    def __init__(self, net: str, video: str, conf: float = 0.2, max_side: int = 4096, fix=None):
         import torch
         from infra.video.ball_net import BallNet
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -106,7 +106,7 @@ class NetBallFinder:
         self.conf, self.max_side = conf, max_side
         self.spots: list[Spot] = []
         self._kept: list[tuple[float, np.ndarray]] = []
-        self._shots = [self._fit(f) for f in _some_frames(video, self.EVERY, self.SHOTS)]
+        self._shots = [self._fit(fix(f) if fix else f) for f in _some_frames(video, self.EVERY, self.SHOTS)]
         self._new, self._next, self._empty = 0, self.EVERY * self.SHOTS, None
 
     def _fit(self, img: np.ndarray) -> np.ndarray:

@@ -254,6 +254,7 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.4 分隊**：`domain/stitching.py` 的 `_two_means` 用距離和中位數，不要改回平方和平均：顏色很特別的一個人（螢光黃裁判）會自己占掉一隊（118576）。`SHADE` = 亮度只算四分之一。
 - **v3.4 場地線自動找**：`web/lib/find-pitch.ts`（白線＋試鏡頭位置，不用訓練、只在瀏覽器裡算），第一次打開影片會自己找；算出來都要可以拖點修正，沒把握就請人點。有標好的點時用 `web/scripts/pitch_check.ts` 算差幾公尺。格線（`pitch.ts` 的 `gridMarks`）對齊禁區、球門區的線，不是每 10 公尺。
 - **v3.4 球停在原地**：不見的球 30 秒內在 2.5 公尺內再出現，就當成一直在那裡（`ball.ts` 的 `how: "stay"`，畫空心虛線）；有人拿著球走遠了不算。
+- **v3.4 很暗的影片先調亮**（Evan 2026-12-29 同意）：品質檢查說 `dark` 才用 `infra/video/quality.py` 的 `bright`（`run_job.py` 的 `fix`）。正常的影片不要調，球會少看到。用故意弄暗的影片量的，還沒用真的晚上比賽試過。
 - **v3.4 測試工具**：`analysis/local_run.py`（自己電腦跑整場，不碰網站）、`web/scripts/squad_check.ts`、`analysis/light_test.py`（調亮度、對比有沒有比較好，只是測試）、`analysis/shirt_table.py`（每個編號的球衣顏色）。
 - **v3.4 看影片的工具**在 `components/film-tools.tsx`（`Lens` 放大鏡、`BallView` 球的特寫、`Divider` 分隔線）；看不到球時不要用直線慢慢滑（`ballAt` 的 `near`）。`[ball] net_faint`（人堆裡再找一次）2026-12-29 量過沒比較好，保持 0：118577 補的 43 格只有 9 格是球、132831 沒有補到。
 - **v3.3 雲端分析（2026-12-28 上線）**：流程在 `infra/cloud/job.py`（不 import modal，可以本機測）、`drive.py`（Drive 下載／存回）、`service.py`（Modal）；網站伺服器 `web/app/api/analyse/route.ts`、格式檢查 `web/lib/cloud.ts`。`MODAL_*` 只能在這個 route 用、不能加 `NEXT_PUBLIC_`；Google 權杖只經過、不存、不寫進紀錄；錯誤訊息和紀錄不放檔名。`run_job.run` 的 `budget` = 最多跑幾秒。Vercel 沒有 `MODAL_*` 和 `NEXT_PUBLIC_GOOGLE_CLIENT_ID` 時，網站不顯示上傳；要關掉功能就拿掉它們，或把 `cloud_settings.enabled` 改成 false。

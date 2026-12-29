@@ -24,6 +24,7 @@ from domain.tracking import PLAYER
 from infra.config import load_ball, load_ball_net, load_benchmark, load_follow, load_stitching, load_tracking
 from infra.video import ball as ball_tools
 from infra.video import tracker
+from infra.video.quality import bright
 from stats.benchmark import benchmark, interpolate
 from stats.tracking_eval import match_frame
 
@@ -35,15 +36,6 @@ def dark(img: np.ndarray) -> np.ndarray:
     h, w = img.shape[:2]
     noise = np.tile(_noise, (h // 512 + 1, w // 512 + 1, 1))[:h, :w]
     return np.clip((img >> 2).astype(np.int16) + noise, 0, 255).astype(np.uint8)
-
-
-def bright(img: np.ndarray) -> np.ndarray:
-    """自動曝光：讓畫面中間調的亮度到 115（用查表，很快）；本來就夠亮就不動。"""
-    small = cv2.cvtColor(img[::16, ::16], cv2.COLOR_BGR2GRAY)
-    lit = small[small > 8]                                  # 全景影片邊邊是黑的，不算
-    mid = float(np.median(lit)) / 255 if lit.size else 0.45
-    g = np.clip(np.log(115 / 255) / np.log(max(0.01, min(0.98, mid))), 0.35, 1.0)
-    return cv2.LUT(img, (np.linspace(0, 1, 256) ** g * 255).astype(np.uint8))
 
 
 def contrast(img: np.ndarray) -> np.ndarray:

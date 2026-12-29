@@ -111,11 +111,13 @@ def read_ahead(path: str, stride: int, keep: int = 6) -> Iterator[tuple[int, np.
 def track(path: str, sample_fps: float, model: str = "yolo11s.pt", imgsz: int = 1280, conf: float = 0.25,
           on_progress: Callable[[float], None] | None = None, tracker: str = "bytetrack.yaml",
           max_seconds: float | None = None, reid_fps: float = 0, reid_weights: str = "",
-          watch: Callable[[float, np.ndarray, list], None] | None = None, people_every: int = 1) -> Iterator[Detection]:
+          watch: Callable[[float, np.ndarray, list], None] | None = None, people_every: int = 1,
+          fix: Callable[[np.ndarray], np.ndarray] | None = None) -> Iterator[Detection]:
     """跑整支影片（或只跑前 max_seconds 秒），一個一個吐出框。on_progress(看到第幾秒)。
     v3.1.2：reid_fps > 0 時，每秒 reid_fps 格幫每個球員算 re-ID 指紋（infra/video/reid.py）；模型載不起來就不算，照常追蹤。
     v3.3：watch(第幾秒, 原始畫面, 這一格的人) 每一格叫一次，給 infra/video/ball.py 找球用，影片不用再讀一次。
     people_every：每幾格才找一次人（球飛得快，每格都要看；人跑得慢，隔一格就夠）。沒找人的那幾格，watch 拿到空的名單。
+    fix：每一格先改過再看（v3.4：很暗的影片先調亮，quality.bright）。
     tracker = ""：只找人、不編號（track 都是 -1），編號交給 infra/video/follow.py。"""
     from ultralytics import YOLO   # 很大的套件：只有真的要追蹤才 import
 
@@ -135,6 +137,8 @@ def track(path: str, sample_fps: float, model: str = "yolo11s.pt", imgsz: int = 
         t = round(frame / info.fps, 2) if info.fps else float(frame)
         if max_seconds is not None and t > max_seconds:
             break
+        if fix:
+            img = fix(img)
         if i % people_every:
             if watch:
                 watch(t, img, [])

@@ -77,7 +77,7 @@ class TooSlow(Exception):
     """跑得比預期久很多：停下來，不要一直用雲端的額度。"""
 
 
-def _ball_finder(tools: dict, video: str):
+def _ball_finder(tools: dict, video: str, fix=None):
     """找球的工具；[ball] on = false 或載不起來就照舊（只有 YOLO＋ByteTrack 找到的）。look 出錯不能讓整場分析停下來。"""
     on, rules, seeing = load_ball()
     if not on:
@@ -87,7 +87,7 @@ def _ball_finder(tools: dict, video: str):
     finder = None
     if net and Path(net).is_file():
         try:
-            finder = NetBallFinder(net, video, conf)
+            finder = NetBallFinder(net, video, conf, fix=fix)
         except Exception as e:  # noqa: BLE001
             print(f"（找球的模型載不起來：{type(e).__name__}，用原本的找法）")
     finder = finder or BallFinder(tools.get("model", "yolo11s.pt"), **seeing)
@@ -107,7 +107,7 @@ def _ball_finder(tools: dict, video: str):
 def run(video: str, conn: dict, tracking: bool = False, budget: Callable[[VideoInfo], float] | None = None) -> Verdict:
     """品質檢查（v3.0）；tracking=True 再做 YOLO＋ByteTrack 追蹤（v3.1），把追蹤編號一起回報。
     budget（v3.3 雲端用）：這支影片最多可以跑幾秒，超過就丟出 TooSlow。"""
-    from infra.video.quality import probe, scan   # 只有真的跑影片才需要 OpenCV
+    from infra.video.quality import bright, probe, scan   # 只有真的跑影片才需要 OpenCV
 
     rules, every = load_video()
     name = {"p_file_name": Path(video).name[:200]}   # 只送檔名，不送資料夾路徑
@@ -166,11 +166,12 @@ def run(video: str, conn: dict, tracking: bool = False, budget: Callable[[VideoI
             dets = read_csv(old_csv)
         else:
             print(f"\n品質：{verdict.grade} {list(verdict.reasons)}；開始找球員和球")
-            finder, brules, look = _ball_finder(tools, video)
+            fix = bright if "dark" in verdict.reasons else None   # v3.4：只有很暗的影片先調亮；正常的調了反而少看到球
+            finder, brules, look = _ball_finder(tools, video, fix)
             dets = list(track(video, trules.sample_fps, tools.get("model", "yolo11s.pt"), int(tools.get("imgsz", 1280)),
                               float(tools.get("conf", 0.25)), reporter(30, 99, "追蹤球員"),
                               tracker=tracker, people_every=people_every,
-                              reid_fps=float(tools.get("reid_fps", 0)), reid_weights=str(tools.get("reid_weights", "")), watch=look))
+                              reid_fps=float(tools.get("reid_fps", 0)), reid_weights=str(tools.get("reid_weights", "")), watch=look, fix=fix))
             if finder:   # v3.3 比賽用的那顆球：換掉 YOLO＋ByteTrack 找的（大多是場邊的備用球）
                 balls = find_ball(finder.done(), [d for d in dets if d.kind == PLAYER], info.width / info.height, brules)
                 dets = sorted([d for d in dets if d.kind == PLAYER] + balls, key=lambda d: d.t)
