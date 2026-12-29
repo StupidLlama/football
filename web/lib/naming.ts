@@ -45,6 +45,13 @@ export function clearMoment(no: number, paths: Path[], tracks: VideoTrack[], asp
   return best?.t ?? null;
 }
 
+/** 離第 t 秒最近、這個編號看得到的那一刻（問「是不是同一個人」時，看他跟丟前、出現後的樣子）。沒有畫面就 null。 */
+export function nearMoment(no: number, t: number, paths: Path[], tracks: VideoTrack[]): number | null {
+  let best: number | null = null;
+  for (const p of paths) if (!p.ball) for (const x of p.t) if ((best === null || Math.abs(x - t) < Math.abs(best - t)) && splitNumber(p.no, x, tracks) === no) best = x;
+  return best;
+}
+
 export type Double = { player: string; a: number; b: number; t: number };
 
 /** 同一位球員的兩個編號同時出現在不同地方 → 至少有一個選錯了。每一對只說一次，t = 第一次發生的時間。 */

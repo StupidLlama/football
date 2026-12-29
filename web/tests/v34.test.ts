@@ -60,7 +60,7 @@ test("剛好 11 個人不動；第 12 個是在角落熱身的人 → 只有他�
   assert.ok(x.drop(sub, 30) && !paths.some((p) => p !== sub && x.drop(p, 30)));
   assert.deepEqual(findExtras(paths, cam, tracks, who([41])).ask, []);      // 球隊管理員說他是球員
   const note = unsureSpots([], [], [], x.ask, () => "我們這隊");
-  assert.ok(note[0].text.includes("我們這隊超過 11 個人") && note[0].anchor === "ask-extra");
+  assert.ok(note[0].text.includes("我們這隊超過 11 個人") && note[0].how === "extra");
 });
 
 test("第 12 個人每個地方都像球員 → 不硬猜，誰都不改", () => {

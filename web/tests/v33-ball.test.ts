@@ -143,3 +143,19 @@ test("高球飛過時畫面上有人擋在前面、又有一截沒看到：從�
   const roll = readBall([kicker, under, ball(1, 1.04, 3.04, (s) => [38 + 14 * s, 46 + 4 * s, 0.11])], cam, T, no);
   assert.deepEqual(roll.flights.map((f) => f.top), roll.flights.map(() => 0));
 });
+
+test("高球落地彈起來、還在空中就被踢走：中間照彈起來的高度算，從踢的人身上飛出去，不會往外跳好幾公尺再跳回來", () => {
+  const slow = (s: number) => (1 - Math.exp(-0.2 * s)) / 0.2, first = (s: number) => [38 + 18 * slow(s), 46 + 3 * slow(s), 13.2 * s - 4.905 * s * s], T1 = 13.2 / 4.905, land = first(T1);
+  const hop = (s: number) => [land[0] + 4 * s, land[1] - 1.5 * s, 4.6 * s - 4.905 * s * s], T2 = 0.76, hit = hop(T2);          // 0.76 秒後離地 0.7 公尺，被跑過來的人踢走
+  const back = (s: number) => [hit[0] - 14 * slow(s), hit[1] - 4 * slow(s), hit[2] + 11 * s - 4.905 * s * s];
+  const all = (s: number) => (s < T1 ? first(s) : s < T1 + T2 ? hop(s - T1) : back(s - T1 - T2));
+  const kicker = person(1, () => [38, 46.5], 8), other = person(2, (t) => [hit[0] + 0.3 + 5 * Math.abs(t - 1.04 - T1 - T2), hit[1] - 0.2], 8), T = [track(1, "A"), track(2, "B")];
+  const play = readBall([kicker, other, ball(1, 1.04, 1.04 + T1 + T2 + 2.32, all)], cam, T, no);
+  let was: number[] | null = null;
+  for (let t = 1.2; t < 1.04 + T1 + T2 + 2.2; t += 0.08) {
+    const b = ballAt(play, t, () => null)!, want = all(t - 1.04);
+    assert.ok(Math.hypot(b.at[0] - want[0], b.at[1] - want[1]) < 3, `${t.toFixed(2)} ${b.at} ${want}`);
+    assert.ok(!was || Math.hypot(b.at[0] - was[0], b.at[1] - was[1]) < 0.08 * 38, `${t.toFixed(2)} 跳了`);
+    was = b.at;
+  }
+});
