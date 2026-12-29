@@ -823,6 +823,17 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 
 /* 影片分析的球場圖：比分條放在邊線外面的草地上，不擋球員 */
 .map-face { position: relative; container-type: inline-size; }
+/* 3D：整張球場放斜，球和軌跡照推算的高度往上抬、轉回來面對人 */
+.map-3d { perspective: 170cqw; }
+.map-sheet { position: relative; transform: translateY(4%) rotateX(42deg) scale(.9); transform-style: preserve-3d; animation: map-tilt var(--move) var(--ease); }
+@keyframes map-tilt { from { transform: none; } }
+.map-sheet > :is(i, span) { position: absolute; pointer-events: none; }
+.sky-dot, .sky-ball { border-radius: 50%; transform: translate(-50%, -50%) translateZ(var(--up)) rotateX(-42deg); }
+.sky-dot { width: .8cqw; height: .8cqw; background: var(--acc); }
+.sky-ball { width: 2.6cqw; height: 2.6cqw; background: #fff; border: .4cqw solid var(--acc); box-sizing: border-box; }
+.sky-ball.maybe { background: rgba(10, 11, 13, .6); border-style: dashed; }
+.sky-ball b { position: absolute; left: 130%; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: max(11px, 2.8cqw); color: #fff; text-shadow: 0 0 3px #0A0B0D, 0 0 3px #0A0B0D; }
+.sky-pole { width: .3cqw; height: var(--up); background: #fff; opacity: .6; transform-origin: 50% 100%; transform: translate(-50%, -100%) rotateX(-90deg); }
 .map-face .tv-bug { left: .8cqw; top: .7cqw; font-size: clamp(9px, 2.1cqw, 14px); border-radius: 3px; box-shadow: none; pointer-events: none; }
 .map-face .tv-bug span { padding: 0 .55em; line-height: 1.6; font-size: 1em; }
 .map-face .tv-score { min-width: 0; }

@@ -93,6 +93,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const [speed, setSpeed] = useState(1);
   const [tags, setTags] = useState(true);
   const [passesOn, setPassesOn] = useState(true);
+  const [solid, setSolid] = useState(false);         // 球場圖放斜、球浮起來（3D）
   const [grid, setGrid] = useState(true);            // 對齊禁區、球門區的格線（球場圖和影片上）
   const [lens, setLens] = useState(false);           // 放大鏡：滑鼠指哪裡，特寫就放大哪裡
   const [aim, setAim] = useState({ u: 0.5, v: 0.5 });
@@ -330,6 +331,10 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const trail = useMemo(() => {
     return play && passesOn ? recent(time, 2.5, 0.1, (t) => ballAt(play, t, feet)?.at ?? null).map((l) => smoothLine(l, 1)) : [];
   }, [play, passesOn, time, feet]);
+  const sky = useMemo(() => {      // 3D：球剛剛在空中的位置（高度是推算的）
+    if (!solid) return null;
+    return play ? Array.from({ length: 16 }, (_, i) => ballAt(play, time - (15 - i) * 0.1, feet)).flatMap((b): [number, number, number][] => (b && b.z > 0.3 ? [[b.at[0], b.at[1], b.z]] : [])) : [];
+  }, [solid, play, time, feet]);
   const onFilm = useMemo(() => (play && tags ? recent(time, 1.5, 0.1, (t) => { const px = ballAt(play, t, feet)?.px; return px ? [px.u * 1000, px.v * 1000] : null; }).map((l) => smoothLine(l, 1)) : []), [play, tags, time, feet]);
   // 點選的人剛剛 5 秒跑過的路線。位置跟圓圈用同一套（被擋住的時候走直線）
   const ran = useMemo(() => {
@@ -660,6 +665,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
               {controls}
               <div className="film-keys" role="group" aria-label="看影片的工具">
                 <button type="button" className={grid ? "on" : ""} aria-pressed={grid} onClick={() => setGrid(!grid)}>格線</button>
+                <button type="button" className={solid ? "on" : ""} aria-pressed={solid} onClick={() => setSolid(!solid)}>3D</button>
                 {across && <button type="button" className={big ? "big-key on" : "big-key"} aria-pressed={big} onClick={() => { if (big) resize(small.current); else { small.current = film; resize(SPLIT[0]); } }}>球場圖放大</button>}
                 <IconButton icon="zoom" say="放大鏡" aria-pressed={lens} onClick={() => { setLens(!lens); setMenu(false); }} />
                 <IconButton icon="menu" say="選單" aria-expanded={menu} aria-controls="live-side" onClick={() => { setMenu(!menu); setLens(false); }} />
@@ -670,7 +676,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
           {heat && fit && spots && <div className="live-map"><HeatMap side={beside} paints={paints} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
           {!heat && <div className="live-map">
             {fit && <div className="map-face"><LivePitch size={size} dots={dots} labelOf={labelOf} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected}
-                               ball={ball} trail={trail} run={ran} passes={passes} paints={paints} grid={grid} />
+                               ball={ball} trail={trail} run={ran} passes={passes} paints={paints} grid={grid} sky={sky} />
               <ScoreBug label="影片時間" left={<><i style={{ background: paints.ours.fill }} />{known ? "我們" : "A 隊"}</>} middle="vs" right={<><i style={{ background: paints.theirs.fill }} />{known ? "對手" : "B 隊"}</>} clock={clock(time)} />
             </div>}
             {beside(<>

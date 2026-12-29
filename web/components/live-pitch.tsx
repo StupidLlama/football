@@ -1,7 +1,7 @@
 "use client";
 // v3.2 即時球場圖（SVG）：線和點都用公尺，靠鏡頭的邊線在下面（跟影片看到的上下左右一樣）。
 // v3.3：球（飛得越高畫得越大，外面多一圈白色）、最近幾秒的軌跡、最近幾次傳球的線；GK 守門員、R 主審、AR 邊審。被前面的人擋住的畫成空心虛線圈。
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { BallAt } from "@/lib/ball";
 import type { Dot, Team } from "@/lib/livemap";
 import { gridMarks, type Size, type XY } from "@/lib/pitch";
@@ -63,7 +63,7 @@ function shorten([ax, ay]: XY, [bx, by]: XY, cut = 2.8): [XY, XY] | null {
   return [[ax + x, ay + y], [bx - x, by - y]];
 }
 
-export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, run = [], passes, paints, soft = false, grid = false }: {
+export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, run = [], passes, paints, soft = false, grid = false, sky }: {
   size: Size; dots: Dot[]; labelOf: (d: Dot) => string; isNamed: (no: number) => boolean; selected: number | null; onSelect: (no: number | null) => void;
   ball: BallAt | null; trail: XY[][]; passes: PassLine[]; paints: Paints;
   /** 點選的那個人剛剛跑過的路線 */
@@ -72,13 +72,15 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
   soft?: boolean;
   /** 格線：對齊禁區、球門區的線（v3.4，Evan 2026-12-29） */
   grid?: boolean;
+  /** 3D（v3.4，Evan 2026-12-29）：球場放斜，球浮在推算的高度，地上畫影子。內容是球剛剛在空中的位置，舊的在前面 */
+  sky?: [number, number, number][] | null;
 }) {
   const y = (v: number) => size.width - v;
   const rank = (d: Dot) => (d.no === selected ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
   const star = dots.find((d) => d.no === selected);
   const mark = soft ? "#FFFFFF" : "var(--acc)";
   const high = ball !== null && ball.z >= IN_AIR, big = ball ? 1 + Math.min(1.8, Math.max(0, ball.z) * 0.16) : 1;
-  return (
+  const flat = (
     <PitchBase size={size} label="這一刻每個人和球在球場上的位置，下面是靠鏡頭的那一邊">
       {grid && <Grid size={size} />}
       <g fill="none" strokeLinecap="round" pointerEvents="none">
@@ -110,7 +112,8 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
           </g>
         );
       })}
-      {ball && (
+      {ball && sky && <circle cx={ball.at[0]} cy={y(ball.at[1])} r={1.1} fill={DARK} fillOpacity={0.55} pointerEvents="none" />}
+      {ball && !sky && (
         <g transform={`translate(${ball.at[0].toFixed(2)} ${y(ball.at[1]).toFixed(2)})`} pointerEvents="none">
           {high && <circle r={big + 0.9} fill="none" style={{ stroke: mark }} strokeWidth={0.5} />}
           {ball.how === "near" || ball.how === "stay" || ball.how === "guess"
@@ -120,5 +123,23 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
         </g>
       )}
     </PitchBase>
+  );
+  if (!sky) return flat;
+  const metre = 100 / (size.length + 2 * PAD);                     // 1 公尺 = 球場圖寬度的百分之幾
+  const spot = (x: number, v: number) => ({ left: `${(x + PAD) * metre}%`, top: `${((y(v) + PAD) / (size.width + 2 * PAD)) * 100}%` });
+  const up = (z: number) => ({ "--up": `${(z * metre).toFixed(2)}cqw` }) as CSSProperties;
+  return (
+    <div className="map-3d">
+      <div className="map-sheet">
+        {flat}
+        {sky.map(([x, v, z], i) => <i key={i} className="sky-dot" style={{ ...spot(x, v), ...up(z), opacity: (0.8 * (i + 1)) / sky.length }} />)}
+        {ball && ball.z > 0.3 && <i className="sky-pole" style={{ ...spot(...ball.at), ...up(ball.z) }} />}
+        {ball && (
+          <span className={ball.how === "seen" || ball.how === "feet" ? "sky-ball" : "sky-ball maybe"} style={{ ...spot(...ball.at), ...up(Math.max(1, ball.z)) }}>
+            {high && <b className="num">{Math.round(ball.z)} m</b>}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
