@@ -19,6 +19,7 @@ const PASS = 8;           // 球滾了幾公尺 = 有人在傳球，前後 3 秒
 const OUT = 1.5, OUT_FOR = 0.4;   // 球在線外幾公尺、多久才算出界（場地校正會差一點）
 const WAIT = 40;          // 出界之後最多等幾秒；更久沒看到球就不猜
 const FLYING = 30;        // 看起來一秒滾超過幾公尺 = 其實是高空球，地面位置是錯的，不算出界
+const BETWEEN = 10;       // 兩次暫停中間只隔幾秒（例如受傷時有人把球踢出去）= 同一次
 const SHORT = 4;          // 比這短的不用跳
 
 export function findStops(spots: Spot[], play: BallPlay | null, size: Size): Stop[] {
@@ -56,7 +57,7 @@ export function findStops(spots: Spot[], play: BallPlay | null, size: Size): Sto
   }
   // 疊在一起的合成一次；太短的不用跳
   const all: Stop[] = [];
-  for (const s of stops.sort((a, b) => a.from - b.from)) { const p = all.at(-1); if (p && s.from <= p.to + 1) p.to = Math.max(p.to, s.to); else all.push({ ...s }); }
+  for (const s of stops.sort((a, b) => a.from - b.from)) { const p = all.at(-1); if (p && s.from <= p.to + BETWEEN) p.to = Math.max(p.to, s.to); else all.push({ ...s }); }
   return all.filter((s) => s.to - s.from >= SHORT);
 }
 

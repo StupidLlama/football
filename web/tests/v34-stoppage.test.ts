@@ -27,8 +27,9 @@ test("大家停下來很久 = 暫停；一小段慢的不算", () => {
 test("暫停中間有人走動一下，還是同一次；有人在傳球就不算停", () => {
   const spots = walk(80, (t) => (t >= 20 && t < 60 ? (t >= 38 && t < 41 ? 1.7 : 0.5) : 2.5));
   assert.equal(findStops(spots, null, size).length, 1);
-  const pass = ball([[38, 10, 30], [39, 30, 30]]);
-  assert.ok(findStops(spots, pass, size).every((s) => s.to <= 36 || s.from >= 41));
+  const pass = (t: number) => ball([[t, 10, 30], [t + 1, 30, 30]]).flights[0];
+  assert.equal(findStops(spots, { flights: [pass(39)], touches: [], holds: [], seen: 1 }, size).length, 1, "踢一下球還是同一次暫停");
+  assert.deepEqual(findStops(spots, { flights: [20, 26, 32, 38, 44, 50, 56].map(pass), touches: [], holds: [], seen: 1 }, size), [], "慢慢傳球不是暫停");
 });
 
 test("球出界：到球回場內，或有人在邊線拿好球", () => {
