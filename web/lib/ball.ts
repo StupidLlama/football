@@ -419,3 +419,40 @@ export const lastTouches = (play: BallPlay, t: number, n = 5, window = 20): Touc
   play.touches.filter((x) => x.from <= t && t - x.to <= window).slice(-n);
 
 
+
+/** v3.5 可能的傳球、丟球、射門。只是「建議」：量過（docs/V3_5_PLAN.md）次數不夠準，要球隊管理員確認才能算數。 */
+export type Suggestion = { t: number; kind: "pass" | "lost" | "shot"; no: number; to?: number; team: "A" | "B" };
+const FLICK = 1, MOVED = 2, WAIT = 8;                       // 秒、公尺、秒
+const SHOT_SPEED = 14, SHOT_RANGE = 35, SHOT_WIDE = 10;     // 公尺/秒；離底線；偏出門柱（放寬：寧可多問，不要漏）
+
+export function suggestEvents(play: BallPlay, teamOf: (no: number, t: number) => "A" | "B" | null, size: Camera["size"]): Suggestion[] {
+  const out: Suggestion[] = [];
+  const hits = play.touches.flatMap((x) => { const team = teamOf(x.no, x.from); return team ? [{ ...x, team }] : []; });
+  for (let i = 1; i + 1 < hits.length; ) {      // A→B→A 很快又回來：多半只是球從 B 旁邊經過
+    const [a, b, c] = [hits[i - 1], hits[i], hits[i + 1]];
+    if (a.no === c.no && b.no !== a.no && c.from - a.to < FLICK) hits.splice(i, 2); else i++;
+  }
+  hits.slice(1).forEach((b, i) => {
+    const a = hits[i];
+    if (a.no === b.no || b.from - a.to > WAIT) return;
+    const moved = play.flights.some((f) => {
+      if (f.from >= b.from + 0.5 || f.to <= a.to - 0.5) return false;
+      const s = f.pos(Math.max(f.from, a.to - 0.2)), e = f.pos(Math.min(f.to, b.from + 0.2));
+      return Math.hypot(e[0] - s[0], e[1] - s[1]) >= MOVED;
+    });
+    if (moved) out.push({ t: a.to, kind: a.team === b.team ? "pass" : "lost", no: a.no, to: b.no, team: a.team });
+  });
+  let last = -Infinity;
+  for (const f of play.flights) {
+    const dt = Math.min(f.to - f.from, 0.6);
+    if (!f.start || f.to - f.from < 0.2 || f.from - last < 2) continue;
+    const a = f.pos(f.from), b = f.pos(f.from + dt), vx = (b[0] - a[0]) / dt, vy = (b[1] - a[1]) / dt;
+    if (!vx || Math.hypot(vx, vy) < SHOT_SPEED) continue;
+    const goal = vx > 0 ? size.length : 0, team = teamOf(f.start.no, f.from);
+    if (team && Math.abs(goal - a[0]) <= SHOT_RANGE && (goal - a[0]) / vx > 0 && Math.abs(a[1] + (vy * (goal - a[0])) / vx - size.width / 2) <= 3.66 + SHOT_WIDE) {
+      out.push({ t: f.from, kind: "shot", no: f.start.no, team });
+      last = f.from;
+    }
+  }
+  return out.sort((x, y) => x.t - y.t);
+}
