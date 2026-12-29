@@ -309,11 +309,9 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
     window.addEventListener("resize", measureRoom);
     return () => { look.disconnect(); window.removeEventListener("resize", measureRoom); };
   }, [live, aspect, size, film]);
-  // ---- 蓋滿視窗（Evan 2026-12-29）：打開影片就自己蓋滿；不用瀏覽器的全螢幕（Evan：這樣就夠了） ----
+  // ---- 蓋滿視窗（Evan 2026-12-29）：按了放大才蓋滿；平常留在頁面裡，側邊欄和下面的東西都看得到。不用瀏覽器的全螢幕 ----
   useEffect(() => {
-    if (!live || window.innerWidth < 640) return;
-    setFull(true);
-    return () => setFull(false);
+    if (!live) setFull(false);
   }, [live]);
   useEffect(() => {
     if (!full) return;
@@ -321,10 +319,10 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
     const old = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     document.addEventListener("keydown", key);
-    return () => { document.body.style.overflow = old; document.removeEventListener("keydown", key); stage.current?.scrollIntoView({ block: "start", behavior: "auto" }); };
+    return () => { document.body.style.overflow = old; document.removeEventListener("keydown", key); stage.current?.scrollIntoView({ block: "nearest", behavior: "auto" }); };
   }, [full]);
   // 開始看球場圖時捲到剛好：影片和球場圖一起在畫面裡
-  useEffect(() => { if (live) stage.current?.scrollIntoView({ block: "start", behavior: "auto" }); }, [live]);
+  useEffect(() => { if (live) stage.current?.scrollIntoView({ block: "nearest", behavior: "auto" }); }, [live]);
   // 手動標的主審在場上的那幾秒：這時候自動找到的主審就不算（主審只有一個）
   const told = useMemo(() => {
     const secs = new Set<number>();
