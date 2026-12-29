@@ -132,3 +132,14 @@ test("有人碰一下、球換方向，那幾格沒看到：沿著兩條線走�
   assert.equal(mid.how, "guess");
   assert.equal(readBall([far, ...parts], cam, T, no).bends!.length, 0);
 });
+
+test("高球飛過時畫面上有人擋在前面、又有一截沒看到：從落地點接到落地點；落點準，直直滾的球不會變成高球", () => {
+  const up = (s: number) => [38 + 15 * s, 46 + 4 * s, 0.11 + 13.2 * s - 4.905 * s * s], top = 0.11 + 13.2 ** 2 / 19.62;      // 2.69 秒、最高 9 公尺
+  const kicker = person(1, () => [38, 46.5], 6), under = person(2, () => [up(2.2)[0], 34], 6), T = [track(1, "A"), track(2, "B")], bounce = (s: number) => [78.4 + 2 * s, 56.8, 0.11 + 5 * s - 4.905 * s * s];
+  const play = readBall([kicker, under, ball(1, 1.04, 2.0, up), ball(2, 2.64, 3.76, (s) => up(1.6 + s)), ball(3, 3.76, 4.72, bounce)], cam, T, no);
+  const high = play.flights.find((f) => f.top > 5)!;
+  assert.ok(high && Math.abs(high.top - top) < 1.5, JSON.stringify(play.flights.map((f) => [f.from, f.to, f.top])));
+  for (const t of [1.6, 2.3, 3.2]) { const b = ballAt(play, t, () => null)!, want = up(t - 1.04); assert.ok(Math.hypot(b.at[0] - want[0], b.at[1] - want[1]) < 3 && Math.abs(b.z - want[2]) < 1.5, `${t} ${JSON.stringify(b)} ${want}`); }
+  const roll = readBall([kicker, under, ball(1, 1.04, 3.04, (s) => [38 + 14 * s, 46 + 4 * s, 0.11])], cam, T, no);
+  assert.deepEqual(roll.flights.map((f) => f.top), roll.flights.map(() => 0));
+});

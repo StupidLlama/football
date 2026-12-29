@@ -40,6 +40,7 @@ const NEAR_FOOT = 1;      // 碰球的地方離他的腳平常差幾公尺
 const CLEARLY = 12;       // 拋物線要比地滾球好這麼多才算飛起來（卡方差）
 const SURE = 1.5;         // 高度可能差超過這麼多公尺 → 不猜，當作在地上
 const HIGHEST = 30, FASTEST = 38;
+const SLOW = 0.2;         // 空氣讓球每秒慢下來多少（一秒慢兩成左右）
 const OUTSIDE = 12;       // 整段都在場外這麼遠（公尺）→ 不是比賽的球（鳥、遠處的車）
 const ALONE = 2;          // 頭尾都沒有人碰、又在場外這麼遠（公尺）→ 不是比賽的球（場邊的備用球、樹、看台）
 
@@ -139,6 +140,29 @@ function fit(eye: Eye, spots: Spot[], start: Anchor | null, end: Anchor | null, 
   return { sure, pos: air ? (t) => { const p = pos(t); return [p[0], p[1], Math.max(RADIUS, p[2])]; } : pos, chi, top: Math.max(...zs.map((p) => p[2])), speed: Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.max(0.1, t1 - t0) };
 }
 
+/** 高球（Evan 2026-12-29：空中沒有東西擋，踢出去就等它落地）：頭尾都在地上，地上的位置是準的，中間照拋物線飛。
+ *  只剩「最高幾公尺」要算；每一格的視線都要對得上，飛的時間也要跟高度合得起來（地滾球算出來不會高），不然就不是。 */
+type Arc = { pos: (t: number) => V3; top: number; miss: number };
+function arcOf(cam: Camera, eye: Eye, spots: Spot[]): Arc | null {
+  const first = spots[0], last = spots[spots.length - 1], T = last.t - first.t, C = eye.at;
+  if (spots.length < 6 || T < 0.7 || T > 5) return null;
+  const A = toPitch(cam, first.u, first.v), B = toPitch(cam, last.u, last.v), inside = (p: XY | null) => p && p[0] > -3 && p[0] < cam.size.length + 3 && p[1] > -3 && p[1] < cam.size.width + 3;
+  if (!A || !B || !inside(A) || !inside(B) || Math.hypot(B[0] - A[0], B[1] - A[1]) > FASTEST * T) return null;
+  const along = (s: number): XY => { const w = (1 - Math.exp(-SLOW * s)) / (1 - Math.exp(-SLOW * T)); return [A[0] + (B[0] - A[0]) * w, A[1] + (B[1] - A[1]) * w]; };
+  const rise = (s: number) => (4 * s * (T - s)) / (T * T);
+  let side = 0;
+  const seen = spots.map((p) => {      // 球照直線飛到這裡時，這一格的視線在那裡有多高、偏了幾公尺
+    const s = p.t - first.t, [x, y] = along(s), d = eye.dir(p.u, p.v), flat = Math.hypot(d[0], d[1]);
+    side += (((x - C[0]) * d[1] - (y - C[1]) * d[0]) / flat) ** 2;
+    return { z: C[2] + (d[2] * ((x - C[0]) * d[0] + (y - C[1]) * d[1])) / (flat * flat), k: rise(s) };
+  });
+  const top = seen.reduce((n, p) => n + p.z * p.k, 0) / seen.reduce((n, p) => n + p.k * p.k, 0);
+  const off = Math.sqrt(seen.reduce((n, p) => n + (p.z - top * p.k) ** 2, 0) / seen.length) / top, free = (G * T * T) / 8;
+  side = Math.sqrt(side / spots.length);
+  if (!(top > 1) || top < 0.55 * free || top > 1.25 * free || off > 0.2 || side > 1) return null;      // 往後轉的球會飄，實際比 free 低一些
+  return { pos: (t) => { const s = t - first.t, at = along(s); return [at[0], at[1], Math.max(RADIUS, top * rise(s))]; }, top, miss: off + side / 5 - 0.1 * T };
+}
+
 // ---------- 整場 ----------
 
 /** 所有球的點照時間排好。舊檔（v3.3 以前）裡大多是場邊不動的備用球：整段都沒動的不要。 */
@@ -226,9 +250,25 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
     else if (i - cuts[cuts.length - 1] >= 3) { cuts.push(i); lastTurn = turn; }
   }
 
+  // 1b. 高球：從一個落地點飛到另一個落地點（中間被切斷、有人剛好擋在前面都沒關係）
+  const arcs = new Map<number, Arc & { end: number }>();
+  if (eye) {
+    const low = (i: number) => [i - 2, i - 1, i + 1, i + 2].reduce((a, b) => (spots[b] && Math.abs(spots[b].t - spots[i].t) < 0.25 && spots[b].v > spots[a].v ? b : a), i);      // 碰地的那一格在畫面上最低
+    const ends = [...new Set([...cuts, ...cuts.map((c) => c - 1), spots.length - 1].filter((c) => c >= 0 && c < spots.length).map(low))].sort((a, b) => a - b), found: (Arc & { from: number; end: number })[] = [];
+    for (const a of ends) for (const b of ends) {
+      if (b <= a || spots[b].t - spots[a].t > 5) continue;
+      const part = spots.slice(a, b + 1), arc = part.every((s, i) => !i || s.t - part[i - 1].t <= SKY) ? arcOf(cam, eye, part) : null;
+      if (arc) found.push({ ...arc, from: a, end: b });
+    }
+    for (const f of found.sort((a, b) => a.miss - b.miss)) if ([...arcs].every(([from, x]) => f.end <= from || f.from >= x.end)) arcs.set(f.from, f);
+    const kept = cuts.filter((c) => ![...arcs].some(([from, x]) => c > from - 3 && c < x.end + 3));
+    cuts.splice(0, cuts.length, ...new Set([...kept, 0, ...[...arcs].flatMap(([from, x]) => [from, x.end])].sort((a, b) => a - b)));
+  }
+
   // 2. 切錯的接回去：切點旁邊沒有人碰，兩段合起來也剛好是一條拋物線 → 其實是同一次飛行（段落長，高度才算得準）
   const joinedAt = (i: number) => spots[i].t - spots[i - 1].t <= BREAK;
   if (eye) for (let k = 1; k < cuts.length;) {
+    if (arcs.has(cuts[k - 1]) || arcs.has(cuts[k])) { k++; continue; }
     const a = cuts[k - 1], b = cuts[k], c = k + 1 < cuts.length ? (joinedAt(cuts[k + 1]) ? cuts[k + 1] + 1 : cuts[k + 1]) : spots.length;
     const gone = !joinedAt(b), ok = c - a >= 6 && !who(spots[b]) && (!gone || (spots[b].t - spots[b - 1].t <= SKY && b - a >= 3 && c - b >= 3 && !who(spots[b - 1])));
     const [all, roll] = [true, false].map((air) => (ok && (air || gone) ? fit(eye, spots.slice(a, c), who(spots[a]), who(spots[c - 1]), air) : null));
@@ -241,7 +281,7 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
   const flights: Flight[] = [];
   cuts.forEach((from, k) => {
     const next = k + 1 < cuts.length ? cuts[k + 1] : spots.length, joined = next < spots.length && spots[next].t - spots[next - 1].t <= BREAK;
-    const part = spots.slice(from, joined ? next + 1 : next);
+    const arc = arcs.get(from), part = spots.slice(from, joined || arc ? next + 1 : next);
     if (part.length < 2) return;
     const start = who(part[0]), end = who(part[part.length - 1]);
     const flat = (t: number): V3 => {
@@ -250,9 +290,11 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
       return [at[0], at[1], RADIUS];
     };
     let pos = flat, top = 0;
-    if (eye && part.length >= 5) {
+    if (arc) ({ pos, top } = arc);
+    else if (eye && part.length >= 5) {
+      const down = (i: number) => arcs.has(i) || [...arcs.values()].some((x) => x.end === i);      // 高球的頭尾：一定在地上
       const roll = fit(eye, part, start, end, false);
-      const fly = fit(eye, part, start ?? (from > 0 && joinedAt(from) ? bounce(part[0]) : null), end ?? (joined ? bounce(part[part.length - 1]) : null), true);
+      const fly = fit(eye, part, down(from) ? bounce(part[0]) : start ?? (from > 0 && joinedAt(from) ? bounce(part[0]) : null), down(next) ? bounce(part[part.length - 1]) : end ?? (joined ? bounce(part[part.length - 1]) : null), true);
       if (fly && fly.top > 0.6 && fly.top < HIGHEST && fly.speed < FASTEST && fly.sure < SURE && (!roll || roll.chi > fly.chi + CLEARLY)) { pos = fly.pos; top = fly.top; }
     }
     const mid = pos((part[0].t + part[part.length - 1].t) / 2);
