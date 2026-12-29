@@ -48,7 +48,9 @@ function useTeamShirts(sides: ReturnType<typeof teamSides>, pics: Map<number, Vi
   return shirts;
 }
 
-export function VideoTracks({ videoId, ourSide, onState, refresh = 0, ask, onAsk, onLook, slot }: {
+export function VideoTracks({ videoId, ourSide, onState, refresh = 0, ask, onAsk, onLook, slot, backs }: {
+  /** v3.4：讀得到背號的編號，先寫背號 */
+  backs: Map<number, number>;
   videoId: string; ourSide: OurSide | null;
   /** v3.2（v3.3 加球衣顏色）：編號、對應或「哪一隊是我們」一改就告訴上層（即時球場圖要用） */
   onState?: (tracks: VideoTrack[], our: OurSide | null, shirts: Shirts, questions: HintQuestion[]) => void;
@@ -179,7 +181,7 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0, ask, onAsk
                aria-label={`選編號 ${t.track_no}`} style={{ width: 18, height: 18 }} />
       )}
       <span className="swatch" style={{ background: t.color ?? "transparent" }} aria-hidden />
-      <span className="num" style={{ fontWeight: 600, minWidth: 48 }}>編號 {t.track_no}</span>
+      <span className="num" style={{ fontWeight: 600, minWidth: 48 }}>{backs.has(t.track_no) && !t.player_id && <><b>#{backs.get(t.track_no)}</b> · </>}編號 {t.track_no}</span>
       <ThumbStrip list={pics.get(t.track_no)} no={t.track_no} onOpen={setZoom} />
       <span className="muted" style={{ fontSize: 13, flex: 1, minWidth: 0 }}>{trackLine(t, our)}</span>
       {manage && slot && <button type="button" className="btn btn-line btn-sm" onClick={() => { onAsk(null); onLook({ no: t.track_no, name: true }); }}>到影片上看</button>}

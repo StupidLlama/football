@@ -19,7 +19,7 @@ import { findSides, STEP, type Spot } from "@/lib/heatmap";
 import { dotsAt, matchRate, footAt, PathReader, pathTeams, recent, sideRoles, smoothLine, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
 import { CODES, findRoles, isOfficial, OFFICIAL, PLAYER, readMarks, sidesFromKeepers, type Chosen, type Marks } from "@/lib/match-roles";
 import { justReached, nextUnsure, stillNear, unsureSpots, type Unsure } from "@/lib/unsure";
-import { readNumber } from "@/lib/shirt-number";
+import { readNumber, shirtNumbers, trackName } from "@/lib/shirt-number";
 import { clearMoment, doubles, nearMoment, toName } from "@/lib/naming";
 import { calibrate, FULL_SIZE, gridLines, toFrame, toPitch, type Click, type Size, type XY } from "@/lib/pitch";
 import { findReferee, refereeAt, refereePlan, sideOf, type RefPlan } from "@/lib/referee";
@@ -75,7 +75,7 @@ function Pick({ fold, children }: { fold: boolean; children: ReactNode }) {
   );
 }
 
-export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, onAsk, look, setSlot, onMoved }: { matchId: string; run: MatchVideo; tracks: VideoTrack[]; questions: HintQuestion[]; our: OurSide | null; shirts: Shirts; ask: string | null; onAsk: (id: string | null) => void; look: Look | null; setSlot: (el: HTMLElement | null) => void; onMoved: () => void }) {
+export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, onAsk, look, setSlot, onMoved, onNumbers }: { onNumbers: (backs: Map<number, number>) => void;  matchId: string; run: MatchVideo; tracks: VideoTrack[]; questions: HintQuestion[]; our: OurSide | null; shirts: Shirts; ask: string | null; onAsk: (id: string | null) => void; look: Look | null; setSlot: (el: HTMLElement | null) => void; onMoved: () => void }) {
   const { id: videoId, file_name: fileName } = run;
   const { data, isCoach, archived } = useTeamView();
   const say = useToast();
@@ -487,7 +487,10 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
     const id = tracks.find((t) => t.track_no === no)?.player_id;
     return id ? data.players.find((p) => p.id === id) ?? null : null;
   }, [tracks, data.players]);
-  const labelOf = useCallback((d: Dot, tight = false) => { if (d.team === "referee") return "R"; if (d.keeper) return "GK"; const p = playerOf(d.no); if (!p && d.assistant) return "AR"; const place = spotNames ? placeOf(d.no) : null; if (tight && !p && d.no !== selected) return ""; return place && !tight ? place : p ? String(p.jersey_number ?? p.name.slice(0, 1)) : String(d.no); }, [playerOf, spotNames, placeOf, selected]);
+  /** 讀得到背號的編號，畫面上先寫背號 */
+  const backs = useMemo(() => shirtNumbers(paths ?? [], tracks, our, data.players.map((p) => Number(p.jersey_number)).filter((n) => n > 0)), [paths, tracks, our, data.players]);
+  useEffect(() => { onNumbers(backs); }, [backs, onNumbers]);
+  const labelOf = useCallback((d: Dot, tight = false) => { if (d.team === "referee") return "R"; if (d.keeper) return "GK"; const p = playerOf(d.no); if (!p && d.assistant) return "AR"; const place = spotNames ? placeOf(d.no) : null; if (tight && !p && d.no !== selected) return ""; return place && !tight ? place : p ? String(p.jersey_number ?? p.name.slice(0, 1)) : backs.has(d.no) ? `#${backs.get(d.no)}` : String(d.no); }, [playerOf, spotNames, placeOf, selected, backs]);
 
   const seek = (t: number) => { const el = video.current; if (!el) return; el.currentTime = toPlayed(t, gap.current); setTime(t); };
   /** 前後跳幾秒：從影片真正的時間算，畫面上的時間可能慢一點點（剛按播放、連按兩下的時候）。 */
@@ -649,7 +652,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   // ---- 誰在控球：球一直在他旁邊；看不到球時用猜的 ----
   const held = play && !paused ? holdAt(play, time) : null;
   const hold = held && (!held.up || held.out || dots.some((d) => d.no === held.no && d.keeper)) ? held : null, ownerNo = hold?.no ?? holder?.no, owner = dots.find((d) => d.no === ownerNo && (hold || !shown.ring) && d.team !== "referee" && !d.assistant) ?? null;
-  const ownerText = owner && `${playerOf(owner.no)?.name ?? `編號 ${owner.no}`} · ${teamName(owner)} · ${!hold ? "大概是他在控球" : hold.up ? "球在手上" : "控球中"}`;
+  const ownerText = owner && `${playerOf(owner.no)?.name ?? trackName(owner.no, backs)} · ${teamName(owner)} · ${!hold ? "大概是他在控球" : hold.up ? "球在手上" : "控球中"}`;
   const fighters = dots.filter((d) => scrum.nos.includes(d.no)), fightText = shown.ring && `搶球：${[...new Set(fighters.map(teamName))].sort().map((side) => `${side} ${fighters.filter((d) => teamName(d) === side).map((d) => playerOf(d.no)?.name ?? labelOf(d)).join("、")}`).join("　")}`;
   const middle = (k: "u" | "v") => fighters.reduce((n, d) => n + d[k] - (k === "v" ? d.h / 2 : 0), 0) / fighters.length;
   /** 他的前面：這半秒往哪邊走；站著不動就看球在他哪一邊。 */
@@ -659,11 +662,11 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
     return far > 0.05 ? [to[0] / far, to[1] / far] : [0, -1];
   })();
   // ---- 特寫：球永遠都在；另一格是放大鏡或點到的人（Evan 2026-12-29）。只放得下一格時，用到放大鏡或點了人才換掉球 ----
-  const whoText = selected === null ? null : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? `${teamName(sel)}${mine && !isOfficial(mine) && mine !== "GK" && mine !== PLAYER ? ` · ${mine}` : (!mine || mine === PLAYER) && guess && !sel.keeper && sel.team !== "referee" && sel.team !== "other" ? ` · ${guess}（猜的）` : ""}${sel.unseen ? "，這一刻被前面的人擋住" : ""}` : "這一刻看不到"}</>;
+  const whoText = selected === null ? null : <>{trackName(selected, backs)} · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? `${teamName(sel)}${mine && !isOfficial(mine) && mine !== "GK" && mine !== PLAYER ? ` · ${mine}` : (!mine || mine === PLAYER) && guess && !sel.keeper && sel.team !== "referee" && sel.team !== "other" ? ` · ${guess}（猜的）` : ""}${sel.unseen ? "，這一刻被前面的人擋住" : ""}` : "這一刻看不到"}</>;
   // 放得下兩格又沒點人：第二格看最近控球的人
   const lastNo = two && selected === null ? play?.holds.filter((h) => h.from <= time && dots.some((d) => d.no === h.no)).at(-1)?.no ?? null : selected, last = lastNo === null ? null : dots.find((d) => d.no === lastNo) ?? null;
   const manView = { who: `no${lastNo}`, at: last && { u: last.u, v: last.v - last.h / 2 }, tall: last ? last.h * 2 : undefined, ring: false,
-    caption: selected !== null ? whoText : lastNo === null ? "點球場圖上的人，這裡就看他" : `${playerOf(lastNo)?.name ?? `編號 ${lastNo}`} · ${owner?.no === lastNo ? "控球中" : "剛剛控球"}` };
+    caption: selected !== null ? whoText : lastNo === null ? "點球場圖上的人，這裡就看他" : `${playerOf(lastNo)?.name ?? trackName(lastNo, backs)} · ${owner?.no === lastNo ? "控球中" : "剛剛控球"}` };
   const lastSeen = play?.flights.filter((f) => f.to <= time).at(-1)?.spots.at(-1);
   const ballView = { who: "ball", was: lastSeen, at: ball?.px ?? (shown.ring ? { u: middle("u"), v: middle("v") } : holder && { u: holder.u, v: holder.v - holder.h * 0.2 }), tall: two ? 0.06 * aspect : undefined, ring: Boolean(ball?.px) && ball?.how !== "stay",
         caption: paused ? `比賽暫停，到 ${clock(paused.to)}` : fightText ? fightText : ownerText && !(two && ball?.px) ? ownerText : ball?.how === "stay" ? "球應該還在這裡" : ball?.how === "guess" ? "球應該在這附近" : ball?.px ? "球" : "看不到球" };
@@ -688,7 +691,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   /** 這是誰：問的時候在影片旁邊（naming），自己點人的時候在選單裡。 */
   const whoPanel = manage && selected !== null && (
     <div className="stack" style={naming ? { gap: 8 } : { gap: 10, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
-      <div className="ask-head"><b>編號 <span className="num">{selected}</span> 是誰？</b>{naming && <IconButton icon="close" say="關掉" size={18} onClick={quit} />}</div>
+      <div className="ask-head"><b>{trackName(selected, backs)} 是誰？</b>{naming && <IconButton icon="close" say="關掉" size={18} onClick={quit} />}</div>
       <div className={naming ? undefined : "who-row"}>
         {!naming && <CloseUp video={video} dot={sel} tick={tick} />}
         {maybe && selTrack && (

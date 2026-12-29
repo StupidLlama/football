@@ -47,6 +47,7 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
   const [agree, setAgree] = useState(false);     // Colab 也要先勾「球員都同意」
   const [found, setFound] = useState<{ tracks: VideoTrack[]; our: OurSide | null; shirts: Shirts; questions: HintQuestion[] } | null>(null);
   const [ask, setAsk] = useState<string | null>(null), [look, setLook] = useState<Look | null>(null), [slot, setSlot] = useState<HTMLElement | null>(null);      // 正在影片旁邊問哪一題、要看誰、問題放在哪裡
+  const [backs, setBacks] = useState<Map<number, number>>(new Map());   // 讀得到背號的編號（影片打開後才有）
   const [moved, setMoved] = useState(0);   // 球場圖改了編號 → 下面的清單重讀
   const [cloud, setCloud] = useState(false);   // v3.3 雲端分析設定好了嗎
   useEffect(() => { if (driveReady()) void cloudReady().then(setCloud); }, []);
@@ -130,9 +131,9 @@ export function MatchVideo({ matchId, ended, auto = false }: { matchId: string; 
           )}
           {video.status === "failed" && <p className="muted" style={{ margin: 0 }}>{video.error || "分析時出錯了，可以重新開始一次。"}</p>}
           {video.status === "done" && video.grade !== "reject" && found && found.tracks.length > 0 && (
-            <MatchMap key={video.id} matchId={matchId} run={video} tracks={found.tracks} our={found.our} shirts={found.shirts} questions={found.questions} ask={ask} onAsk={setAsk} look={look} setSlot={setSlot} onMoved={() => setMoved((n) => n + 1)} />
+            <MatchMap key={video.id} matchId={matchId} run={video} tracks={found.tracks} our={found.our} shirts={found.shirts} questions={found.questions} ask={ask} onAsk={setAsk} look={look} setSlot={setSlot} onNumbers={setBacks} onMoved={() => setMoved((n) => n + 1)} />
           )}
-          {video.status === "done" && video.grade !== "reject" && <VideoTracks key={`t${video.id}`} videoId={video.id} ourSide={video.our_side ?? null} onState={onState} refresh={moved} ask={ask} onAsk={setAsk} onLook={setLook} slot={slot} />}
+          {video.status === "done" && video.grade !== "reject" && <VideoTracks key={`t${video.id}`} videoId={video.id} ourSide={video.our_side ?? null} onState={onState} refresh={moved} ask={ask} onAsk={setAsk} onLook={setLook} slot={slot} backs={backs} />}
           {(video.grade === "low" || video.grade === "reject") && (
             <Link href="/video-guide" style={{ fontSize: 14 }}>怎麼拍才拍得好？</Link>
           )}
