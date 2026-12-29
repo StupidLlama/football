@@ -18,7 +18,7 @@ from infra.config import load_ball, load_ball_net, load_tracking
 from infra.video.tracker import read_ahead, read_csv
 
 FAINT = 0.02            # 跑一次時留到這麼沒把握的點
-TRY = ((0.0, 1), (0.2, 1), (0.2, 8), (0.1, 1), (0.1, 8), (0.05, 1), (0.05, 8))      # （只用信心這麼高的點, 同時試幾條路）
+TRY = ((0.0, 1), (0.2, 1), (0.2, 8), (0.1, 1), (0.1, 8), (0.15, 1), (0.15, 8))      # （只用信心這麼高的點, 同時試幾條路）
 
 
 def spots_of(video: Path, net: str, out: Path) -> tuple[list[Spot], float]:
@@ -96,7 +96,7 @@ def main() -> None:
     rules, base = load_ball()[1], set()
     for least, routes in TRY:
         began = time.perf_counter()
-        balls = [d for d in find_ball([s for s in spots if s.conf >= min(least or 1, load_ball_net()[1])], people, aspect, replace(rules, chase=least, routes=routes)) if d.kind == BALL]
+        balls = [d for d in find_ball([s for s in spots if s.conf >= load_ball_net()[1]], people, aspect, replace(rules, chase=least, routes=routes)) if d.kind == BALL]
         line = f"兩頭追 {least or '（關）'}　{routes} 條路　看得到 {seen(balls) / info.seconds:.1%}　挑球 {time.perf_counter() - began:.1f} 秒"
         if truth:
             right = sum(d.t in truth and hypot((d.x - truth[d.t][0]) * aspect, d.y - truth[d.t][1]) < 0.015 for d in balls)
