@@ -3,7 +3,8 @@
 // 兩個檔案（影片、.stitched.csv）只在這個瀏覽器裡打開，不上傳、不進資料庫；場地校正的點存在 localStorage。
 // v3.3 直接從使用者自己的 Google Drive 讀（雲端分析完就放在那裡）；Colab 跑的或別的情況一樣可以自己選檔案。
 import { IconButton } from "./icon-button";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type PointerEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { assignVideoTracks, collectResult, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
 import { ballAt, lastTouches, readBall } from "@/lib/ball";
 import { spotAt, steady } from "@/lib/covered";
@@ -24,7 +25,7 @@ import { findExtras, findFlips } from "@/lib/squads";
 import { useTeamView } from "@/lib/team";
 import { teamPaints, type Shirts } from "@/lib/team-color";
 import { clock, isOpponent, maySaveStill, noResultText, notPlayer, type HintQuestion, type MatchVideo, type OurSide, type VideoTrack } from "@/lib/video";
-import { BallView, Divider, Lens } from "./film-tools";
+import { CloseView, Divider } from "./film-tools";
 import { HeatMap, type Person } from "./heat-map";
 import { LivePitch, type PassLine } from "./live-pitch";
 import { ScoreBug } from "./turf";
@@ -34,9 +35,8 @@ import { useToast } from "./ui";
 import { CloseUp, PlayerChoices } from "./who-is-this";
 import { Glide } from "./glide";
 
-/** 影片佔幾成寬（%）：上下排（全景）、左右排（16:9）各記各的。沒調過的時候，越寬的全景影片給越寬。 */
-const SPLIT = { top: [36, 100], side: [28, 72] } as const;
-const usual = (aspect: number) => (aspect < 2.2 ? 50 : aspect > 3 ? 80 : 64);
+/** 一般影片（16:9）和球場圖左右排：影片佔幾成寬（%）。全景影片一律佔滿最上面一整排。 */
+const SPLIT = [28, 72] as const, USUAL = 50;
 
 /** 格線（對齊禁區、球門區）照鏡頭畫回影片上。 */
 function gridOnFrame(fit: NonNullable<ReturnType<typeof calibrate>>, H: number): string {
@@ -47,6 +47,7 @@ function gridOnFrame(fit: NonNullable<ReturnType<typeof calibrate>>, H: number):
   }).join("");
 }
 
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const SWAP: Partial<Record<Team, Team>> = { ours: "theirs", theirs: "ours", A: "B", B: "A" };
 
 type Clip = { url: string; name: string; key: string; drive?: boolean };
@@ -93,10 +94,11 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const [tags, setTags] = useState(true);
   const [passesOn, setPassesOn] = useState(true);
   const [grid, setGrid] = useState(true);            // 對齊禁區、球門區的格線（球場圖和影片上）
-  const [lens, setLens] = useState(false);           // 可以拖的放大鏡
-  const [ballOn, setBallOn] = useState(true);        // 球的特寫
-  const [split, setSplit] = useState<{ top?: number; side?: number }>({});
-  const small = useRef<number | undefined>(undefined);     // 按「球場圖放大」之前的大小
+  const [lens, setLens] = useState(false);           // 放大鏡：滑鼠指哪裡，特寫就放大哪裡
+  const [aim, setAim] = useState({ u: 0.5, v: 0.5 });
+  const [menu, setMenu] = useState(false);           // 球場圖旁邊的選單，按了才打開
+  const [film, setFilm] = useState<number>(USUAL);
+  const small = useRef<number>(USUAL);     // 按「球場圖放大」之前的大小
   const [heat, setHeat] = useState(false);           // 球場圖那一格：即時位置，還是熱區圖
   const [selected, setSelected] = useState<number | null>(null);
   const [tick, setTick] = useState(0);               // 影片畫面真的換好了（跳時間之後）：放大畫面要重畫
@@ -119,8 +121,8 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   }, [videoId]);
   useEffect(() => {
     try {
-      const d = JSON.parse(localStorage.getItem("fap.split") ?? "null"), ok = (k: "top" | "side") => (Number.isFinite(d?.[k]) && d[k] >= SPLIT[k][0] && d[k] <= SPLIT[k][1] ? d[k] as number : undefined);
-      setSplit({ top: ok("top"), side: ok("side") });
+      const v = JSON.parse(localStorage.getItem("fap.split") ?? "null")?.side;
+      if (Number.isFinite(v) && v >= SPLIT[0] && v <= SPLIT[1]) setFilm(v);
     } catch { /* 無痕模式，或存壞了：用平常的大小 */ }
   }, []);
   const saveMarks = (m: Marks, c: Chosen) => {
@@ -407,6 +409,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
     const el = document.getElementById(x.anchor) ?? document.getElementById("ask-list");
     if (!el) return;
     video.current?.pause();
+    if (el.closest(".live-side")) flushSync(() => setMenu(true));      // 問題在選單裡：先打開才捲得到
     el.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
   const goNext = (done: Set<number>) => {
@@ -505,25 +508,52 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const guess = selected === null ? null : roles?.at(personOf(selected), time) ?? null, mine = selected === null ? undefined : marks[selected];
   const H = aspect ? 1000 / aspect : 1;
   // ---- 影片和球場圖誰大一點 ----
-  const way = aspect && aspect < 2.2 ? "side" as const : "top" as const, film = split[way] ?? usual(aspect || 16 / 9), big = film <= SPLIT[way][0] + 2;
+  const across = aspect > 0 && aspect < 2.2, big = film <= SPLIT[0] + 2;
   const resize = (v: number) => {
-    const next = { ...split, [way]: v };
-    setSplit(next);
-    try { localStorage.setItem("fap.split", JSON.stringify(next)); } catch { /* 無痕模式：下次回到平常的大小 */ }
+    setFilm(v);
+    try { localStorage.setItem("fap.split", JSON.stringify({ side: v })); } catch { /* 無痕模式：下次回到平常的大小 */ }
   };
   const lines = useMemo(() => (fit ? gridOnFrame(fit, H) : ""), [fit, H]);
   // ---- 球在誰腳下（看不到球的時候，特寫就看他） ----
   const holder = ball && !ball.px && ball.no !== undefined ? dots.find((d) => d.no === ball.no) ?? null : null;
   const holderName = holder ? playerOf(holder.no)?.name ?? `編號 ${holder.no}` : "";
-  const toggles: [string, boolean, () => void][] = [
-    ["放大鏡", lens, () => setLens(!lens)], ["球的特寫", ballOn, () => setBallOn(!ballOn)], ["格線", grid, () => setGrid(!grid)],
-    ["球場圖放大", big, () => { if (big) resize(small.current ?? usual(aspect || 16 / 9)); else { small.current = film; resize(SPLIT[way][0]); } }],
-  ];
+  // ---- 特寫：放大鏡 → 點到的人 → 球 ----
+  const whoText = selected === null ? null : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? `${teamName(sel)}${mine && !isOfficial(mine) && mine !== "GK" && mine !== PLAYER ? ` · ${mine}` : (!mine || mine === PLAYER) && guess && !sel.keeper && sel.team !== "referee" && sel.team !== "other" ? ` · ${guess}（猜的）` : ""}${sel.unseen ? "，這一刻被前面的人擋住" : ""}` : "這一刻看不到"}</>;
+  const view = lens ? { who: "lens", at: aim, ring: false, caption: "放大鏡：指著影片上想看的地方" }
+    : selected !== null ? { who: `no${selected}`, at: sel && { u: sel.u, v: sel.v - sel.h / 2 }, tall: sel ? sel.h * 2 : undefined, ring: false, caption: whoText }
+    : { who: "ball", at: ball?.px ?? (holder && { u: holder.u, v: holder.v - holder.h * 0.2 }), ring: Boolean(ball?.px) && ball?.how !== "stay",
+        caption: ball?.how === "stay" ? "球應該還在這裡" : ball?.px ? "球" : holder ? `大概在 ${holderName} 腳下` : "看不到球" };
+  const pointAt = (e: PointerEvent<HTMLButtonElement>) => {
+    if (!lens) return;
+    const b = e.currentTarget.getBoundingClientRect();
+    setAim({ u: clamp((e.clientX - b.left) / b.width), v: clamp((e.clientY - b.top) / b.height) });
+  };
   const what = (
     <div role="radiogroup" aria-label="球場圖要看什麼" className="seg" style={{ justifySelf: "start", alignSelf: "flex-start" }}>
       <Glide />
       <button type="button" role="radio" aria-checked={!heat} onClick={() => setHeat(false)}>即時位置</button>
       <button type="button" role="radio" aria-checked={heat} onClick={() => setHeat(true)}>熱區圖</button>
+    </div>
+  );
+
+  /** 球場圖旁邊：特寫、提醒、選單（平常收起來，打開時換掉特寫，影片和球場圖不會變小）。 */
+  const beside = (inside: ReactNode) => (
+    <div className="live-near">
+      <CloseView video={video} {...view} time={time} tick={tick} />
+      {notice && (
+        <div key={notice.id} className="unsure" role="status">
+          <span><b className="num">{clock(notice.t)}</b> {notice.text}</span>
+          <span className="chips" style={{ gap: 4 }}>
+            <button type="button" className="btn btn-main btn-sm" onClick={() => (playing ? lookAt(notice) : answerAt(notice))}>{playing ? "停下來看" : "去回答"}</button>
+            <IconButton icon="close" say="關掉提醒" size={16} onClick={() => setAlertId(null)} />
+          </span>
+        </div>
+      )}
+      <div id="live-side" className="stack live-side" role="region" aria-label="球場圖選單" hidden={!menu} style={{ gap: 12 }}
+           onKeyDown={(e) => { if (e.key === "Escape") setMenu(false); }}>
+        <div className="side-head">{what}<IconButton icon="close" say="關掉選單" size={18} onClick={() => setMenu(false)} /></div>
+        {inside}
+      </div>
     </div>
   );
 
@@ -579,7 +609,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
 
       {clip && !marking && (
         <div className="live-wrap" ref={stage}>
-        <div className={`live-view${way === "side" ? " side" : ""}`} style={{ "--film": `${film}cqw`, "--ar": aspect || 16 / 9, "--pr": (size.length + 10) / (size.width + 10) } as CSSProperties}
+        <div className={`live-view${across ? " side" : ""}`} style={{ "--film": `${film}cqw`, "--ar": aspect || 16 / 9, "--pr": (size.length + 10) / (size.width + 10) } as CSSProperties}
              onKeyDown={(e) => {   // 左右鍵 = 前後 5 秒，空白鍵 = 播放／暫停（在輸入欄、時間軸、選單、按鈕上不搶）
                const on = e.target as HTMLElement, arrow = e.key === "ArrowLeft" || e.key === "ArrowRight";
                if (on.closest("input,select") || (!arrow && (e.key !== " " || on.closest("button,summary,a")))) return;
@@ -588,7 +618,6 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
                else jump(e.key === "ArrowLeft" ? -5 : 5);
              }}>
           <div className="film">
-            <div className="film-row">
             {frame(
               <svg viewBox={`0 0 1000 ${H}`} className="frame-svg" aria-hidden>
                 {grid && <path d={lines} fill="none" stroke="#FFFFFF" strokeOpacity={0.5} strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />}
@@ -599,43 +628,41 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
                     {(d.no === selected || d.keeper || d.assistant || d.team === "referee") && <text className="num" y={-d.h * H - 4} textAnchor="middle" fontSize="16" fill="#FFFFFF" stroke="#0A0B0D" strokeWidth="3" paintOrder="stroke">{labelOf(d)}</text>}
                   </g>
                 ))}
+                {lens && <circle cx={aim.u * 1000} cy={aim.v * H} r={12} fill="none" stroke="#FFFFFF" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
                 {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" stroke="#FFFFFF" strokeWidth={2} strokeDasharray={ball.how === "stay" ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />}
               </svg>,
               <>
-                <button type="button" className="frame-pad" style={{ cursor: "pointer" }} onClick={toggle} aria-label={playing ? "暫停" : "播放"} />
-                {lens && <Lens video={video} onClose={() => setLens(false)} />}
-                {notice && (
-                  <div key={notice.id} className="unsure" role="status">
-                    <span><b className="num">{clock(notice.t)}</b> {notice.text}</span>
-                    <span className="chips" style={{ gap: 4 }}>
-                      <button type="button" className="btn btn-main btn-sm" onClick={() => (playing ? lookAt(notice) : answerAt(notice))}>{playing ? "停下來看" : "去回答"}</button>
-                      <IconButton icon="close" say="關掉提醒" size={16} onClick={() => setAlertId(null)} />
-                    </span>
-                  </div>
-                )}
+                <button type="button" className="frame-pad" style={{ cursor: lens ? "zoom-in" : "pointer" }} aria-label={lens ? "放大鏡：用方向鍵移動" : playing ? "暫停" : "播放"}
+                        onPointerMove={pointAt} onPointerDown={pointAt} onClick={(e) => { if (!lens || (e.nativeEvent as unknown as { pointerType?: string }).pointerType !== "touch") toggle(); }}
+                        onKeyDown={(e) => {
+                          const d = lens && { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+                          if (!d) return;
+                          e.preventDefault(); e.stopPropagation();
+                          setAim({ u: clamp(aim.u + d[0] * 0.01), v: clamp(aim.v + d[1] * 0.03) });
+                        }} />
               </>,
             )}
-            {ballOn && play && play.flights.length > 0 && <BallView video={video} ball={ball} holder={holder} name={holderName} tick={tick} />}
-            </div>
             <div className="film-bar">
               {controls}
               <div className="film-keys" role="group" aria-label="看影片的工具">
-                {toggles.map(([name, on, press]) => <button key={name} type="button" className={on ? "on" : ""} aria-pressed={on} onClick={press}>{name}</button>)}
+                <button type="button" className={grid ? "on" : ""} aria-pressed={grid} onClick={() => setGrid(!grid)}>格線</button>
+                {across && <button type="button" className={big ? "big-key on" : "big-key"} aria-pressed={big} onClick={() => { if (big) resize(small.current); else { small.current = film; resize(SPLIT[0]); } }}>球場圖放大</button>}
+                <IconButton icon="zoom" say="放大鏡" aria-pressed={lens} onClick={() => { setLens(!lens); setMenu(false); }} />
+                <IconButton icon="menu" say="選單" aria-expanded={menu} aria-controls="live-side" onClick={() => { setMenu(!menu); setLens(false); }} />
               </div>
             </div>
           </div>
-          <Divider value={film} range={SPLIT[way]} across={way === "side"} aspect={aspect || 16 / 9} onChange={resize} />
-          {heat && fit && spots && <div className="live-map"><HeatMap head={what} paints={paints} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
+          {across && <Divider value={film} range={SPLIT} onChange={resize} />}
+          {heat && fit && spots && <div className="live-map"><HeatMap side={beside} paints={paints} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
           {!heat && <div className="live-map">
             {fit && <div className="map-face"><LivePitch size={size} dots={dots} labelOf={labelOf} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected}
                                ball={ball} trail={trail} run={ran} passes={passes} paints={paints} grid={grid} />
               <ScoreBug label="影片時間" left={<><i style={{ background: paints.ours.fill }} />{known ? "我們" : "A 隊"}</>} middle="vs" right={<><i style={{ background: paints.theirs.fill }} />{known ? "對手" : "B 隊"}</>} clock={clock(time)} />
             </div>}
-            <div className="stack live-side" style={{ gap: 8 }}>
-            {what}
+            {beside(<>
             <p style={{ margin: 0, minHeight: 26 }} role="status">
               {selected === null ? <span className="faint" style={{ fontSize: 13 }}>{manage ? "點一個人，可以改他的位置，或標成主審、邊審。" : "點一個人看是誰。"}白框＝寫好名字的球員。{spotNames ? "" : "沒有白框的寫追蹤編號。"}</span>
-                : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? `${teamName(sel)}${mine && !isOfficial(mine) && mine !== "GK" && mine !== PLAYER ? ` · ${mine}` : (!mine || mine === PLAYER) && guess && !sel.keeper && sel.team !== "referee" && sel.team !== "other" ? ` · ${guess}（猜的）` : ""}${sel.unseen ? "，這一刻被前面的人擋住" : ""}` : "這一刻看不到"}</>}
+                : whoText}
             </p>
             {manage && selected !== null && (
               <div className="chips" style={{ alignItems: "center", fontSize: 14 }}>
@@ -782,7 +809,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
                 <p className="faint" style={{ margin: 0, fontSize: 13 }}>點圖上的編號可以先看是誰。改錯了，在下面的編號清單勾起來就能移回去。</p>
               </div>
             )}
-            </div>
+            </>)}
           </div>}
         </div>
         </div>

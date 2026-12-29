@@ -33,6 +33,7 @@ const PATHS = {
   undo: "M4 4v5h5M4.6 9A8 8 0 1 1 4 13",
   sort: "M12 4v16M6 14l6 6 6-6",
   up: "M5 15l7-7 7 7",
+  zoom: "M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6",
   swap: "M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7",
 } as const;
 export type IconName = keyof typeof PATHS;
