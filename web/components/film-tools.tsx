@@ -38,7 +38,7 @@ export function CloseView({ video, who, at, tall, ring, caption, time, tick }: {
     c.imageSmoothingQuality = "high";
     c.globalAlpha = lost ? 0.35 : 1;      // 看不到：留在最後看到的地方，變暗
     c.drawImage(el, spot.u * el.videoWidth - w / 2, spot.v * el.videoHeight - h / 2, w, h, 0, 0, size.w * 2, size.h * 2);
-    if (ring) { c.strokeStyle = "#FFFFFF"; c.lineWidth = 3; c.beginPath(); c.arc(size.w, size.h, Math.max(20, el.videoWidth * 0.0035 * k), 0, Math.PI * 2); c.stroke(); }
+    if (ring) { c.strokeStyle = getComputedStyle(c.canvas).getPropertyValue("--acc"); c.lineWidth = 3; c.beginPath(); c.arc(size.w, size.h, Math.max(20, el.videoWidth * 0.0035 * k), 0, Math.PI * 2); c.stroke(); }
   }, [video, who, u, v, tall, lost, ring, size, zoom, time, tick]);
   return (
     <figure className="close-view">

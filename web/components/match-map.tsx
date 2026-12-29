@@ -27,7 +27,7 @@ import { teamPaints, type Shirts } from "@/lib/team-color";
 import { clock, isOpponent, maySaveStill, noResultText, notPlayer, type HintQuestion, type MatchVideo, type OurSide, type VideoTrack } from "@/lib/video";
 import { CloseView, Divider } from "./film-tools";
 import { HeatMap, type Person } from "./heat-map";
-import { LivePitch, type PassLine } from "./live-pitch";
+import { FadingTrail, LivePitch, type PassLine } from "./live-pitch";
 import { ScoreBug } from "./turf";
 import { PlayBar } from "./play-bar";
 import { PitchPoints } from "./pitch-points";
@@ -330,6 +330,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const trail = useMemo(() => {
     return play && passesOn ? recent(time, 2.5, 0.1, (t) => ballAt(play, t, feet)?.at ?? null).map((l) => smoothLine(l, 1)) : [];
   }, [play, passesOn, time, feet]);
+  const onFilm = useMemo(() => (play && tags ? recent(time, 1.5, 0.1, (t) => { const px = ballAt(play, t, feet)?.px; return px ? [px.u * 1000, px.v * 1000] : null; }).map((l) => smoothLine(l, 1)) : []), [play, tags, time, feet]);
   // 點選的人剛剛 5 秒跑過的路線。位置跟圓圈用同一套（被擋住的時候走直線）
   const ran = useMemo(() => {
     if (selected === null || !live || !paths || !fit || !calm) return [];
@@ -641,7 +642,8 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
                   </g>
                 ))}
                 {lens && <circle cx={aim.u * 1000} cy={aim.v * H} r={12} fill="none" stroke="#FFFFFF" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
-                {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" stroke="#FFFFFF" strokeWidth={2} strokeDasharray={ball.how === "stay" ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />}
+                <FadingTrail lines={onFilm} color="var(--acc)" width={3} y={(v) => (v * H) / 1000} />
+                {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={2} strokeDasharray={ball.how === "stay" ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />}
               </svg>,
               <>
                 <button type="button" className="frame-pad" style={{ cursor: lens ? "zoom-in" : "pointer" }} aria-label={lens ? "放大鏡：用方向鍵移動" : playing ? "暫停" : "播放"}

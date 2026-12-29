@@ -256,6 +256,7 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.4 球停在原地**：不見的球 30 秒內在 2.5 公尺內再出現，就當成一直在那裡（`ball.ts` 的 `how: "stay"`，畫空心虛線）；有人拿著球走遠了不算。
 - **v3.4 很暗的影片先調亮**（Evan 2026-12-29 同意）：品質檢查說 `dark` 才用 `infra/video/quality.py` 的 `bright`（`run_job.py` 的 `fix`）。正常的影片不要調，球會少看到。用故意弄暗的影片量的，還沒用真的晚上比賽試過。
 - **v3.4 點一個人（Evan 2026-12-29）**：球場圖上選到的人放大、畫出他最近 5 秒跑過的線，其他人變暗、半透明（`live-pitch.tsx` 的 `dim`、`run`）。軌跡一律經過 `livemap.ts` 的 `recent`（固定時間取樣，播放時不抖）和 `smoothLine`，用曲線畫。
+- **v3.4 球用重要顏色（Evan 2026-12-29）**：影片分析的球外框、軌跡用 `--acc`（球本身還是白的），軌跡越舊越淡（`live-pitch.tsx` 的 `FadingTrail`，影片和球場圖共用）；登入、首頁的動畫（`soft`）維持白色。
 - **v3.4 疊在一起時不學長相**：`[follow] mixed = 0.05`（`infra/video/follow.py`）。試過沒有比較好、不要再試：重疊後切開重新配對、重疊時完全不看衣服顏色、把框放大再比（數字在 `docs/PROGRESS.md` 12-29）。
 - **v3.4 測試工具**：`analysis/local_run.py`（自己電腦跑整場，不碰網站）、`web/scripts/squad_check.ts`、`analysis/light_test.py`（調亮度、對比有沒有比較好，只是測試）、`analysis/shirt_table.py`（每個編號的球衣顏色）。
 - **v3.4 影片分析的版面（Evan 2026-12-29）**：全景影片佔滿上面一整排（16:9 的才左右排，中間有 `Divider`）；球場圖旁邊只有一格特寫 `CloseView`（`components/film-tools.tsx`）：平常看球、點了人看他、開著放大鏡看滑鼠指的地方。選項全部收在選單（`match-map.tsx` 的 `beside`），按了才打開、打開時換掉特寫；AI 沒把握的提醒放在特寫下面，不要再蓋在影片上；看不到球時不要用直線慢慢滑（`ballAt` 的 `near`）。`[ball] net_faint`（人堆裡再找一次）2026-12-29 量過沒比較好，保持 0：118577 補的 43 格只有 9 格是球、132831 沒有補到。

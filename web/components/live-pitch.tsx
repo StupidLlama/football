@@ -20,6 +20,20 @@ const curvePath = (pts: XY[], y: (v: number) => number) => {
   return `M${at(pts[0])}` + pts.slice(1, -1).map((p, i) => `Q${at(p)} ${at([(p[0] + pts[i + 2][0]) / 2, (p[1] + pts[i + 2][1]) / 2])}`).join("") + `L${at(pts[pts.length - 1])}`;
 };
 
+/** 球剛剛走過的路：越舊越淡、越細。球場圖和影片共用（Evan 2026-12-29）。 */
+export function FadingTrail({ lines, color, width, y = (v) => v }: { lines: XY[][]; color: string; width: number; y?: (v: number) => number }) {
+  const all = lines.reduce((n, l) => n + l.length, 0), mid = (a: XY, b: XY): XY => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], at = ([a, b]: XY) => `${a.toFixed(2)} ${y(b).toFixed(2)}`;
+  let k = 0;
+  return (
+    <g fill="none" pointerEvents="none" style={{ stroke: color }}>
+      {lines.map((l) => l.map((p, i) => {
+        const age = ++k / all;
+        return <path key={k} d={`M${at(i ? mid(l[i - 1], p) : p)}Q${at(p)} ${at(i < l.length - 1 ? mid(p, l[i + 1]) : p)}`} strokeOpacity={0.9 * age ** 1.5} strokeWidth={width * (0.35 + 0.65 * age)} />;
+      }))}
+    </g>
+  );
+}
+
 /** 球場的框：給校正的小圖和即時圖共用。 */
 export function PitchBase({ size, children, label }: { size: Size; children: ReactNode; label: string }) {
   const W = size.width;
@@ -54,7 +68,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
   ball: BallAt | null; trail: XY[][]; passes: PassLine[]; paints: Paints;
   /** 點選的那個人剛剛跑過的路線 */
   run?: XY[][];
-  /** 傳球的箭頭用半透明的白色（跟球的軌跡一樣），不用球隊的顏色：登入、選球隊、首頁的動畫 */
+  /** 登入、選球隊、首頁的動畫：傳球的箭頭用半透明的白色，球和軌跡也是白的（影片分析的球用重要顏色） */
   soft?: boolean;
   /** 格線：對齊禁區、球門區的線（v3.4，Evan 2026-12-29） */
   grid?: boolean;
@@ -62,6 +76,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
   const y = (v: number) => size.width - v;
   const rank = (d: Dot) => (d.no === selected ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
   const star = dots.find((d) => d.no === selected);
+  const mark = soft ? "#FFFFFF" : "var(--acc)";
   const high = ball !== null && ball.z >= IN_AIR, big = ball ? 1 + Math.min(1.8, Math.max(0, ball.z) * 0.16) : 1;
   return (
     <PitchBase size={size} label="這一刻每個人和球在球場上的位置，下面是靠鏡頭的那一邊">
@@ -78,7 +93,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
             </g>
           );
         })}
-        {trail.map((t, i) => <path key={i} d={curvePath(t, y)} stroke="#FFFFFF" strokeOpacity={0.55} strokeWidth={0.4} />)}
+        <FadingTrail lines={trail} color={mark} width={0.8} y={y} />
         {star && run.map((t, i) => <g key={`run${i}`}><path d={curvePath(t, y)} stroke={DARK} strokeOpacity={0.6} strokeWidth={1.3} /><path d={curvePath(t, y)} stroke={paints[star.team === "other" && !star.assistant ? "unsure" : star.team].line} strokeWidth={0.8} /></g>)}
       </g>
       {[...dots].sort((a, b) => rank(a) - rank(b)).map((d) => {
@@ -97,10 +112,10 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
       })}
       {ball && (
         <g transform={`translate(${ball.at[0].toFixed(2)} ${y(ball.at[1]).toFixed(2)})`} pointerEvents="none">
-          {high && <circle r={big + 0.9} fill="none" stroke="#FFFFFF" strokeWidth={0.5} />}
+          {high && <circle r={big + 0.9} fill="none" style={{ stroke: mark }} strokeWidth={0.5} />}
           {ball.how === "near" || ball.how === "stay" || ball.how === "guess"
-            ? <circle r={1.1} fill={DARK} fillOpacity={0.6} stroke="#FFFFFF" strokeWidth={0.4} strokeDasharray="0.8 0.6" />
-            : <circle r={big} fill="#FFFFFF" stroke={DARK} strokeWidth="0.3" />}
+            ? <circle r={1.1} fill={DARK} fillOpacity={0.6} style={{ stroke: mark }} strokeWidth={0.4} strokeDasharray="0.8 0.6" />
+            : <>{!soft && !high && <circle r={big + 0.75} fill={DARK} style={{ stroke: mark }} strokeWidth={0.5} />}<circle r={big} fill="#FFFFFF" stroke={DARK} strokeWidth="0.3" /></>}
           {high && <text className="num" y={-big - 1.9} textAnchor="middle" fontSize="3" fontWeight="600" fill="#FFFFFF" stroke={DARK} strokeWidth="0.7" paintOrder="stroke">{Math.round(ball.z)} m</text>}
         </g>
       )}
