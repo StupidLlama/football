@@ -12,6 +12,11 @@
     python -m analysis.train_ball label --data D:/ball --video D:/clips/117093.mp4             # 自己標，存在 more/
     python -m analysis.train_ball label --data D:/ball --video D:/clips/118577.mp4 --exam      # 標好但不練，只拿來考
 
+v3.4 專練腳邊、人堆、鞋子（12-29，Evan 同意）：球在人腳邊的那幾格多出幾倍的題目，考試也另外算這種的分數。
+標別的球場時加 --net（上一版的模型＋從兩頭追），腳邊的球才標得到；原本的找法只標得到空曠地方的球。
+
+    python -m analysis.train_ball label --data D:/ball --video D:/clips/117093.mp4 --net D:/ball/round2.pt
+
 存在 --data 資料夾：ball_net.pt（沒看過的影片上分數最好的那一版）、last.pt（接著練用）、log.csv。不要放進 repo。
 """
 import argparse
@@ -26,6 +31,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -41,6 +47,11 @@ SMALLEST = 3.5                   # 縮小以後球至少幾個像素，再小就
 SCALE = (0.4, 1.15)              # 原片 6500 寬、球的中位數 11 像素；我們的影片 4096 寬、5–12 像素 → 縮小看居多
 KEYFRAME = 250                   # 這批影片每 250 格一個關鍵格
 HARD_ALPHA, HARD_BETA = 2.0, 4.0
+
+
+def at_feet(ball, feet) -> bool:
+    """球在某個人腳邊：離他的腳不到 4 個球寬（大約半個人高）。"""
+    return any(math.hypot(ball[0] - x, ball[1] - y) < 4 * ball[2] for x, y in feet)
 
 
 # ---------- 下載：只從大壓縮檔裡拿需要的那幾個檔 ----------
@@ -153,16 +164,17 @@ def more(data: Path, exam: bool = False) -> list[str]:
     return out
 
 
-def label(data: Path, video: Path, exam: bool, model: str) -> None:
+def label(data: Path, video: Path, exam: bool, model: str, net: Path | None = None) -> None:
     """用現在的找法標一支影片：只留它有把握、連成一段的球。固定的鏡頭才行。要有顯示卡（4 分鐘的影片約 4 分鐘）。"""
     from domain.ball import find_ball
     from domain.tracking import PLAYER
-    from infra.config import load_ball, load_tracking
-    from infra.video.ball import BallFinder
+    from infra.config import load_ball, load_ball_net, load_tracking
+    from infra.video.ball import BallFinder, NetBallFinder
     from infra.video.tracker import track
     _, rules, seeing = load_ball()
     trules, tools = load_tracking()
-    finder = BallFinder(model, **seeing)
+    finder = NetBallFinder(str(net), str(video), load_ball_net()[1]) if net else BallFinder(model, **seeing)
+    rules = replace(rules, lane=0.0)                        # 沒把握的點不能當教材
     who = [d for d in track(str(video), trules.sample_fps, model, int(tools["imgsz"]), float(tools["conf"]), None, tracker="", watch=finder.look) if d.kind == PLAYER]
     cap = cv2.VideoCapture(str(video))
     W, H, fps, n = (cap.get(k) for k in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS, cv2.CAP_PROP_FRAME_COUNT))
@@ -307,7 +319,7 @@ class Crops(IterableDataset):
             if len(kept) < 2 * gap + 1 or i % 2 != odd:
                 continue
             wrong = [(x, y) for i0, x, y in hard if abs(i0 - mid) <= 12]
-            for want in (True, False) * 6:
+            for want in (True, False) * (10 if where[mid] and at_feet(where[mid], feet[mid]) else 3):      # 腳邊、人堆裡的最常認錯，多練
                 item = self._cut([kept[0], kept[gap], kept[-1], empty], where[mid], wrong if wrong and rng.random() < 0.4 else feet[mid], want, rng, nrng)
                 if item:
                     yield item
@@ -389,14 +401,14 @@ def loss_of(logit: torch.Tensor, want: torch.Tensor, has: torch.Tensor) -> torch
 def score(model: BallNet, data: Path, names: list[str], device: str, every: int, width: int = 4096, mistakes: dict | None = None) -> dict[str, float]:
     """整張畫面縮到我們影片的寬度，每隔 every 格考一題。
 
-    found：信心最高的點就是球；shown：信心 ≥ 0.3 的點裡有球；wrong：每張圖有幾個信心 ≥ 0.3、但不是球的點。
+    found：信心最高的點就是球；close：同樣，但只算球在人腳邊的那幾題；shown：信心 ≥ 0.3 的點裡有球；wrong：每張圖有幾個信心 ≥ 0.3、但不是球的點。
     """
     model.eval()
-    n = found = shown = wrong = 0
+    n = found = shown = wrong = hard = close = 0
     for name in names:
         empty = empty_pitch(data, name)
         path, at = video_of(data, name)
-        where, cap = notes(data, name)[0], cv2.VideoCapture(str(path))
+        (where, feet), cap = notes(data, name), cv2.VideoCapture(str(path))
         cap.set(cv2.CAP_PROP_POS_FRAMES, at)
         kept: list[np.ndarray] = []
         for i in range(len(where)):
@@ -420,6 +432,9 @@ def score(model: BallNet, data: Path, names: list[str], device: str, every: int,
             near = [math.hypot(px - ball[0] * s, py - ball[1] * s) <= max(6.0, ball[2] * s) for px, py, _ in got]
             n += 1
             found += bool(near and near[0])
+            if at_feet(ball, feet[i - 2]):
+                hard += 1
+                close += bool(near and near[0])
             shown += any(ok and c >= 0.3 for ok, (_, _, c) in zip(near, got))
             if mistakes is not None:
                 mistakes.setdefault(name, []).extend([i - 2, px / s, py / s] for ok, (px, py, c) in zip(near, got) if not ok and c >= 0.15)
@@ -427,7 +442,7 @@ def score(model: BallNet, data: Path, names: list[str], device: str, every: int,
         cap.release()
     model.train()
     n = max(1, n)
-    return {"n": n, "found": found / n, "shown": shown / n, "wrong": wrong / n}
+    return {"n": n, "found": found / n, "shown": shown / n, "wrong": wrong / n, "hard": hard, "close": close / max(1, hard)}
 
 
 # ---------- 訓練 ----------
@@ -476,16 +491,16 @@ def train(data: Path, hours: float, batch: int, workers: int, steps: int, check:
             r = score(slow, data, unseen, device, every=20)
             if quiz:                                        # 兩邊的平均：只會一個球場的不算好
                 q = score(slow, data, quiz, device, every=8)
-                r = {"n": r["n"] + q["n"]} | {k: (r[k] + q[k]) / 2 for k in ("found", "shown", "wrong")}
-            good = r["found"] - 0.05 * min(r["wrong"], 4)
+                r = {"n": r["n"] + q["n"]} | {k: (r[k] + q[k]) / 2 for k in ("found", "shown", "wrong", "close")}
+            good = (r["found"] + r["close"]) / 2 - 0.05 * min(r["wrong"], 4)
             missed = hard_spots(data)                       # 拿幾段練習題也考一次，認錯的地方下一輪多練
             fresh: dict[str, list[list[float]]] = {}
             again = random.Random(step).sample(names[:len(names) - len(own)], min(4 if own else 8, len(names) - len(own)))
             score(slow, data, again, device, every=25, mistakes=fresh)
             score(slow, data, random.Random(step).sample(own, min(6, len(own))), device, every=12, mistakes=fresh)
             (data / "hard.json").write_text(json.dumps(missed | fresh), encoding="utf-8")
-            line = [step, round(spent / 60, 1), round(total / since, 4), round(since * batch / (time.time() - last), 1), *(round(r[k], 4) for k in ("found", "shown", "wrong"))]
-            print("步 {}　{} 分　loss {}　每秒 {} 塊　找到 {}　看得到 {}　認錯 {}".format(*line), flush=True)
+            line = [step, round(spent / 60, 1), round(total / since, 4), round(since * batch / (time.time() - last), 1), *(round(r[k], 4) for k in ("found", "shown", "wrong", "close"))]
+            print("步 {}　{} 分　loss {}　每秒 {} 塊　找到 {}　看得到 {}　認錯 {}　腳邊找到 {}".format(*line), flush=True)
             with (data / "log.csv").open("a", encoding="utf-8") as f:
                 f.write(",".join(map(str, line)) + "\n")
             if good > best:
@@ -526,7 +541,7 @@ def test(data: Path) -> None:
     for what, names, every in (("同一個球場、沒練過的", split(data)[2], 10), ("別的球場、只拿來考的", more(data, exam=True), 2)):
         if names:
             r = score(model, data, names, device, every=every)
-            print(f"{what} {r['n']} 張：最亮的點就是球 {r['found']:.1%}，看得到球 {r['shown']:.1%}，每張認錯 {r['wrong']:.2f} 個")
+            print(f"{what} {r['n']} 張：最亮的點就是球 {r['found']:.1%}，看得到球 {r['shown']:.1%}，每張認錯 {r['wrong']:.2f} 個；球在腳邊的 {r['hard']} 張找到 {r['close']:.1%}")
 
 
 if __name__ == "__main__":
@@ -541,12 +556,13 @@ if __name__ == "__main__":
     ap.add_argument("--video", type=Path, help="label：要標哪一支影片")
     ap.add_argument("--exam", action="store_true", help="label：這支不拿來練，只拿來考")
     ap.add_argument("--yolo", default="yolo11s.pt", help="label：YOLO 的權重檔")
+    ap.add_argument("--net", type=Path, help="label：用上一版的 ball_net.pt 標（腳邊的球也標得到）")
     ap.add_argument("--start", type=Path, help="train：從這個 ball_net.pt 接著練")
     a = ap.parse_args()
     if a.what == "get":
         get(a.data)
     elif a.what == "label":
-        label(a.data, a.video, a.exam, a.yolo)
+        label(a.data, a.video, a.exam, a.yolo, a.net)
     elif a.what == "train":
         train(a.data, a.hours, a.batch, a.workers, a.steps, a.check, a.start)
     else:
