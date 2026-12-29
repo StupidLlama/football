@@ -15,10 +15,13 @@ from domain.tracking import PLAYER  # noqa: E402
 
 def read_numbers(video: str, stitched: str) -> Path:
     import cv2
+    import torch
 
     from infra.video.numbers import NumberReader
     from infra.video.tracker import read_csv, write_csv
 
+    torch.set_num_threads(1)   # Windows 上 torch 和 OpenCV 的執行緒會打架、整個當掉（2026-12-29 遇到）
+    cv2.setNumThreads(0)
     dets, reader, cap = read_csv(stitched), NumberReader(), cv2.VideoCapture(video)
     fps, need = cap.get(cv2.CAP_PROP_FPS) or 25, {}
     for i, d in enumerate(dets):
