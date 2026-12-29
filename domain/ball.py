@@ -49,6 +49,8 @@ class BallRules:
     join_s: float = 1.2          # 跟上一段隔幾秒以內算「接著」
     still: float = 0.5           # 整段都在幾個人高的範圍裡 = 沒動過
     chase: float = 0.0           # 第 7 步只用信心這麼高的點（0 = 沒有第 7 步）
+    sure: float = 0.0            # 自己訓練的模型：信心低於這個的點只在第 8 步用
+    lane: float = 0.0            # 第 8 步只用信心這麼高的點（0 = 沒有第 8 步）
     routes: int = 8              # 第 7 步同時試幾條路
 
 
@@ -84,14 +86,20 @@ def find_ball(spots: list[Spot], people: list[Detection], aspect: float, rules: 
     def tall(y: float) -> float:
         return max(0.02, slope * y + base)
 
+    faint: dict[float, list[Spot]] = defaultdict(list)
+    for s in spots:
+        if rules.lane <= s.conf < rules.sure and not s.w:
+            faint[s.t].append(replace(s, w=tall(s.y) * rules.size / aspect, h=tall(s.y) * rules.size))
     by_t: dict[float, list[Spot]] = defaultdict(list)
     for s in spots:
+        if not s.w and s.conf < rules.sure:
+            continue
         d, w = tall(s.y) * rules.size, s.w * aspect
         if not s.w:
             s, w = replace(s, w=d / aspect, h=d), d
         if min(w, s.h) >= rules.smallest * d and max(w, s.h) <= rules.longest * d:
             by_t[s.t].append(s)
-    times = sorted(by_t)
+    times = sorted({*by_t, *faint} if rules.lane else by_t)
     if len(times) < 3:
         return []
     there: dict[float, list[Detection]] = defaultdict(list)
@@ -114,6 +122,9 @@ def find_ball(spots: list[Spot], people: list[Detection], aspect: float, rules: 
         def on_head(s: Spot) -> bool:      # 框的最上面一截是頭；頭球那一下會少看到，換來不把頭當成球
             return any(abs(s.x - p.x) < p.w / 2 and -0.05 < (s.y - p.y) / p.h + 0.5 < 0.1 for p in boxes.get(s.t, ()))
         _chase(best, [[s for s in f if s.conf >= rules.chase and not on_head(s)] for f in frames], times, aspect, tall, rules)
+        if rules.lane:
+            weak = [[s for s in [*f, *faint[t]] if not on_head(s)] for t, f in zip(times, frames)]
+            _chase(best, _lanes(best, weak, times, boxes, aspect, tall, rules), times, aspect, tall, replace(rules, miss_s=0.5), meet_only=True)
     return [Detection(s.t, i + 1, BALL, round(s.x, 5), round(s.y, 5), round(s.w, 5), round(s.h, 5), round(s.conf, 3))
             for i, r in enumerate(best) for s in r.spots]
 
@@ -279,7 +290,7 @@ def _chain(runs: list[Run], aspect: float, tall, rules: BallRules) -> list[Run]:
     return out[::-1]
 
 
-def _chase(runs: list[Run], frames: list[list[Spot]], times: list[float], aspect: float, tall, rules: BallRules) -> None:
+def _chase(runs: list[Run], frames: list[list[Spot]], times: list[float], aspect: float, tall, rules: BallRules, meet_only: bool = False) -> None:
     """第 7 步：每兩段球中間，從前面往後追、從後面往回追，在兩邊說一樣的地方接起來；一直對不上就各留還沒碰到對方的那一截。"""
     for a, b in zip(runs, runs[1:]):
         lo, hi = bisect_right(times, a.spots[-1].t), bisect_left(times, b.spots[0].t)
@@ -287,6 +298,8 @@ def _chase(runs: list[Run], frames: list[list[Spot]], times: list[float], aspect
         ahead = _creep(a.spots[-4:], gap, aspect, tall, rules)
         back = _creep(b.spots[3::-1], gap[::-1], aspect, tall, rules)
         meet = next((t for t, s in ahead.items() if t in back and hypot((s.x - back[t].x) * aspect, s.y - back[t].y) <= 0.25 * tall(s.y)), None)
+        if meet is None and meet_only:
+            continue
         until, since = (meet, meet) if meet is not None else (min(back, default=b.spots[0].t) - 1e-6, max(ahead, default=a.spots[-1].t))
         a.spots += [s for t, s in ahead.items() if t <= until]
         b.spots[:0] = [back[t] for t in reversed(back) if t > since]
@@ -316,3 +329,26 @@ def _creep(known: list[Spot], gap: list[tuple[float, list[Spot]]], aspect: float
             break
         best = max(best, routes[0], key=lambda w: w[0])
     return {s.t: s for s in best[1][len(best[1]) - best[2]:]}
+
+
+def _lanes(runs: list[Run], weak: list[list[Spot]], times: list[float], boxes: dict[float, list[Detection]], aspect: float, tall, rules: BallRules) -> list[list[Spot]]:
+    """第 8 步看哪裡（Evan 的點子）：球不見前、再出現時旁邊那個人的腳邊（他跑到哪就看到哪），加上從不見的地方到再出現的地方那條路的附近。"""
+    def feet(p: Detection, s: Spot) -> bool:
+        return abs(s.x - p.x) * aspect < 0.5 * p.w * aspect + 0.25 * p.h and -0.35 * p.h < s.y - (p.y + p.h / 2) < 0.15 * p.h
+
+    out: list[list[Spot]] = [[] for _ in times]
+    for a, b in zip(runs, runs[1:]):
+        p, q = a.spots[-1], b.spots[0]
+        if q.t - p.t > 4:
+            continue
+        who = {d.track for s in (p, q) for d in boxes.get(s.t, ()) if feet(d, s)}
+        dx, dy = (q.x - p.x) * aspect, q.y - p.y
+        far = dx * dx + dy * dy
+        for i in range(bisect_right(times, p.t), bisect_left(times, q.t)):
+            carriers = [d for d in boxes.get(times[i], ()) if d.track in who]
+            for s in weak[i]:
+                ux, uy = (s.x - p.x) * aspect, s.y - p.y
+                k = max(0.0, min(1.0, (ux * dx + uy * dy) / far)) if far else 0.0
+                if hypot(ux - k * dx, uy - k * dy) < 0.4 * tall(s.y) or any(feet(d, s) for d in carriers):
+                    out[i].append(s)
+    return out

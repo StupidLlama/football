@@ -1,4 +1,5 @@
 """v3.3 找比賽用的那顆球：假的畫面，知道答案。"""
+import math
 import random
 from dataclasses import replace
 
@@ -111,3 +112,16 @@ def test_the_chase_never_follows_a_head():
     odd = {s.t for s in spots[15:17]}                                  # 平常的接法只接得到其中一個
     assert seen(0.03, 0.1) == seen(0.03, 0.0) and not odd <= seen(0.03, 0.0)
     assert odd <= seen(0.9, 0.1)
+
+
+def test_faint_marks_count_only_along_the_carrier_and_when_both_ends_meet():
+    """帶球的人往上繞一圈，模型只有一點點把握：跟著他的腳找得到；別人的鞋子不算；只接得到一半就不要。"""
+    where = lambda i: (0.2 + 0.002 * i, 0.6 + 0.05 * math.sin(math.pi * max(0, min(20, i - 15)) / 20))  # noqa: E731
+    at = lambda i, c: _net(1 + i * STEP, *where(i), c)  # noqa: E731
+    ends, middle = [at(i, 0.6) for i in range(16)] + [at(i, 0.6) for i in range(35, 51)], [at(i, 0.04) for i in range(16, 35)]
+    man = [Detection(round(1 + i * STEP, 2), 9, PLAYER, where(i)[0], where(i)[1] - H / 2, 0.01, H, 0.9) for i in range(51)]
+    shoe = [_net(1 + i * STEP, where(i)[0] + 0.03, where(i)[1], 0.09) for i in range(16, 35)]
+    seen = lambda spots: [d for d in find_ball(ends + spots, _people(6) + man, ASPECT, BallRules(chase=0.2, sure=0.1, lane=0.03))]  # noqa: E731
+    found = seen(middle + shoe)
+    assert len({d.t for d in found} & {s.t for s in middle}) >= 17 and all(abs(d.x - where(round((d.t - 1) / STEP))[0]) < 0.004 for d in found)
+    assert not {d.t for d in seen(middle[:6] + shoe)} & {s.t for s in middle}
