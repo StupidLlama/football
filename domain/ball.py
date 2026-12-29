@@ -111,7 +111,9 @@ def find_ball(spots: list[Spot], people: list[Detection], aspect: float, rules: 
         r.score = _score(r, boxes, aspect, tall, rules)
     best = _chain(_moved([r for r in runs if r.score > 0], aspect, tall, rules), aspect, tall, rules)
     if rules.chase:
-        _chase(best, frames, times, aspect, tall, rules)
+        def on_head(s: Spot) -> bool:      # 框的最上面一截是頭；頭球那一下會少看到，換來不把頭當成球
+            return any(abs(s.x - p.x) < p.w / 2 and -0.05 < (s.y - p.y) / p.h + 0.5 < 0.1 for p in boxes.get(s.t, ()))
+        _chase(best, [[s for s in f if s.conf >= rules.chase and not on_head(s)] for f in frames], times, aspect, tall, rules)
     return [Detection(s.t, i + 1, BALL, round(s.x, 5), round(s.y, 5), round(s.w, 5), round(s.h, 5), round(s.conf, 3))
             for i, r in enumerate(best) for s in r.spots]
 
@@ -281,7 +283,7 @@ def _chase(runs: list[Run], frames: list[list[Spot]], times: list[float], aspect
     """第 7 步：每兩段球中間，從前面往後追、從後面往回追，在兩邊說一樣的地方接起來；一直對不上就各留還沒碰到對方的那一截。"""
     for a, b in zip(runs, runs[1:]):
         lo, hi = bisect_right(times, a.spots[-1].t), bisect_left(times, b.spots[0].t)
-        gap = [(times[i], [s for s in frames[i] if s.conf >= rules.chase]) for i in range(lo, hi)]
+        gap = [(times[i], frames[i]) for i in range(lo, hi)]
         ahead = _creep(a.spots[-4:], gap, aspect, tall, rules)
         back = _creep(b.spots[3::-1], gap[::-1], aspect, tall, rules)
         meet = next((t for t, s in ahead.items() if t in back and hypot((s.x - back[t].x) * aspect, s.y - back[t].y) <= 0.25 * tall(s.y)), None)

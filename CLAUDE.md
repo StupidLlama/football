@@ -259,12 +259,12 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.4 球用重要顏色（Evan 2026-12-29）**：影片分析的球外框、軌跡用 `--acc`（球本身還是白的），軌跡越舊越淡（`live-pitch.tsx` 的 `FadingTrail`，影片和球場圖共用）；登入、首頁的動畫（`soft`）維持白色。
 - **v3.4 疊在一起時不學長相**：`[follow] mixed = 0.05`（`infra/video/follow.py`）。試過沒有比較好、不要再試：重疊後切開重新配對、重疊時完全不看衣服顏色、把框放大再比（數字在 `docs/PROGRESS.md` 12-29）。
 - **v3.4 測試工具**：`analysis/local_run.py`（自己電腦跑整場，不碰網站）、`web/scripts/squad_check.ts`、`analysis/light_test.py`（調亮度、對比有沒有比較好，只是測試）、`analysis/shirt_table.py`（每個編號的球衣顏色）。
-- **v3.4 影片分析的版面（Evan 2026-12-29）**：全景影片佔滿上面一整排（16:9 的才左右排，中間有 `Divider`）；球場圖旁邊只有一格特寫 `CloseView`（`components/film-tools.tsx`）：平常看球、點了人看他、開著放大鏡看滑鼠指的地方。選項全部收在選單（`match-map.tsx` 的 `beside`），按了才打開、打開時換掉特寫；AI 沒把握的提醒放在特寫下面，不要再蓋在影片上；看不到球時不要用直線慢慢滑（`ballAt` 的 `near`）。`[ball] net_faint`（人堆裡再找一次）2026-12-29 量過沒比較好，保持 0：118577 補的 43 格只有 9 格是球、132831 沒有補到。
+- **v3.4 影片分析的版面（Evan 2026-12-29）**：全景影片佔滿上面一整排（16:9 的才左右排，中間有 `Divider`）；球場圖旁邊只有一格特寫 `CloseView`（`components/film-tools.tsx`）：平常看球、點了人看他、開著放大鏡看滑鼠指的地方。選項全部收在選單（`match-map.tsx` 的 `beside`），按了才打開、打開時換掉特寫；AI 沒把握的提醒放在特寫下面，不要再蓋在影片上；看不到球時不要用直線慢慢滑（`ballAt` 的 `near`）。球不見時從前後兩頭往中間追（`[ball] chase = 0.2`，`domain/ball.py` 第 7 步，Evan 的點子），不追到人的頭上；放大再找、放寬到 0.1 都沒比較好（數字在 `docs/PROGRESS.md` 12-29）。
 - **v3.3 雲端分析（2026-12-28 上線）**：流程在 `infra/cloud/job.py`（不 import modal，可以本機測）、`drive.py`（Drive 下載／存回）、`service.py`（Modal）；網站伺服器 `web/app/api/analyse/route.ts`、格式檢查 `web/lib/cloud.ts`。`MODAL_*` 只能在這個 route 用、不能加 `NEXT_PUBLIC_`；Google 權杖只經過、不存、不寫進紀錄；錯誤訊息和紀錄不放檔名。`run_job.run` 的 `budget` = 最多跑幾秒。Vercel 沒有 `MODAL_*` 和 `NEXT_PUBLIC_GOOGLE_CLIENT_ID` 時，網站不顯示上傳；要關掉功能就拿掉它們，或把 `cloud_settings.enabled` 改成 false。
 
 ## 下一步（2026-12-28）
 
-- **v3.4 進行中（`v3.4` 分支，Evan 2026-12-29 同意照順序做）**：第 1～4 項和「球不要先跑」做好了，等 Evan 試；人堆裡找球量過沒比較好，不打開。沒有 migration。做到哪在 `docs/HANDOFF.md` 第 5 節。
+- **v3.4 進行中（`v3.4` 分支，Evan 2026-12-29 同意照順序做）**：第 1～4 項和「球不要先跑」做好了，等 Evan 試；球不見時從兩頭追，打開了。沒有 migration。做到哪在 `docs/HANDOFF.md` 第 5 節。
 
 - **v3.3 已上線（2026-12-28 合併到 main @ `95e8a28`）**：雲端 GPU 分析、球／守門員／傳球線／熱區圖、新外觀（`v3.3.1`）、忘記密碼（`v3.3.2`）、左右位置分開。0022、0023 已在 Supabase 執行，**下一個 migration 是 0024**；`POLICY_VERSION = 2026-12-28`（大家要重新同意）。使用者要打標籤 `v3.3`。Google 同意畫面（正式版）、Vercel 雲端分析的 4 個設定、機器人檢查和寄信都在 12-28 設定好；正式網站的「測試連線」也通過，第一支真的分析（132831）也跑完了。還沒用真的 iPhone 試過。下一版 v3.4 = 對時間、球衣顏色、分隊、球場圖介面、在人堆裡找球（計畫，等 Evan 同意；事件偵測改成 v3.5），見 `docs/HANDOFF.md`。之後再做：自己上傳照片（要儲存空間、migration、改政策）、進球者（migration）。
 - v3.2.2（小修）：已上線（2026-12-27）。瀏覽器分頁圖示換成馬鈴薯足球 `web/app/icon.png`，沒有 migration。

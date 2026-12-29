@@ -1,5 +1,6 @@
 """v3.3 找比賽用的那顆球：假的畫面，知道答案。"""
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -89,12 +90,21 @@ def test_the_lost_ball_is_chased_from_both_ends():
     """球飛 → 人堆裡忽有忽無、太零星接不成一段 → 再飛出去。中間的點從兩頭都追得到；旁邊的襪子不碰。"""
     at = lambda i: _net(1 + i * STEP, 0.2 + 0.002 * i, 0.6, 0.6)  # noqa: E731
     ends = [at(i) for i in range(15)] + [at(i) for i in range(35, 51)]
-    middle = [at(i) for i in (17, 19, 31, 33)]
+    middle = [replace(at(i), y=0.611) for i in (15, 17, 32, 34)]             # 彈了一下：平常的接法接不上
     sock = [_net(1 + i * STEP, 0.7, 0.4, 0.5) for i in (18, 24, 30)]
     off, on = (find_ball(ends + middle + sock, _people(6), ASPECT, BallRules(chase=c)) for c in (0.0, 0.1))
     times = [d.t for d in on]
-    assert {s.t for s in middle} <= set(times) and len(on) >= len(off)
+    assert {s.t for s in middle} <= set(times) and not {s.t for s in middle} & {d.t for d in off}
     assert all(d.x < 0.35 for d in on) and times == sorted(set(times))
     kept = {d.t for d in find_ball(ends + middle, _people(6), ASPECT, BallRules(chase=0.7))}
     assert kept == {d.t for d in find_ball(ends + middle, _people(6), ASPECT)}       # 信心不夠的點不用
 
+
+
+def test_the_chase_never_follows_a_head():
+    ball = lambda i: _net(1 + i * STEP, 0.2 + 0.002 * i, 0.6, 0.6)  # noqa: E731
+    spots = [ball(i) for i in range(15)] + [replace(ball(i), y=0.611) for i in (15, 16)] + [ball(i) for i in range(35, 51)]
+    def who(top):                                                      # 一個人跟著這兩個點跑，點在他框裡的 top 那個高度
+        return [Detection(s.t, 9, PLAYER, s.x, s.y + (0.5 - top) * H, 0.02, H, 0.9) for s in spots[15:17]]
+    head, foot = ({d.t for d in find_ball(spots, _people(6) + who(v), ASPECT, BallRules(chase=0.1))} for v in (0.03, 0.9))
+    assert not {s.t for s in spots[15:17]} & head and {s.t for s in spots[15:17]} <= foot
