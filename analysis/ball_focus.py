@@ -18,7 +18,7 @@ from infra.config import load_ball, load_ball_net, load_tracking
 from infra.video.tracker import read_ahead, read_csv
 
 FAINT = 0.02            # 跑一次時留到這麼沒把握的點
-TRY = ((0.0, 0), (0.36, 0), (0.36, 5), (0.36, 8))      # 滾的球每秒慢多少（0 = 不照滾的路線找）、傳球至少幾個點（0 = 不找）
+TRY = ((0.0, 0), (0.36, 0), (0.36, 4))      # 滾的球每秒慢多少（0 = 不照滾的路線找）、傳球至少幾個點（0 = 不找）
 
 
 def spots_of(video: Path, net: str, out: Path) -> tuple[list[Spot], float]:

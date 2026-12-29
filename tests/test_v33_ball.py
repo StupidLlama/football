@@ -132,7 +132,7 @@ def test_a_rolling_ball_is_followed_along_its_slowing_path_until_someone_is_ther
     """球往前滾、越滾越慢，模型只零星看到一點點，1 秒後才又看清楚；路旁的亮點不算。有人站在路上就不猜。"""
     where = lambda t: 0.2 + 0.1 * (1 - math.exp(-0.36 * t)) / 0.36  # noqa: E731
     at = lambda i, c, dy=0.0: _net(1 + i * STEP, where(i * STEP), 0.6 + dy, c)  # noqa: E731
-    ends, middle = [at(i, 0.6) for i in range(16)] + [at(i, 0.6) for i in range(70, 90)], [at(i, 0.06) for i in range(24, 60, 8)]
+    ends, middle = [at(i, 0.6) for i in range(16)] + [at(i, 0.6) for i in range(70, 90)], [at(i, 0.06) for i in range(24, 56, 8)]
     glint = [at(i, 0.09, 0.05) for i in range(20, 60, 8)]
     def seen(roll, block=()):
         rules = BallRules(chase=0.2, sure=0.1, lane=0.05, roll=roll)
@@ -155,3 +155,12 @@ def test_a_pass_is_found_when_the_ball_was_lost_between_the_legs():
         return {d.t for d in find_ball(dribble + marks + later, _people(9) + man, ASPECT, BallRules(chase=0.2, sure=0.1, lane=0.05, roll=0.36, kick=kick))}
     want = {s.t for s in passed}
     assert want <= seen(passed, 5) and not want & seen(passed, 0) and not want & seen(stray, 5)
+
+
+def test_a_ball_that_has_stopped_does_not_roll_on_to_a_mark_that_never_moves():
+    moving = [_net(1 + i * STEP, 0.2 + 0.004 * i, 0.6, 0.6) for i in range(20)]
+    slow = [_net(1 + i * STEP, 0.276 + 0.0002 * (i - 19), 0.6, 0.6) for i in range(20, 30)]
+    letter = [_net(1 + i * STEP, 0.281, 0.6, 0.06) for i in range(34, 90, 6)]
+    later = [_net(1 + i * STEP, 0.7 + 0.004 * i, 0.4, 0.6) for i in range(100, 120)]
+    out = find_ball(moving + slow + letter + later, _people(12), ASPECT, BallRules(chase=0.2, sure=0.1, lane=0.05, roll=0.36))
+    assert not {d.t for d in out} & {s.t for s in letter}

@@ -351,13 +351,13 @@ def _feet(p: Detection, s: Spot, aspect: float) -> bool:
 
 
 def _roll(known: list[Spot], gap: list[tuple[float, list[Spot]]], boxes: dict[float, list[Detection]], aspect: float, tall, rules: BallRules) -> dict[float, Spot]:
-    """球自己在滾、路上沒有人：照摩擦算它該滾到哪，只看那附近，最多 2 秒沒看到。有人到了那裡就停（可能被他踢走）；至少對到 3 個點才算。
+    """球自己在滾、路上沒有人：照摩擦算它該滾到哪，只看那附近，最多 3 秒。快停下來就不再猜：沒在動的多半是地上的字、備用球、草地亮點。有人到了那裡就停（可能被他踢走）；至少對到 3 個點才算。
     gap 倒過來給就是往回推，越早越快。"""
     trail, new = list(known), {}
     for t, spots in gap:
         p, q = trail[-4:][0], trail[-1]
         wait = t - q.t
-        if abs(wait) > 2 or p.t == q.t:
+        if abs(t - known[-1].t) > 3 or p.t == q.t or hypot((q.x - p.x) * aspect, q.y - p.y) < 1.5 * tall(q.y) * abs(q.t - p.t):
             break
         k = (1 - exp(-rules.roll * wait)) / rules.roll / (q.t - p.t)
         here = Spot(t, q.x + (q.x - p.x) * k, q.y + (q.y - p.y) * k, q.w, q.h)
