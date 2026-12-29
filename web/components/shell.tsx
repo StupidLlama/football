@@ -167,8 +167,8 @@ function BottomBar({ items, path }: { items: NavItem[]; path: string }) {
  *  滑鼠移上去就打開、點圖示直接換頁；手指第一下只打開，再點才換頁；鍵盤 Tab 進來也會打開。 */
 function SideRail({ children }: { children: (shut: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLElement | null>(null), finger = useRef(false);
-  const shut = () => setOpen(false);
+  const box = useRef<HTMLElement | null>(null), finger = useRef(false), gone = useRef(0);
+  const shut = () => { gone.current = Date.now(); setOpen(false); };
   useEffect(() => {
     if (!open) return;
     const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) shut(); };
@@ -179,7 +179,7 @@ function SideRail({ children }: { children: (shut: () => void) => ReactNode }) {
   }, [open]);
   return (
     <aside ref={box} className={open ? "sidebar open" : "sidebar"} aria-label="主選單"
-           onPointerEnter={(e) => { if (e.pointerType === "mouse") setOpen(true); }}
+           onPointerMove={(e) => { if (!open && e.pointerType === "mouse" && Date.now() - gone.current > 700) setOpen(true); }}      // 剛點完一項先收起來，滑鼠還在上面、再動才又打開
            onPointerLeave={(e) => { if (e.pointerType === "mouse") shut(); }}
            onFocus={(e) => { if (e.target.matches(":focus-visible")) setOpen(true); }}
            onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) shut(); }}

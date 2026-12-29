@@ -4,7 +4,7 @@ import type { BallPlay } from "./ball.ts";
 import type { Dot } from "./livemap.ts";
 import type { Size, XY } from "./pitch.ts";
 
-const REACH = 3.5, LINK = 2.5, FAR = 6;      // 公尺：離球多近算在搶；跟已經在搶的人多近也算；最遠到哪裡
+const REACH = 4, LINK = 2.5, FAR = 6;      // 公尺：離球多近算在搶；跟已經在搶的人多近也算；最遠到哪裡
 const LOST = 6;                            // 看不到球最多幾秒，還相信它在前後看到的地方
 const GAP = 4.5;                           // 圈裡的人在圖上至少隔幾公尺，才看得到每個圓圈寫什麼
 

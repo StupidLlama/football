@@ -838,9 +838,9 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .map-face { position: relative; container-type: inline-size; }
 /* 3D：整張球場放斜，球和軌跡照推算的高度往上抬、轉回來面對人 */
 .map-3d { perspective: 170cqw; }
-.map-sheet { position: relative; transform: translateY(0) rotateX(0deg) scale(1); transform-style: preserve-3d; transition: transform 700ms cubic-bezier(.45, 0, .15, 1); }
+.map-sheet { position: relative; transform: translateY(0) rotateX(0deg) scale(1); transform-style: preserve-3d; transition: transform 1000ms cubic-bezier(.5, 0, .3, 1); }
 .map-sheet.up { transform: translateY(4%) rotateX(42deg) scale(.9); }
-.map-sheet > :is(i, span) { animation: sky-in 700ms cubic-bezier(.45, 0, .15, 1); }
+.map-sheet > :is(i, span) { animation: sky-in 1000ms cubic-bezier(.5, 0, .3, 1); }
 @keyframes sky-in { from { transform: translate(-50%, -50%) translateZ(0) rotateX(0deg); } }
 .map-sheet > .sky-pole { animation-name: fade; }
 /* 搶球的圈：人進進出出時慢慢移過去、慢慢變大變小 */
