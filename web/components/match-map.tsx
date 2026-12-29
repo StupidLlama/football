@@ -3,10 +3,10 @@
 // 兩個檔案（影片、.stitched.csv）只在這個瀏覽器裡打開，不上傳、不進資料庫；場地校正的點存在 localStorage。
 // v3.3 直接從使用者自己的 Google Drive 讀（雲端分析完就放在那裡）；Colab 跑的或別的情況一樣可以自己選檔案。
 import { IconButton } from "./icon-button";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type PointerEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type PointerEvent, type ReactNode } from "react";
 import { fanOut, ballSpots, packed, scrumNow, spread, steadyScrum, stackOf } from "@/lib/scrum";
 import { assignVideoTracks, collectResult, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
-import { ballAt, type BallAt, holdAt, lastTouches, readBall, suggestEvents } from "@/lib/ball";
+import { ballAt, type BallAt, holdAt, lastTouches, possession, readBall, suggestEvents } from "@/lib/ball";
 import { spotAt, steady } from "@/lib/covered";
 import { grassGamma } from "@/lib/grass";
 import { findKeepers, keeperAt } from "@/lib/keeper";
@@ -477,6 +477,10 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   const no = new Set(said.filter(([, yes]) => !yes).map(([k]) => k)), sofar = suggested.filter((e) => e.t <= time && !no.has(keyOf(e)));
   const sidesSeen = [...new Set(suggested.map((e) => e.team))].sort((a, b) => Number(a === "theirs") - Number(b === "theirs") || a.localeCompare(b));
   const counted = suggested.length ? `約 ${(["pass", "shot"] as const).map((k) => `${k === "pass" ? "傳球" : "射門"} ${sidesSeen.map((s) => `${teamWord(s)} ${sofar.filter((e) => e.kind === k && e.team === s).length}`).join("・")}`).join("｜")}` : "";
+  // v3.5 哪一隊有球：到現在這一刻為止的比例
+  const side = (no: number, t: number) => { const s = teamAt(no, t); return s === "other" || s === "referee" ? null : s; };
+  const has = play && fit ? possession(play.holds, side, time, (t) => skipStops && !!stopAt(stops, t)) : null;
+  const both = (our === "A" || our === "B" ? (["ours", "theirs"] as const) : (["A", "B"] as const)).map((s) => ({ s, secs: has?.secs.get(s) ?? 0 })), held2 = both[0].secs + both[1].secs;
   const latest = sofar.at(-1), flash = latest && time - latest.t < 2 ? `${teamWord(latest.team)}${latest.kind === "pass" ? "傳球" : latest.kind === "lost" ? "丟球" : "射門"}` : "";
   const passes: PassLine[] = passesOn && !paused ? touches.slice(1).flatMap((b, i) => {
     const a = touches[i];
@@ -957,7 +961,10 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
                                ball={ball} trail={trail} run={ran} passes={passes} paints={paints} grid={grid} sky={sky} owner={owner && { no: owner.no, sure: hold !== null, front }} />
               <ScoreBug label="影片時間" left={<><i style={{ background: paints.ours.fill }} />{known ? "我們" : "A 隊"}</>} middle="vs" right={<><i style={{ background: paints.theirs.fill }} />{known ? "對手" : "B 隊"}</>} clock={clock(time)} />
               {stop && <span className="map-stop" role="status">{STOP_TEXT[stop.why]}</span>}
-              {counted && <span className="map-count" role="status">{flash && <b>{flash}</b>}<span>{counted}</span></span>}
+              {(counted || held2 > 0) && <span className="map-count" role="status">
+                {has?.now && held2 > 0 && <span className="map-has">控球（估計） {both.map((x, i) => <Fragment key={x.s}>{i > 0 && <span className="map-bar" style={{ background: paints.theirs.fill }}><i style={{ width: `${(100 * both[0].secs) / held2}%`, background: paints.ours.fill }} /></span>}{has.now === x.s ? <b>● </b> : null}{teamWord(x.s)} {i ? 100 - Math.round((100 * both[0].secs) / held2) : Math.round((100 * both[0].secs) / held2)}%</Fragment>)}</span>}
+                {flash && <b>{flash}</b>}{counted && <span>{counted}</span>}
+              </span>}
               <IconButton icon="swap" className="map-swap" say={swapped ? "換回來" : "球場圖放大（和影片對調）"} aria-pressed={swapped} onClick={(e) => { e.stopPropagation(); setSwapped(!swapped); }} />
             </div>}
             {beside(<>

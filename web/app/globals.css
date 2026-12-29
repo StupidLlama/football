@@ -888,6 +888,9 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .map-face > .map-swap::after { left: auto; right: 0; transform: none; }
 .map-count { position: absolute; left: 8px; bottom: 6px; display: flex; flex-wrap: wrap; gap: 0 8px; padding: 2px 8px; border-radius: 4px; background: rgba(10, 11, 13, .75); color: #fff; font-size: clamp(11px, 2.2cqw, 14px); pointer-events: none; }
 .map-count b { color: var(--acc); }
+.map-has { display: inline-flex; align-items: center; gap: 6px; }
+.map-bar { width: 56px; height: 6px; border-radius: 3px; overflow: hidden; }
+.map-bar i { display: block; height: 100%; }
 .map-stop { position: absolute; left: 50%; top: 8px; translate: -50% 0; padding: 4px 12px; border-radius: 4px; background: #23272E; color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .map-face .tv-bug { left: .8cqw; top: .7cqw; font-size: clamp(9px, 2.1cqw, 14px); border-radius: 3px; box-shadow: none; pointer-events: none; }
 .map-face .tv-bug span { padding: 0 .55em; line-height: 1.6; font-size: 1em; }

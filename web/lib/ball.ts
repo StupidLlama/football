@@ -371,6 +371,16 @@ function findHolds(flights: Flight[], near: (s: Spot) => Grip | null, width: num
 }
 
 /** 第 t 秒誰在控球；沒有人就 null。 */
+/** v3.5 哪一隊有球（到第 until 秒為止）：混戰、看不到球、沒人控住時都算給最後控球的那隊；暫停和第一次控球以前不算（Evan 2026-12-29）。 */
+export function possession<S extends string>(holds: Hold[], teamOf: (no: number, t: number) => S | null, until: number, stopped: (t: number) => boolean): { now: S | null; secs: Map<S, number> } {
+  const got = holds.flatMap((h) => { const team = h.from <= until ? teamOf(h.no, h.from) : null; return team ? [{ from: h.from, team }] : []; }).sort((a, b) => a.from - b.from);
+  const secs = new Map<S, number>();
+  got.forEach((h, i) => {
+    for (let t = h.from, end = got[i + 1]?.from ?? until; t < end; t += 0.5) if (!stopped(t)) secs.set(h.team, (secs.get(h.team) ?? 0) + Math.min(0.5, end - t));
+  });
+  return { now: got.at(-1)?.team ?? null, secs };
+}
+
 export const holdAt = (play: BallPlay, t: number): Hold | null => play.holds.find((h) => h.from <= t && t <= h.to) ?? null;
 
 /** 第 t 秒球在哪、多高。看不到時：在同一個地方再出現 → 一直停在那裡（stay）；前後都在同一個人旁邊 → 在他腳下（feet）；
