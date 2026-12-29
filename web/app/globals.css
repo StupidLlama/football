@@ -549,7 +549,6 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .film-bar { display: flex; flex-direction: column; gap: 8px 16px; }
 .film-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .film-keys button:not(.btn) { all: unset; box-sizing: border-box; min-height: 40px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 6px; color: var(--faint); font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.film-keys .big-key.big-key { display: none; }      /* 手機上球場圖本來就是全寬 */
 .film-keys .btn-ico:is([aria-pressed="true"], [aria-expanded="true"]) { color: #fff; background: var(--main); }
 .film-keys button.on:not(.btn) { color: var(--text); background: var(--fill-2); }
 .film-keys button:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
@@ -608,7 +607,15 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
   .film-bar { flex-flow: row wrap; align-items: center; }
   .film-bar .play-bar { flex: 1 1 400px; }
   .divider { display: grid; }
-  .film-keys .big-key.big-key { display: inline-flex; }
+  .live-view .map-face > .map-swap { display: inline-flex; }
+  .live-view.swapped { grid-template: max-content minmax(0, 1fr) auto / var(--film) 14px minmax(0, 1fr); }
+  .live-view.swapped .film { display: contents; }
+  .live-view.swapped .screen { grid-area: 1 / 3; }
+  .live-view.swapped .film-bar { grid-area: 3 / 1; }
+  .live-view.swapped .divider { grid-row: 1 / 4; }
+  .live-view.swapped .live-map > :first-child { grid-area: 1 / 1 / 3 / 2; align-self: start; }
+  .live-view.swapped .live-near { grid-area: 2 / 3 / 4 / 4; }
+  .live-view.swapped .live-side { grid-row: 4; }
 }
 .points-side { display: grid; gap: 14px; }
 @media (min-width: 760px) { .points-side { grid-template-columns: 1fr 1fr; align-items: center; } }
@@ -877,6 +884,10 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .sky-ball.maybe { background: rgba(10, 11, 13, .6); border-style: dashed; }
 .sky-ball b { position: absolute; left: 130%; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: max(11px, 2.8cqw); color: #fff; text-shadow: 0 0 3px #0A0B0D, 0 0 3px #0A0B0D; }
 .sky-pole { width: .3cqw; height: var(--up); background: #fff; opacity: .6; transform-origin: 50% 100%; transform: translate(-50%, -100%) rotateX(-90deg); }
+.map-face > .map-swap { display: none; position: absolute; top: 4px; right: 4px; z-index: 2; background: rgba(10, 11, 13, .7); border-radius: 6px; }      /* 手機上球場圖本來就是全寬，不用換 */
+.map-face > .map-swap::after { left: auto; right: 0; transform: none; }
+.map-count { position: absolute; left: 8px; bottom: 6px; display: flex; flex-wrap: wrap; gap: 0 8px; padding: 2px 8px; border-radius: 4px; background: rgba(10, 11, 13, .75); color: #fff; font-size: clamp(11px, 2.2cqw, 14px); pointer-events: none; }
+.map-count b { color: var(--acc); }
 .map-stop { position: absolute; left: 50%; top: 8px; translate: -50% 0; padding: 4px 12px; border-radius: 4px; background: #23272E; color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .map-face .tv-bug { left: .8cqw; top: .7cqw; font-size: clamp(9px, 2.1cqw, 14px); border-radius: 3px; box-shadow: none; pointer-events: none; }
 .map-face .tv-bug span { padding: 0 .55em; line-height: 1.6; font-size: 1em; }

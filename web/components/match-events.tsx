@@ -6,12 +6,9 @@ import type { Suggestion } from "@/lib/ball";
 import { clock } from "@/lib/video";
 
 const WHAT = { pass: "傳球", lost: "丟球", shot: "射門" } as const;
-const keyOf = (e: Suggestion<string>) => `${e.kind}-${e.t.toFixed(1)}`;
+export const keyOf = (e: Suggestion<string>) => `${e.kind}-${e.t.toFixed(1)}`;
 
-export function MatchEvents({ videoId, events, who, side, onReplay }: {
-  videoId: string; events: Suggestion<string>[];
-  who: (no: number) => string; side: (team: string) => string; onReplay: (no: number, t: number, other?: number) => void;
-}) {
+export function useAnswers(videoId: string) {
   const [said, setSaid] = useState<[string, boolean][]>([]);
   useEffect(() => {
     try { const v = JSON.parse(localStorage.getItem(`fap.events.${videoId}`) ?? "[]"); setSaid(Array.isArray(v) ? v : []); }
@@ -21,6 +18,13 @@ export function MatchEvents({ videoId, events, who, side, onReplay }: {
     setSaid(v);
     try { localStorage.setItem(`fap.events.${videoId}`, JSON.stringify(v)); } catch { /* 無痕模式：這次用得到，下次要重按 */ }
   };
+  return [said, save] as const;
+}
+
+export function MatchEvents({ events, said, save, who, side, onReplay }: {
+  events: Suggestion<string>[]; said: [string, boolean][]; save: (v: [string, boolean][]) => void;
+  who: (no: number) => string; side: (team: string) => string; onReplay: (no: number, t: number, other?: number) => void;
+}) {
   const answers = new Map(said), left = events.filter((e) => !answers.has(keyOf(e))), yes = events.filter((e) => answers.get(keyOf(e)));
   const teams = [...new Set(events.map((e) => e.team))].sort();
   return (
