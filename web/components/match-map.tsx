@@ -479,7 +479,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   const counted = suggested.length ? `約 ${(["pass", "shot"] as const).map((k) => `${k === "pass" ? "傳球" : "射門"} ${sidesSeen.map((s) => `${teamWord(s)} ${sofar.filter((e) => e.kind === k && e.team === s).length}`).join("・")}`).join("｜")}` : "";
   // v3.5 哪一隊有球：到現在這一刻為止的比例
   const side = (no: number, t: number) => { const s = teamAt(no, t); return s === "other" || s === "referee" ? null : s; };
-  const has = play && fit ? possession(play.holds, side, time, (t) => skipStops && !!stopAt(stops, t)) : null;
+  const has = play && fit ? possession(play.touches, side, time, (t) => skipStops && !!stopAt(stops, t)) : null;
   const both = (our === "A" || our === "B" ? (["ours", "theirs"] as const) : (["A", "B"] as const)).map((s) => ({ s, secs: has?.secs.get(s) ?? 0 })), held2 = both[0].secs + both[1].secs;
   const latest = sofar.at(-1), flash = latest && time - latest.t < 2 ? `${teamWord(latest.team)}${latest.kind === "pass" ? "傳球" : latest.kind === "lost" ? "丟球" : "射門"}` : "";
   const passes: PassLine[] = passesOn && !paused ? touches.slice(1).flatMap((b, i) => {

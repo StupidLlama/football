@@ -371,9 +371,13 @@ function findHolds(flights: Flight[], near: (s: Spot) => Grip | null, width: num
 }
 
 /** 第 t 秒誰在控球；沒有人就 null。 */
-/** v3.5 哪一隊有球（到第 until 秒為止）：混戰、看不到球、沒人控住時都算給最後控球的那隊；暫停和第一次控球以前不算（Evan 2026-12-29）。 */
-export function possession<S extends string>(holds: Hold[], teamOf: (no: number, t: number) => S | null, until: number, stopped: (t: number) => boolean): { now: S | null; secs: Map<S, number> } {
-  const got = holds.flatMap((h) => { const team = h.from <= until ? teamOf(h.no, h.from) : null; return team ? [{ from: h.from, team }] : []; }).sort((a, b) => a.from - b.from);
+/** v3.5 哪一隊有球（到第 until 秒為止）：混戰、看不到球時算給最後控球的那隊；暫停和第一次碰球以前不算（Evan 2026-12-29）。
+ *  用「碰球」不用「控住 0.5 秒」：後者在測試片段只抓到一二十次，比例偏很多（82:18，答案 61:39）。
+ *  碰了以後 SETTLE 秒內對手又碰到 = 還在混戰，不換邊。shortcut: 兩段片段仍差 7～18%，分隊和找球變準才會好。 */
+const SETTLE = 1.5;
+export function possession<S extends string>(touches: Pick<Touch, "no" | "from">[], teamOf: (no: number, t: number) => S | null, until: number, stopped: (t: number) => boolean): { now: S | null; secs: Map<S, number> } {
+  const hit = touches.flatMap((h) => { const team = h.from <= until ? teamOf(h.no, h.from) : null; return team ? [{ from: h.from, team }] : []; }).sort((a, b) => a.from - b.from);
+  const got = hit.filter((h, i) => { for (let j = i + 1; j < hit.length && hit[j].from - h.from < SETTLE; j++) if (hit[j].team !== h.team) return false; return true; });
   const secs = new Map<S, number>();
   got.forEach((h, i) => {
     for (let t = h.from, end = got[i + 1]?.from ?? until; t < end; t += 0.5) if (!stopped(t)) secs.set(h.team, (secs.get(h.team) ?? 0) + Math.min(0.5, end - t));

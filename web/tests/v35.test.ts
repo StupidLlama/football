@@ -102,8 +102,9 @@ test("站著不動：5 秒變不確定、場外 10 秒拿掉、場內只變灰�
   assert.equal(findStill([path(1, 0), path(2, 0.01), path(3, 0.01)], cam, [], { ...who, sure: () => true }).unsure(1, 5), false);
 });
 
-test("哪一隊有球：混戰和看不到球算給最後控球的隊，暫停不算", () => {
-  const hold = (no: number, from: number) => ({ no, from, to: from + 1, up: false, out: false });
-  const got = possession([hold(1, 2), hold(2, 6), hold(9, 8)], (no) => (no === 9 ? null : no === 1 ? "A" : "B"), 12, (t) => t >= 10);
+test("哪一隊有球：混戰（兩隊 1.5 秒內都碰到）算給最後控球的隊，暫停不算", () => {
+  const hit = (no: number, from: number) => ({ no, from });
+  // 2 秒 A、6 秒 B；8 秒 A 碰一下、8.5 秒 B 又碰：混戰，一直是 B；9 是裁判
+  const got = possession([hit(1, 2), hit(2, 6), hit(1, 8), hit(2, 8.5), hit(9, 9)], (no) => (no === 9 ? null : no === 1 ? "A" : "B"), 12, (t) => t >= 10);
   assert.deepEqual([got.now, got.secs.get("A"), got.secs.get("B")], ["B", 4, 4]);
 });
