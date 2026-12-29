@@ -106,5 +106,8 @@ def test_the_chase_never_follows_a_head():
     spots = [ball(i) for i in range(15)] + [replace(ball(i), y=0.611) for i in (15, 16)] + [ball(i) for i in range(35, 51)]
     def who(top):                                                      # 一個人跟著這兩個點跑，點在他框裡的 top 那個高度
         return [Detection(s.t, 9, PLAYER, s.x, s.y + (0.5 - top) * H, 0.02, H, 0.9) for s in spots[15:17]]
-    head, foot = ({d.t for d in find_ball(spots, _people(6) + who(v), ASPECT, BallRules(chase=0.1))} for v in (0.03, 0.9))
-    assert not {s.t for s in spots[15:17]} & head and {s.t for s in spots[15:17]} <= foot
+    def seen(top, chase):
+        return {d.t for d in find_ball(spots, _people(6) + who(top), ASPECT, BallRules(chase=chase))}
+    odd = {s.t for s in spots[15:17]}                                  # 平常的接法只接得到其中一個
+    assert seen(0.03, 0.1) == seen(0.03, 0.0) and not odd <= seen(0.03, 0.0)
+    assert odd <= seen(0.9, 0.1)
