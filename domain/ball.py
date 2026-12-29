@@ -12,7 +12,7 @@
 7. v3.4 兩頭追（Evan 的點子）：球不見的那幾秒，從不見的地方往後、從再出現的地方往回，一格一格只看上一格附近，
    前面太短、太零星而沒被挑到的點就用得上；追不到就停，照舊說看不到。
 8. 還是空白的（都是 Evan 的點子）：有人帶球就看他的腳邊和兩頭之間那條路；路上沒有人就當作球還在滾，照草地摩擦越滾越慢，
-   只看它該滾到的地方。這一步連模型沒把握的點也看。
+   只看它該滾到的地方；在某個人腳下不見的，就找有沒有一串點從他腳邊直直滾出去（= 他傳球了）。這一步連模型沒把握的點也看。
 
 長度的單位都用「那個位置的人有多高」，遠近不同的球才能用同一套門檻。門檻在 config/settings.toml 的 [ball]。
 """
@@ -54,6 +54,7 @@ class BallRules:
     sure: float = 0.0            # 自己訓練的模型：信心低於這個的點只在第 8 步用
     lane: float = 0.0            # 第 8 步只用信心這麼高的點（0 = 沒有第 8 步）
     roll: float = 0.0            # 滾的球每秒慢多少（自然對數，0.36 = 一秒後剩七成速度）；0 = 不照滾的路線找
+    kick: int = 0                # 從腳邊滾出去的一串至少幾個點才算傳球；0 = 不找
     routes: int = 8              # 第 7 步同時試幾條路
 
 
@@ -102,13 +103,13 @@ def find_ball(spots: list[Spot], people: list[Detection], aspect: float, rules: 
             s, w = replace(s, w=d / aspect, h=d), d
         if min(w, s.h) >= rules.smallest * d and max(w, s.h) <= rules.longest * d:
             by_t[s.t].append(s)
-    times = sorted({*by_t, *faint} if rules.lane else by_t)
-    if len(times) < 3:
-        return []
     there: dict[float, list[Detection]] = defaultdict(list)
     for p in people:
         if p.kind == PLAYER and p.conf >= 0.25:
             there[p.t].append(p)
+    times = sorted({*by_t, *faint} if rules.lane else by_t)
+    if len(times) < 3:
+        return []
     seen_at = sorted(there)
     boxes = {t: _around(there, seen_at, t) for t in times}
 
@@ -132,6 +133,11 @@ def find_ball(spots: list[Spot], people: list[Detection], aspect: float, rules: 
             by = dict(zip(times, weak))
             free = [[s for s in by[t] if not any(_feet(d, s, aspect) for d in boxes.get(t, ()))] for t in times]
             _chase(best, free, times, aspect, tall, rules, walk=lambda known, gap: _roll(known, gap, boxes, aspect, tall, rules))
+            if rules.kick:
+                lit = dict(zip(times, free))
+                times = sorted({*times, *there})                   # 踢的那一刻可能一個亮點都沒有，所以人在的每一格都要看
+                for a, b in zip(best, best[1:]):
+                    a.spots += _kicked(a.spots[-1], b.spots[0].t, [lit.get(t, []) for t in times], times, {**there, **boxes}, aspect, tall, rules)
     return [Detection(s.t, i + 1, BALL, round(s.x, 5), round(s.y, 5), round(s.w, 5), round(s.h, 5), round(s.conf, 3))
             for i, r in enumerate(best) for s in r.spots]
 
@@ -362,6 +368,29 @@ def _roll(known: list[Spot], gap: list[tuple[float, list[Spot]]], boxes: dict[fl
             trail.append(s)
             new[t] = s
     return new if len(new) >= 3 else {}
+
+
+def _kicked(last: Spot, until: float, free: list[list[Spot]], times: list[float], boxes: dict[float, list[Detection]], aspect: float, tall, rules: BallRules) -> list[Spot]:
+    """球在某個人腳下不見（夾在兩腿中間看不到）：4 秒內，有沒有一串點從他腳邊直直滾出去、越滾越慢。有就是他傳球了，挑點最多的那一串。"""
+    who = {d.track for d in boxes.get(last.t, ()) if _feet(d, last, aspect)}
+    lo, hi = bisect_right(times, last.t), bisect_left(times, min(until, last.t + 4))
+    best: list[Spot] = []
+    for i in range(lo, hi) if who else ():
+        for d in boxes.get(times[i], ()):
+            if d.track not in who:
+                continue
+            foot = Spot(times[i], d.x, d.y + 0.45 * d.h, 0.0, 0.0)
+            for j in range(i + 1, hi):
+                wait = times[j] - times[i]
+                if wait > 0.5:
+                    break
+                for s in free[j]:
+                    if not 3 < hypot((s.x - foot.x) * aspect, s.y - foot.y) / tall(s.y) / wait < rules.fastest:      # 比 5 公尺／秒慢的不像傳球
+                        continue
+                    found = [s, *_roll([foot, s], [(times[k], free[k]) for k in range(j + 1, hi)], boxes, aspect, tall, rules).values()]
+                    if len(found) > len(best) and len(found) >= max(rules.kick, 0.6 * (bisect_right(times, found[-1].t) - j)):      # 一路上大多看得到
+                        best = found
+    return best
 
 
 def _lanes(runs: list[Run], weak: list[list[Spot]], times: list[float], boxes: dict[float, list[Detection]], aspect: float, tall, rules: BallRules) -> list[list[Spot]]:

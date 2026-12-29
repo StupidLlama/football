@@ -141,3 +141,17 @@ def test_a_rolling_ball_is_followed_along_its_slowing_path_until_someone_is_ther
     want, wrong = {s.t for s in middle}, {s.t for s in glint}
     assert want <= seen(0.36) and not wrong & seen(0.36) and not want & seen(0.0)
     assert middle[0].t not in seen(0.36, stand)
+
+
+def test_a_pass_is_found_when_the_ball_was_lost_between_the_legs():
+    """球在腳下不見 1 秒，再往旁邊傳出去，模型只有一點點把握：從他腳邊直直滾出去的才算傳球；零星的亮點不算。"""
+    man = [Detection(round(0.96 + i * STEP, 2), 9, PLAYER, 0.2 + 0.001 * i, 0.6 - 0.45 * H, 0.012, H, 0.9) for i in range(90)]
+    dribble = [_net(0.96 + i * STEP, 0.2 + 0.001 * i, 0.6, 0.6) for i in range(16)]
+    out = lambda i: 0.228 + 0.12 * (1 - math.exp(-0.36 * (i - 28) * STEP)) / 0.36  # noqa: E731
+    passed = [_net(0.96 + i * STEP, out(i), 0.6, 0.06) for i in range(31, 41)]
+    later = [_net(0.96 + i * STEP, 0.7 + 0.002 * i, 0.4, 0.6) for i in range(75, 90)]
+    stray = [_net(0.96 + i * STEP, 0.3 + 0.013 * (i * 7 % 5), 0.6 + 0.02 * (i % 3), 0.06) for i in range(31, 41)]
+    def seen(marks, kick):
+        return {d.t for d in find_ball(dribble + marks + later, _people(9) + man, ASPECT, BallRules(chase=0.2, sure=0.1, lane=0.05, roll=0.36, kick=kick))}
+    want = {s.t for s in passed}
+    assert want <= seen(passed, 5) and not want & seen(passed, 0) and not want & seen(stray, 5)

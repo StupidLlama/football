@@ -18,7 +18,7 @@ from infra.config import load_ball, load_ball_net, load_tracking
 from infra.video.tracker import read_ahead, read_csv
 
 FAINT = 0.02            # 跑一次時留到這麼沒把握的點
-TRY = ((0.05, 0.0), (0.05, 0.36), (0.03, 0.36))      # 第 8 步用信心多高的點、滾的球每秒慢多少（0 = 不照滾的路線找）
+TRY = ((0.0, 0), (0.36, 0), (0.36, 5), (0.36, 8))      # 滾的球每秒慢多少（0 = 不照滾的路線找）、傳球至少幾個點（0 = 不找）
 
 
 def spots_of(video: Path, net: str, out: Path) -> tuple[list[Spot], float]:
@@ -94,21 +94,22 @@ def main() -> None:
         with a.truth.open(encoding="utf-8") as f:
             truth = {round(float(t), 2): (float(x), float(y)) for t, x, y in csv.reader(f)}
     rules, base = load_ball()[1], set()
-    for lane, roll in TRY:
+    for roll, kick in TRY:
         began = time.perf_counter()
-        balls = [d for d in find_ball(spots, people, aspect, replace(rules, lane=lane, roll=roll)) if d.kind == BALL]
-        line = f"沒把握的點看到 {lane}　照滾的路線找 {roll or '（關）'}　看得到 {seen(balls) / info.seconds:.1%}　挑球 {time.perf_counter() - began:.1f} 秒"
+        balls = [d for d in find_ball(spots, people, aspect, replace(rules, roll=roll, kick=kick)) if d.kind == BALL]
+        line = f"照滾的路線找 {roll or '（關）'}　傳球 {kick or '（關）'}　看得到 {seen(balls) / info.seconds:.1%}　挑球 {time.perf_counter() - began:.1f} 秒"
         if truth:
             right = sum(d.t in truth and hypot((d.x - truth[d.t][0]) * aspect, d.y - truth[d.t][1]) < 0.015 for d in balls)
             line += f"　找對 {right / len(truth):.1%}　認錯 {(sum(d.t in truth for d in balls) - right) / len(truth):.1%}"
         print(line, flush=True)
-        if not roll:                          # 後面的只看照滾的路線多補的
+        if not roll:
             base = {d.t for d in balls}
         else:
             new = [d for d in balls if d.t not in base]
+            base |= {d.t for d in new} if not kick else set()       # 傳球那幾行只列傳球多補的
             print("    補的", ";".join(f"{d.t},{d.x},{d.y},{d.conf}" for d in new))
             if a.pictures:
-                pictures(a.video, new, a.out / f"{a.video.stem}.roll{lane}.jpg")
+                pictures(a.video, new, a.out / f"{a.video.stem}.roll{roll}.{kick}.jpg")
 
 
 if __name__ == "__main__":
