@@ -3,7 +3,7 @@
     python -m analysis.ball_focus --video 132831.mp4 --tracks 132831.stitched.csv --net ball_net.pt --out D:/ball/focus
 
 顯示卡只跑一次（所有的點存成 <影片>.spots.csv），之後改設定不用重跑。--truth 有標好的球（t,x,y，畫面比例）就順便算找對、認錯。
---zoom（Evan 12-29 的點子）：球不見的那幾秒，只切「球可能到的地方」那一小塊，放大 1、2、3 倍再讓模型看。補出來的每一格寫進 <影片>.zoom.csv，用眼睛看對不對。
+--zoom（Evan 12-29 的點子）：球不見的那幾秒，只切「球可能到的地方」那一小塊，放大 1、2 倍再讓模型看。補出來的每一格寫進 <影片>.zoom.csv，用眼睛看對不對。
 """
 import argparse
 import csv
@@ -114,7 +114,8 @@ def zoom(video: Path, net: str, balls: list[Detection], people: list[Detection],
         ok, img = cap.read()
         if ok:
             shots.append((i / fps, img))
-    known, faint, last = {k: [0, 0] for k in (1, 2, 3)}, {k: [] for k in (1, 2, 3)}, []
+    began = time.perf_counter()
+    known, faint, last = {k: [0, 0] for k in (1, 2)}, {k: [] for k in (1, 2)}, []
     for i, img in read_ahead(str(video), stride):
         last = (last + [(round(i / fps, 2), img)])[-3:]
         if len(last) < 3 or last[1][0] not in want:
@@ -137,10 +138,15 @@ def zoom(video: Path, net: str, balls: list[Detection], people: list[Detection],
                     known[k][1] += 1
                 else:
                     faint[k] += got
+    print(f"跑模型 {time.perf_counter() - began:.0f} 秒")
     rows = []
+    with (out / f"{video.stem}.zoomraw.csv").open("w", encoding="utf-8", newline="") as f:      # 全部的點：之後改門檻不用再跑模型
+        csv.writer(f).writerows((k, s.t, round(s.x, 6), round(s.y, 6), s.conf) for k in faint for s in faint[k])
     for k in known:
-        print(f"放大 {k} 倍　本來就看得到的球認得 {known[k][0]}/{known[k][1]}")
-        for least in (rules.sure, 0.08, 0.03):
+        seen_at = np.array([(s.x * aspect, s.y) for s in faint[k]]).reshape(-1, 2)      # 一直在同一個點上的：草地的字、亮點、備用球，不是滾著的球
+        faint[k] = [s for s, at in zip(faint[k], seen_at) if (np.hypot(*(seen_at - at).T) < 0.25 * rules.size * tall(s.y)).sum() < 5]
+        print(f"放大 {k} 倍　本來就看得到的球認得 {known[k][0]}/{known[k][1]}　會動的點 {len(faint[k])}/{len(seen_at)}")
+        for least in (0.3, 0.2, rules.sure):
             new = [s for r in _fill(runs, [s for s in faint[k] if s.conf >= least], times, aspect, tall, rules) if not hasattr(r, "no") for s in r.spots]
             both = balls + [Detection(s.t, 0, BALL, s.x, s.y, s.w, s.h, s.conf) for s in new]
             print(f"    信心 {least} 以上　補了 {len(new)} 格　看得到 {seen(sorted(both, key=lambda d: d.t)) / (total / fps):.1%}", flush=True)
