@@ -45,8 +45,25 @@ def contrast(img: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
 
 
+GRASS = (64, 112, 64)                                        # 標準的草地顏色（118577 量的，BGR）
+
+
+def grass(img: np.ndarray, soft: bool = False) -> np.ndarray:
+    """讓草地永遠是同一種綠（Evan 2026-12-29）；soft = 比草地亮的地方再壓暗，草地不動。"""
+    small = img[::16, ::16].reshape(-1, 3).astype(np.float32)
+    green = small[(small[:, 1] > 1.08 * small[:, 0]) & (small[:, 1] > 1.08 * small[:, 2]) & (small[:, 1] > 25)]
+    if len(green) < 0.1 * len(small):                         # 找不到草地就不動
+        return img
+    x, out = np.arange(256, dtype=np.float32), np.empty((1, 256, 3), np.uint8)
+    for c, want in enumerate(GRASS):
+        y = x * want / max(1.0, float(np.median(green[:, c])))
+        out[0, :, c] = np.clip(np.where(y > want, want + (y - want) * 0.6, y) if soft else y, 0, 255)
+    return cv2.LUT(img, out)
+
+
 WAYS = {"原樣": lambda i: i, "調亮": bright, "對比": contrast, "調亮＋對比": lambda i: contrast(bright(i)),
-        "暗": dark, "暗→調亮": lambda i: bright(dark(i)), "暗→調亮＋對比": lambda i: contrast(bright(dark(i)))}
+        "暗": dark, "暗→調亮": lambda i: bright(dark(i)), "暗→調亮＋對比": lambda i: contrast(bright(dark(i))),
+        "曝光降低": lambda i: cv2.convertScaleAbs(i, alpha=0.6), "草地固定": grass, "草地固定＋壓亮部": lambda i: grass(i, soft=True)}
 
 
 def shirts(dets: list, truth: dict, width: int, height: int, fps: float, rules) -> float:
@@ -104,6 +121,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--net", default="")
     ap.add_argument("--balls", type=Path)
+    ap.add_argument("--ways", nargs="+", choices=list(WAYS), default=list(WAYS))
     ap.add_argument("--seconds", type=float, default=120)
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
@@ -117,7 +135,7 @@ def main() -> None:
         if name not in answers:
             continue
         balls = a.balls / f"{name}.json" if a.balls and (a.balls / f"{name}.json").is_file() else None
-        for way, change in WAYS.items():
+        for way, change in ((w, WAYS[w]) for w in a.ways):
             if (name, way) in done:
                 continue
             try:
