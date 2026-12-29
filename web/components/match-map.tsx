@@ -570,6 +570,8 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   };
   const showing = marked && time >= marked.from - 1 && time <= marked.to + 1 ? marked : null;
   const ghosts = showing ? showing.last.filter((g) => !dots.some((d) => d.no === g.no)).map((g) => ({ ...g, unseen: true })) : [];
+  /** 在看 AI 沒把握的那一段（重播、問題、提醒、寫名字）：只有這時候沿著身體描邊（Evan 2026-12-29） */
+  const review = Boolean(showing || notice) || ask !== null || naming;
   const lookAt = (x: Unsure) => { showAt(x.no, x.t); setNaming(x.how === "two"); setAlertId(x.id); onAsk(x.how === "ask" ? x.id : null); };
   const seen = useRef(look);
   useEffect(() => {      // 下面的清單按「到影片上看」
@@ -729,7 +731,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   const whoText = selected === null ? null : <>{trackName(selected, backs)} · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? `${teamName(sel)}${mine && !isOfficial(mine) && mine !== "GK" && mine !== PLAYER ? ` · ${mine}` : (!mine || mine === PLAYER) && guess && !sel.keeper && sel.team !== "referee" && sel.team !== "other" ? ` · ${guess}（猜的）` : ""}${sel.unseen ? "，這一刻被前面的人擋住" : ""}` : "這一刻看不到"}</>;
   // 放得下兩格又沒點人：第二格看最近控球的人
   const lastNo = two && selected === null ? play?.holds.filter((h) => h.from <= time && dots.some((d) => d.no === h.no)).at(-1)?.no ?? null : selected, last = lastNo === null ? null : dots.find((d) => d.no === lastNo) ?? null;
-  const manView = { who: `no${lastNo}`, at: last && { u: last.u, v: last.v - last.h / 2 }, tall: last ? last.h * 2 : undefined, ring: false, box: true,
+  const manView = { who: `no${lastNo}`, at: last && { u: last.u, v: last.v - last.h / 2 }, tall: last ? last.h * 2 : undefined, ring: false, box: review,
     caption: selected !== null ? whoText : lastNo === null ? "點球場圖上的人，這裡就看他" : `${playerOf(lastNo)?.name ?? trackName(lastNo, backs)} · ${owner?.no === lastNo ? "控球中" : "剛剛控球"}` };
   const lastSeen = play?.flights.filter((f) => f.to <= time).at(-1)?.spots.at(-1);
   const ballView = { who: "ball", was: lastSeen, at: ball?.px ?? (shown.ring ? { u: middle("u"), v: middle("v") } : holder && { u: holder.u, v: holder.v - holder.h * 0.2 }), tall: two ? 0.06 * aspect : undefined, ring: Boolean(ball?.px) && ball?.how !== "stay",
@@ -889,7 +891,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
               <svg viewBox={`0 0 1000 ${H}`} className="frame-svg" aria-hidden>
                 {grid && <path d={lines} fill="none" stroke="#FFFFFF" strokeOpacity={0.5} strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />}
                 {target && <path d={`M0 0H1000V${H}H0Z ${around(target)}`} fill="#000" fillOpacity={0.55} fillRule="evenodd" />}
-                {target && outline(target)}
+                {target && (review ? outline(target) : <path d={around(target)} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={3} vectorEffect="non-scaling-stroke" />)}
                 {tags && dots.map((d) => (
                   <g key={d.no} transform={`translate(${d.u * 1000} ${d.v * H})`}>
                     <ellipse rx={d.h * H * 0.32} ry={d.h * H * 0.12} fill="none" stroke={d.no === selected ? "#FFFFFF" : paints[d.team].line}
