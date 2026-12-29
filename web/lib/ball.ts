@@ -277,14 +277,14 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
     }
     for (const f of found.sort((a, b) => a.miss - b.miss)) if ([...arcs].every(([from, x]) => f.end <= from || f.from >= x.end)) arcs.set(f.from, f);
     const line = [...arcs.values()].sort((a, b) => a.from - b.from);
-    line.slice(1).forEach((b, i) => {      // 一個接一個的高球：前一個的尾和後一個的頭要是同一個地方
-      const a = line[i];
-      if (b.from - a.end >= 5 || spots[b.from].t - spots[a.end].t > BREAK) return;
+    for (let i = 0; i + 1 < line.length; i++) {      // 一個接一個的高球：前一個的尾和後一個的頭要是同一個地方
+      const a = line[i], b = line[i + 1];
+      if (b.from - a.end >= 5 || spots[b.from].t - spots[a.end].t > BREAK) continue;
       const far = (x: Found, y: Found) => Math.hypot(x.B[0] - y.A[0], x.B[1] - y.A[1]), again = (x: Found, A: V3, B: V3): Found => { const f = arcOf(cam, eye, spots.slice(x.from, x.end + 1), A, B); return f ? { ...x, ...f, A, B } : x; };
       const [x, y] = tips(a.end).flatMap((B) => tips(b.from).map((A) => [again(a, a.A, B), again(b, A, b.B)] as const)).concat([[a, b]]).filter(([x]) => x.miss < a.miss + 0.1).sort((p, q) => far(...p) - far(...q))[0];
-      if (far(x, y) > 3) { arcs.delete(b.from); line[i + 1] = { ...b, from: spots.length }; return; }      // 兩個接不起來：留前一個
+      if (far(x, y) > 3) { arcs.delete(b.from); line.splice(i + 1, 1); i--; continue; }      // 兩個接不起來：留前一個（要整個拿掉，留著佔位的下面會讀到不存在的那一格）
       line[i] = x; line[i + 1] = y; arcs.set(x.from, x); arcs.set(y.from, y);
-    });
+    }
     line.slice(1).forEach((b, i) => {      // 落地彈起來、還沒再落地就被踢走：中間那一下也是在空中，照地上算會往外跳好幾公尺再跳回來
       const a = line[i], hop = b.from - a.end >= 5 && spots[b.from].t - spots[a.end].t < 1.5 ? arcOf(cam, eye, spots.slice(a.end, b.from + 1), a.B, b.A, false) : null;
       if (hop) arcs.set(a.end, { ...hop, from: a.end, end: b.from, A: a.B, B: b.A });
