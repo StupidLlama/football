@@ -302,10 +302,10 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   }, [live, aspect, size, film]);
   // ---- 全螢幕（Evan 2026-12-29）：打開影片就自己蓋滿視窗。瀏覽器的全螢幕一定要有人按過才准，所以按播放時再要一次。
   // 用整頁進全螢幕，不是只有這一塊：不然提示訊息、下拉選單會看不到
-  const asked = useRef(false);
-  const askScreen = () => { if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().then(() => { asked.current = true; }).catch(() => { /* 還沒按過、或不支援（iPhone）：蓋滿視窗就好 */ }); };
-  const enterFull = () => { setFull(true); askScreen(); };
-  const leaveFull = () => { setFull(false); if (document.fullscreenElement && asked.current) void document.exitFullscreen(); asked.current = false; };
+  const asked = useRef<boolean | null>(null);      // true = 瀏覽器現在是我們要的全螢幕；false = 使用者按 Esc 離開了，不要再要一次
+  const askScreen = () => { if (asked.current !== false && !document.fullscreenElement) void document.documentElement.requestFullscreen?.().then(() => { asked.current = true; }).catch(() => { /* 還沒按過、或不支援（iPhone）：蓋滿視窗就好 */ }); };
+  const enterFull = () => { asked.current = null; setFull(true); askScreen(); };
+  const leaveFull = () => { setFull(false); if (document.fullscreenElement && asked.current) void document.exitFullscreen(); asked.current = null; };
   useEffect(() => {
     if (!live || window.innerWidth < 640) return;
     enterFull();
@@ -314,13 +314,13 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   }, [live]);
   useEffect(() => {
     if (!full) return;
-    const out = () => { if (!document.fullscreenElement && asked.current) { asked.current = false; setFull(false); } };      // 按 Esc 離開
+    const out = () => { if (!document.fullscreenElement && asked.current) asked.current = false; };      // 第一次 Esc 只離開瀏覽器的全螢幕，還是蓋滿視窗；再按一次才回到頁面
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.fullscreenElement) leaveFull(); };
     const old = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     document.addEventListener("fullscreenchange", out);
     document.addEventListener("keydown", key);
-    return () => { document.body.style.overflow = old; document.removeEventListener("fullscreenchange", out); document.removeEventListener("keydown", key); };
+    return () => { document.body.style.overflow = old; document.removeEventListener("fullscreenchange", out); document.removeEventListener("keydown", key); stage.current?.scrollIntoView({ block: "start", behavior: "auto" }); };
   }, [full]);
   // 開始看球場圖時捲到剛好：影片和球場圖一起在畫面裡
   useEffect(() => { if (live) stage.current?.scrollIntoView({ block: "start", behavior: "auto" }); }, [live]);
@@ -636,17 +636,16 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
     const to: XY = Math.hypot(...go) > 0.4 || !ball || !owner ? go : [ball.at[0] - owner.at[0], ball.at[1] - owner.at[1]], far = Math.hypot(...to);
     return far > 0.05 ? [to[0] / far, to[1] / far] : [0, -1];
   })();
-  // ---- 特寫：放大鏡 → 點到的人 → 球 ----
+  // ---- 特寫：球永遠都在；另一格是放大鏡或點到的人（Evan 2026-12-29）。只放得下一格時，用到放大鏡或點了人才換掉球 ----
   const whoText = selected === null ? null : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? `${teamName(sel)}${mine && !isOfficial(mine) && mine !== "GK" && mine !== PLAYER ? ` · ${mine}` : (!mine || mine === PLAYER) && guess && !sel.keeper && sel.team !== "referee" && sel.team !== "other" ? ` · ${guess}（猜的）` : ""}${sel.unseen ? "，這一刻被前面的人擋住" : ""}` : "這一刻看不到"}</>;
-  // 放得下兩格時：第一格看球（或放大鏡），第二格看點到的人；沒點就看最近控球的人
+  // 放得下兩格又沒點人：第二格看最近控球的人
   const lastNo = two && selected === null ? play?.holds.filter((h) => h.from <= time && dots.some((d) => d.no === h.no)).at(-1)?.no ?? null : selected, last = lastNo === null ? null : dots.find((d) => d.no === lastNo) ?? null;
   const manView = { who: `no${lastNo}`, at: last && { u: last.u, v: last.v - last.h / 2 }, tall: last ? last.h * 2 : undefined, ring: false,
     caption: selected !== null ? whoText : lastNo === null ? "點球場圖上的人，這裡就看他" : `${playerOf(lastNo)?.name ?? `編號 ${lastNo}`} · ${owner?.no === lastNo ? "控球中" : "剛剛控球"}` };
   const lastSeen = play?.flights.filter((f) => f.to <= time).at(-1)?.spots.at(-1);
-  const view = lens ? { who: "lens", at: aim, ring: false, caption: "放大鏡：指著想看的地方，點一下關掉" }
-    : selected !== null && !two ? manView
-    : { who: "ball", was: lastSeen, at: ball?.px ?? (shown.ring ? { u: middle("u"), v: middle("v") } : holder && { u: holder.u, v: holder.v - holder.h * 0.2 }), tall: two ? 0.06 * aspect : undefined, ring: Boolean(ball?.px) && ball?.how !== "stay",
-        caption: paused ? `比賽暫停，到 ${clock(paused.to)}` : fightText ? fightText : ownerText && !(two && ball?.px) ? ownerText : ball?.how === "stay" ? "球應該還在這裡" : ball?.px ? "球" : "看不到球" };
+  const ballView = { who: "ball", was: lastSeen, at: ball?.px ?? (shown.ring ? { u: middle("u"), v: middle("v") } : holder && { u: holder.u, v: holder.v - holder.h * 0.2 }), tall: two ? 0.06 * aspect : undefined, ring: Boolean(ball?.px) && ball?.how !== "stay",
+        caption: paused ? `比賽暫停，到 ${clock(paused.to)}` : fightText ? fightText : ownerText && !(two && ball?.px) ? ownerText : ball?.how === "stay" ? "球應該還在這裡" : ball?.how === "guess" ? "球應該在這附近" : ball?.px ? "球" : "看不到球" };
+  const other = lens ? { who: "lens", at: aim, ring: false, caption: "放大鏡：指著想看的地方，點一下關掉" } : manView;
   const pointAt = (e: PointerEvent<HTMLButtonElement>) => {
     if (!lens) return;
     const b = e.currentTarget.getBoundingClientRect();
@@ -663,8 +662,8 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   /** 球場圖旁邊：特寫、提醒、選單（平常收起來，打開時換掉特寫，影片和球場圖不會變小）。 */
   const beside = (inside: ReactNode) => (<>
     <div className={two ? "live-near two" : "live-near"}>
-      <CloseView video={video} {...view} time={time} tick={tick} />
-      {two && <CloseView video={video} {...manView} time={time} tick={tick} />}
+      <CloseView video={video} {...(two || (!lens && selected === null) ? ballView : other)} time={time} tick={tick} />
+      {two && <CloseView video={video} {...other} time={time} tick={tick} />}
       {notice && (
         <div key={notice.id} className="unsure" role="status">
           <span><b className="num">{clock(notice.t)}</b> {notice.text}</span>
@@ -756,7 +755,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
                 ))}
                 {lens && <circle cx={aim.u * 1000} cy={aim.v * H} r={12} fill="none" stroke="#FFFFFF" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
                 <FadingTrail lines={onFilm} color="var(--acc)" width={3} y={(v) => (v * H) / 1000} />
-                {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={2} strokeDasharray={ball.how === "stay" ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />}
+                {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={2} strokeDasharray={ball.how !== "seen" ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />}
               </svg>,
               <>
                 <button type="button" className="frame-pad" style={{ cursor: lens ? "zoom-in" : "pointer" }} aria-label={lens ? "放大鏡：用方向鍵移動" : playing ? "暫停" : "播放"}

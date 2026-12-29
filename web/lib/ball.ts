@@ -4,10 +4,10 @@
 // 所以看整段飛行：離開腳以後，球只受重力，一定走拋物線。把每一格的視線拿來，找一條「從這個人的腳飛到那個人的腳、
 // 又剛好通過所有視線」的拋物線；如果貼著地面滾就解釋得通，就當作地滾球。高度是這樣推算的，不是量到的。
 import { footAt, splitNumber, type Path } from "./livemap.ts";
-import { rayAt, toPitch, type Camera, type XY } from "./pitch.ts";
+import { rayAt, toFrame, toPitch, type Camera, type XY } from "./pitch.ts";
 import type { VideoTrack } from "./video.ts";
 
-export type BallAt = { at: XY; z: number; how: "seen" | "feet" | "stay" | "near" | "guess"; no?: number; px?: { u: number; v: number } };      // px = 在影片畫面上的位置（真的看到才有；stay = 最後看到的地方）
+export type BallAt = { at: XY; z: number; how: "seen" | "feet" | "stay" | "near" | "guess"; no?: number; px?: { u: number; v: number } };      // px = 在影片畫面上的位置（真的看到才有；stay = 最後看到的地方；guess = 兩條線接起來算的）
 /** 一次碰球：誰、什麼時候、在哪裡。air = 這一腳踢出去以後最高飛幾公尺（地滾球 0）。 */
 export type Touch = { no: number; from: number; to: number; at: XY; air: number };
 type Spot = { t: number; u: number; v: number };
@@ -19,7 +19,9 @@ type Grip = Hit & { up: boolean };
 type Anchor = { at: XY; bounce?: boolean };
 /** 誰在控球（Evan 2026-12-29）：球一直在同一個人旁邊。up = 球在他身上不在腳邊（可能是守門員抱著、擲界外球，也可能只是剛好擋在前面），out = 他站在邊線上或外面。 */
 export type Hold = { no: number; from: number; to: number; up: boolean; out: boolean };
-export type BallPlay = { flights: Flight[]; touches: Touch[]; holds: Hold[]; seen: number };
+export type BallPlay = { flights: Flight[]; touches: Touch[]; holds: Hold[]; seen: number; bends?: Bend[] };
+/** 有人碰一下、球換方向，剛好那幾格沒看到：前面的線往前延長、後面的線往回延長，在 mid 碰頭（Evan 2026-12-29）。 */
+type Bend = { from: number; mid: number; to: number; at: [XY, XY, XY]; px: { u: number; v: number }[] };
 
 const G = 9.81, RADIUS = 0.11;
 const BREAK = 0.4;        // 幾秒沒看到球 → 分成兩段
@@ -31,6 +33,8 @@ const KEEP = 0.5, BRUSH = 0.25;            // 控球至少幾秒；比這短的�
 const OVERHEAD = 2.3, CONTROL = 2;        // 高過這麼多公尺 = 從頭上飛過；球離他的腳幾公尺以內才算在他腳邊
 const STILL = 2.5, STILL_FOR = 30;      // 不見的地方和再出現的地方差不到幾公尺、最多不見幾秒 → 球一直停在那裡（Evan 2026-12-29）
 const KICK = 14;          // 看不到球時，猜它一秒滾幾公尺：晚一點才離開腳下，不要慢慢滑過去
+const BLINK = 0.13, UNSEEN = 1.5;          // 沒看到幾秒之間才接兩條線（短的只是一般的間隔）
+const ROLLS = 1.5, BENT = 0.35;            // 兩邊每秒至少滾幾公尺、方向至少差多少（夾角的 sin），兩條線才算得出在哪裡碰頭
 const PIXEL = 0.0006;     // 球的位置平常差多少（弧度，全景大約 1 個像素）
 const NEAR_FOOT = 1;      // 碰球的地方離他的腳平常差幾公尺
 const CLEARLY = 12;       // 拋物線要比地滾球好這麼多才算飛起來（卡方差）
@@ -149,6 +153,29 @@ function ballSpots(paths: Path[]): Spot[] {
   return out.sort((a, b) => a.t - b.t).filter((s, i, all) => i === 0 || s.t > all[i - 1].t);
 }
 
+/** 用最小平方畫出這幾點的直線，回傳每秒往哪裡移動幾公尺。 */
+function drift(a: { t: number; at: XY }[]): XY {
+  const t = a.reduce((n, s) => n + s.t, 0) / a.length, all = a.reduce((n, s) => n + (s.t - t) ** 2, 0);
+  return [0, 1].map((k) => a.reduce((n, s) => n + (s.t - t) * s.at[k], 0) / all) as XY;
+}
+
+/** 沒看到的那一小段，前後兩條線在哪裡碰頭。只看地上的球；碰頭的地方要有人（close），需要的球速也要跟看到的差不多，不然就不猜。 */
+function findBends(flights: Flight[], cam: Camera, close: (at: XY, t: number) => boolean): Bend[] {
+  const all = flights.flatMap((f) => f.spots.map((s) => { const p = f.pos(s.t); return { t: s.t, at: [p[0], p[1]] as XY, low: f.top === 0 }; })).filter((s, i, a) => !i || s.t > a[i - 1].t);
+  const out: Bend[] = [];
+  for (let i = 6; i <= all.length - 6; i++) {
+    const before = all.slice(i - 6, i), after = all.slice(i, i + 6), p = before[5], q = after[0], gap = q.t - p.t;
+    if (gap <= BLINK || gap > UNSEEN || p.t - before[0].t > 0.8 || after[5].t - q.t > 0.8 || [...before, ...after].some((s) => !s.low)) continue;
+    const a = drift(before), b = drift(after), cross = a[0] * b[1] - a[1] * b[0], fast = [Math.hypot(...a), Math.hypot(...b)], d = [q.at[0] - p.at[0], q.at[1] - p.at[1]];
+    if (Math.min(...fast) < ROLLS || Math.abs(cross) < BENT * fast[0] * fast[1] || (gap > BREAK && Math.hypot(...d) <= STILL)) continue;
+    const s = (d[0] * b[1] - d[1] * b[0]) / cross, r = (a[0] * d[1] - a[1] * d[0]) / cross;      // 照看到的球速，到碰頭的地方、再到重新看到的地方各要幾秒
+    if (s < 0 || r < 0 || s + r < 0.6 * gap || s + r > 1.7 * gap) continue;
+    const at: XY = [p.at[0] + a[0] * s, p.at[1] + a[1] * s], mid = p.t + (gap * s) / (s + r), px = [p.at, at, q.at].map((m) => toFrame(cam, m[0], m[1]));
+    if (close(at, mid) && px.every((m) => m !== null)) out.push({ from: p.t, mid, to: q.t, at: [p.at, at, q.at], px: px.map((m) => ({ u: m![0], v: m![1] })) });
+  }
+  return out;
+}
+
 /** 看完整場球：每一段怎麼飛、每次是誰碰到。 */
 export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip: (no: number, t: number) => boolean): BallPlay {
   const spots = ballSpots(paths), eye = eyeOf(cam), A = cam.aspect, { length: L, width: W } = cam.size;
@@ -244,7 +271,11 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
   };
   for (const f of flights) { add(f.start, f.from, f.top); add(f.end, f.to, 0); }
   const lit = flights.reduce((n, f) => n + f.spots.reduce((m, s, i) => m + (i && s.t - f.spots[i - 1].t <= BREAK ? s.t - f.spots[i - 1].t : 0), 0), 0);
-  return { flights, touches, holds: findHolds(flights, near, W), seen: lit };
+  const close = (spot: XY, t: number) => people.some((p) => {
+    const f = t < p.t[0] || t > p.t[p.t.length - 1] ? null : footAt(p, t), at = f && toPitch(cam, f.u, f.v);
+    return at !== null && Math.hypot(at[0] - spot[0], at[1] - spot[1]) < CONTROL && !skip(splitNumber(p.no, t, tracks), t);
+  });
+  return { flights, touches, holds: findHolds(flights, near, W), seen: lit, bends: findBends(flights, cam, close) };
 }
 
 /** 球連續在同一個人旁邊至少 KEEP 秒 = 他在控球；只是滾過、飛過他旁邊的不算。中間別人碰一下（BRUSH 秒以內）、幾秒沒看到都還算他的。 */
@@ -269,9 +300,14 @@ export const holdAt = (play: BallPlay, t: number): Hold | null => play.holds.fin
 
 /** 第 t 秒球在哪、多高。看不到時：在同一個地方再出現 → 一直停在那裡（stay）；前後都在同一個人旁邊 → 在他腳下（feet）；
  *  很快就接上 → 先留在最後碰到的人腳下（near，大概在他那裡），照平常的球速來得及到下一個看得到的地方時才出發（guess）；都不是就 null。
+ *  （有人碰一下換方向的，先看 bends：沿著兩條線走。）
  *  v3.4 以前是整段慢慢滑過去，球還在 A 腳下，圖上就已經往 B 走了（Evan 2026-12-29：球跑在影片前面）。 */
 export function ballAt(play: BallPlay, t: number, feet: (no: number, t: number) => XY | null): BallAt | null {
-  const { flights } = play;
+  const { flights } = play, bend = play.bends?.find((x) => x.from < t && t < x.to);
+  if (bend) {
+    const k = t < bend.mid ? 0 : 1, [t0, t1] = k ? [bend.mid, bend.to] : [bend.from, bend.mid], w = t1 > t0 ? (t - t0) / (t1 - t0) : 0, [m, n] = [bend.at[k], bend.at[k + 1]], [x, y] = [bend.px[k], bend.px[k + 1]];
+    return { at: [m[0] + (n[0] - m[0]) * w, m[1] + (n[1] - m[1]) * w], z: RADIUS, how: bend.to - bend.from > BREAK ? "guess" : "seen", px: { u: x.u + (y.u - x.u) * w, v: x.v + (y.v - x.v) * w } };
+  }
   let lo = 0, hi = flights.length;
   while (lo < hi) { const m = (lo + hi) >> 1; if (flights[m].to < t) lo = m + 1; else hi = m; }
   const b = flights[lo], a = flights[lo - 1];

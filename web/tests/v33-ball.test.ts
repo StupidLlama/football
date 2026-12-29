@@ -122,3 +122,13 @@ test("誰在控球：球跟著他跑才算，滾過旁邊的不算；守門員�
   assert.equal(holdAt(play, 1.5)?.no, 1);
   assert.equal(holdAt(play, 4.2), null);
 });
+
+test("有人碰一下、球換方向，那幾格沒看到：沿著兩條線走到碰頭的地方；那裡沒有人就不猜", () => {
+  const kid = person(1, () => [50, 30], 5), far = person(1, () => [70, 50], 5), T = [track(1, "A")];
+  const come = (s: number) => [40 + 8 * s, 30, 0.11], leave = (s: number) => [50, 30 + 8 * (s + 0.35), 0.11];      // 1.25 秒後碰到 (50, 30)，直角往上踢
+  const parts = [ball(1, 1, 1.96, come), ball(2, 2.6, 3.6, leave)];
+  const play = readBall([kid, ...parts], cam, T, no), mid = ballAt(play, 2.25, () => null)!;
+  assert.ok(Math.hypot(mid.at[0] - 50, mid.at[1] - 30) < 0.8, String(mid.at));
+  assert.ok(mid.how === "guess" && mid.px);
+  assert.equal(readBall([far, ...parts], cam, T, no).bends!.length, 0);
+});
