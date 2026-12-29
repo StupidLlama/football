@@ -94,27 +94,30 @@ export function teamShirt(pics: Pixels[]): string | null {
 }
 
 /** v3.5 兩個編號的球衣明顯不同色（紅和藍）→ 一定不是同一個人，不要問球隊管理員（Evan 2026-12-29）。
- *  只看上衣範圍裡顏色鮮明的像素的色相（小圖很糊，取中間值會混成灰）；白衣、看不清楚的不下結論。 */
+ *  只看上衣範圍裡顏色鮮明的像素的色相（小圖很糊，取中間值會混成灰）；一邊鮮明、另一邊明顯是白衣也算不同；看不清楚的不下結論。 */
 export function differentShirts(a: Pixels[], b: Pixels[]): boolean {
-  const hue = (pics: Pixels[]): number | null => {
+  const look = (pics: Pixels[]) => {
     const found: number[] = [];
-    let all = 0;
+    let all = 0, white = 0;
     for (const p of pics) {
       const pale = paleGround(p);
       for (let y = Math.round((28 / 106) * p.height); y < Math.round((52 / 106) * p.height); y++) {
         for (let x = Math.round((24 / 64) * p.width); x < Math.round((40 / 64) * p.width); x++) {
           const i = (y * p.width + x) * 4, r = p.data[i], g = p.data[i + 1], bl = p.data[i + 2], hi = Math.max(r, g, bl), d = hi - Math.min(r, g, bl);
           all++;
-          if (hi < 60 || d / hi < 0.35 || isGrass(r, g, bl) || (pale && Math.hypot(r - pale[0], g - pale[1], bl - pale[2]) < NEAR)) continue;
+          if (isGrass(r, g, bl) || (pale && Math.hypot(r - pale[0], g - pale[1], bl - pale[2]) < NEAR)) continue;
+          if (hi >= 150 && d / hi < 0.2) white++;
+          if (hi < 60 || d / hi < 0.35) continue;
           found.push(60 * (hi === r ? ((g - bl) / d + 6) % 6 : hi === g ? (bl - r) / d + 2 : (r - g) / d + 4));
         }
       }
     }
-    if (found.length < all * 0.08) return null;
+    const color = all ? found.length / all : 0;
     // 色相是一圈（359 度和 1 度很近）：用向量平均
     const turn = (f: (x: number) => number) => found.reduce((n, h) => n + f((h * Math.PI) / 180), 0);
-    return (Math.atan2(turn(Math.sin), turn(Math.cos)) * 180) / Math.PI;
+    return { color, hue: color < 0.08 ? null : (Math.atan2(turn(Math.sin), turn(Math.cos)) * 180) / Math.PI, white: color < 0.08 && white >= all * 0.35 };
   };
-  const x = hue(a), y = hue(b);
+  const p = look(a), q = look(b), x = p.hue, y = q.hue;
+  if ((p.white && q.color >= 0.15) || (q.white && p.color >= 0.15)) return true;
   return x !== null && y !== null && Math.abs(((x - y + 540) % 360) - 180) > 60;
 }

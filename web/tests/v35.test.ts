@@ -49,7 +49,7 @@ test("身體描邊：圈中間那一塊，細白線不算", () => {
   assert.equal(outlineOf(new Uint8ClampedArray(w * h * 4), w, h).includes(1), false);
 });
 
-test("球衣紅和藍不問是不是同一人；同色照問", () => {
+test("球衣紅和藍、藍和白不問是不是同一人；同色照問", () => {
   const pic = (r: number, g: number, b: number) => {
     const data = new Uint8ClampedArray(64 * 106 * 4);
     for (let i = 0; i < data.length; i += 4) data.set([r, g, b, 255], i);
@@ -58,7 +58,8 @@ test("球衣紅和藍不問是不是同一人；同色照問", () => {
   const red = [pic(180, 40, 60)], blue = [pic(50, 80, 190)];
   assert.equal(differentShirts(red, blue), true);
   assert.equal(differentShirts(blue, blue), false);
-  assert.equal(differentShirts(red, [pic(200, 200, 200)]), false);
+  assert.equal(differentShirts(red, [pic(200, 200, 200)]), true);       // 有色 對 白衣
+  assert.equal(differentShirts(red, [pic(100, 100, 100)]), false);      // 灰灰的看不清楚：照問
 });
 
 test("柱子：同一個小點、很久、很多編號 → 丟掉；走來走去的人留著", () => {
