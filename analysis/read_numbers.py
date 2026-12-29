@@ -4,10 +4,13 @@
     py analysis/read_numbers.py <影片> <影片.stitched.csv>
 會在旁邊多一個 <影片>.numbers.stitched.csv，原本的不動。4 分鐘的 4K 影片大約 1～2 分鐘。
 """
+import os
 import sys
 from dataclasses import replace
 from pathlib import Path
 
+# Windows 上 torch 和 OpenCV 的執行緒會打架、整個當掉（2026-12-29 遇到）；要在載入 torch 之前設
+os.environ.update(OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from domain.tracking import PLAYER  # noqa: E402
@@ -15,12 +18,10 @@ from domain.tracking import PLAYER  # noqa: E402
 
 def read_numbers(video: str, stitched: str) -> Path:
     import cv2
-    import torch
 
     from infra.video.numbers import NumberReader
     from infra.video.tracker import read_csv, write_csv
 
-    torch.set_num_threads(1)   # Windows 上 torch 和 OpenCV 的執行緒會打架、整個當掉（2026-12-29 遇到）
     cv2.setNumThreads(0)
     dets, reader, cap = read_csv(stitched), NumberReader(), cv2.VideoCapture(video)
     fps, need = cap.get(cv2.CAP_PROP_FPS) or 25, {}
