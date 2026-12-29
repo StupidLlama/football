@@ -3,6 +3,7 @@ import test from "node:test";
 import { type BallPlay, suggestEvents } from "../lib/ball.ts";
 import { lostSpots } from "../lib/livemap.ts";
 import { outlineOf } from "../lib/silhouette.ts";
+import { differentShirts } from "../lib/shirt.ts";
 
 // 一段直線飛行：from 秒在 a，to 秒在 b
 const fly = (from: number, to: number, a: [number, number], b: [number, number], no: number) => ({
@@ -42,4 +43,16 @@ test("身體描邊：圈中間那一塊，細白線不算", () => {
   assert.equal(on[30 * w + 20], 0);
   assert.equal(on.slice(50 * w).includes(1), false);
   assert.equal(outlineOf(new Uint8ClampedArray(w * h * 4), w, h).includes(1), false);
+});
+
+test("球衣紅和藍不問是不是同一人；同色照問", () => {
+  const pic = (r: number, g: number, b: number) => {
+    const data = new Uint8ClampedArray(64 * 106 * 4);
+    for (let i = 0; i < data.length; i += 4) data.set([r, g, b, 255], i);
+    return { data, width: 64, height: 106 };
+  };
+  const red = [pic(180, 40, 60)], blue = [pic(50, 80, 190)];
+  assert.equal(differentShirts(red, blue), true);
+  assert.equal(differentShirts(blue, blue), false);
+  assert.equal(differentShirts(red, [pic(200, 200, 200)]), false);
 });

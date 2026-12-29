@@ -226,6 +226,7 @@ export function hintQuestions(hints: VideoHint[], tracks: VideoTrack[], our: Our
   for (const h of [...open.filter((x) => x.kind === "same"), ...lone]) {
     const a = no.get(h.a_no)!, b = no.get(h.b_no)!;
     if (a.player_id && b.player_id || isOpponent(a, our) && isOpponent(b, our)) continue;
+    if (a.team_side && b.team_side && a.team_side !== b.team_side) continue;      // 分在兩隊的一定不是同一個人
     out.push({ kind: "same", hint: h, a, b });
   }
   return out;

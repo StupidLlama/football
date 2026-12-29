@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { answerVideoHint, assignVideoTracks, getVideoHints, getVideoThumbs, getVideoTracks, moveVideoTracks, setVideoSide, splitVideoTrack } from "@/lib/api";
-import { teamShirt, type Pixels } from "@/lib/shirt";
+import { differentShirts, teamShirt, type Pixels } from "@/lib/shirt";
 import { useTeamView } from "@/lib/team";
 import type { Shirts } from "@/lib/team-color";
 import {
@@ -31,6 +31,19 @@ async function pixelsOf(src: string): Promise<Pixels | null> {
     g.drawImage(img, 0, 0);
     return g.getImageData(0, 0, c.width, c.height);
   } catch { return null; }
+}
+
+/** v3.5：兩邊球衣明顯不同色的題目（紅衣和藍衣）不用問。 */
+function useClashes(hints: VideoHint[], pics: Map<number, VideoThumb[]>) {
+  const [clashes, setClashes] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let alive = true;
+    const of = async (no: number) => (await Promise.all((pics.get(no) ?? []).map((t) => thumbSrc(t.jpeg)).filter((x): x is string => Boolean(x)).map(pixelsOf))).filter((p): p is Pixels => p !== null);
+    void Promise.all(hints.filter((h) => !h.answer).map(async (h) => (differentShirts(await of(h.a_no), await of(h.b_no)) ? h.id : null)))
+      .then((ids) => { if (alive) setClashes(new Set(ids.filter((x): x is string => x !== null))); });
+    return () => { alive = false; };
+  }, [hints, pics]);
+  return clashes;
 }
 
 /** v3.2：兩隊球衣的顏色，用小圖裡的草地扣掉光線。還沒算好、小圖過期時是空的，畫面先用原本的平均。 */
@@ -82,8 +95,9 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0, ask, onAsk
     return () => { alive = false; };
   }, [videoId, reload, refresh]);
 
-  const questions = useMemo(() => (tracks ? hintQuestions(hints, tracks, our) : []), [hints, tracks, our]);
   const pics = useMemo(() => thumbsByTrack(thumbs), [thumbs]);
+  const clashes = useClashes(hints, pics);
+  const questions = useMemo(() => (tracks ? hintQuestions(hints, tracks, our).filter((q) => q.kind !== "same" || !clashes.has(q.hint.id)) : []), [hints, tracks, our, clashes]);
   const sides = useMemo(() => (tracks ? teamSides(tracks, (no) => Boolean(pics.get(no)?.length)) : null), [tracks, pics]);
   const shirts = useTeamShirts(sides, pics);
   useEffect(() => { if (tracks) onState?.(tracks, our, shirts, questions); }, [tracks, our, shirts, questions, onState]);
