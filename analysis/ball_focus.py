@@ -1,4 +1,4 @@
-"""v3.4 兩頭追（domain/ball.py 第 7 步）有沒有用：同一支影片，開關前後各看得到幾成，補出來的每一段都切成圖用眼睛看。
+"""v3.4 兩頭追（domain/ball.py 第 7 步）有沒有用：同一支影片，開關前後各看得到幾成，補出來的每一格印出來，加 --pictures 就切成圖用眼睛看（慢）。
 
     python -m analysis.ball_focus --video 132831.mp4 --tracks 132831.stitched.csv --net ball_net.pt --out D:/ball/focus
 
@@ -18,7 +18,7 @@ from infra.config import load_ball, load_ball_net, load_tracking
 from infra.video.tracker import read_ahead, read_csv
 
 FAINT = 0.02            # 跑一次時留到這麼沒把握的點
-TRY = (0.0, 0.3, 0.2, 0.1)
+TRY = ((0.0, 1), (0.2, 1), (0.2, 8), (0.1, 1), (0.1, 8), (0.05, 1), (0.05, 8))      # （只用信心這麼高的點, 同時試幾條路）
 
 
 def spots_of(video: Path, net: str, out: Path) -> tuple[list[Spot], float]:
@@ -79,6 +79,7 @@ def main() -> None:
     ap.add_argument("--net", default="")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--truth", type=Path)
+    ap.add_argument("--pictures", action="store_true")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     from infra.video.quality import probe
@@ -93,11 +94,10 @@ def main() -> None:
         with a.truth.open(encoding="utf-8") as f:
             truth = {round(float(t), 2): (float(x), float(y)) for t, x, y in csv.reader(f)}
     rules, base = load_ball()[1], set()
-    spots = [s for s in spots if s.conf >= load_ball_net()[1]]
-    for least in TRY:
+    for least, routes in TRY:
         began = time.perf_counter()
-        balls = [d for d in find_ball(spots, people, aspect, replace(rules, chase=least)) if d.kind == BALL]
-        line = f"兩頭追 {least or '（關）'}　看得到 {seen(balls) / info.seconds:.1%}　挑球 {time.perf_counter() - began:.1f} 秒"
+        balls = [d for d in find_ball([s for s in spots if s.conf >= min(least or 1, load_ball_net()[1])], people, aspect, replace(rules, chase=least, routes=routes)) if d.kind == BALL]
+        line = f"兩頭追 {least or '（關）'}　{routes} 條路　看得到 {seen(balls) / info.seconds:.1%}　挑球 {time.perf_counter() - began:.1f} 秒"
         if truth:
             right = sum(d.t in truth and hypot((d.x - truth[d.t][0]) * aspect, d.y - truth[d.t][1]) < 0.015 for d in balls)
             line += f"　找對 {right / len(truth):.1%}　認錯 {(sum(d.t in truth for d in balls) - right) / len(truth):.1%}"
@@ -107,7 +107,8 @@ def main() -> None:
         else:
             new = [d for d in balls if d.t not in base]
             print("    補的", ";".join(f"{d.t},{d.x},{d.y},{d.conf}" for d in new))
-            pictures(a.video, new, a.out / f"{a.video.stem}.chase{least}.jpg")
+            if a.pictures:
+                pictures(a.video, new, a.out / f"{a.video.stem}.chase{least}.{routes}.jpg")
 
 
 if __name__ == "__main__":

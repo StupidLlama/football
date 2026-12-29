@@ -49,6 +49,7 @@ class BallRules:
     join_s: float = 1.2          # 跟上一段隔幾秒以內算「接著」
     still: float = 0.5           # 整段都在幾個人高的範圍裡 = 沒動過
     chase: float = 0.0           # 第 7 步只用信心這麼高的點（0 = 沒有第 7 步）
+    routes: int = 8              # 第 7 步同時試幾條路
 
 
 @dataclass
@@ -290,18 +291,26 @@ def _chase(runs: list[Run], frames: list[list[Spot]], times: list[float], aspect
 
 
 def _creep(known: list[Spot], gap: list[tuple[float, list[Spot]]], aspect: float, tall, rules: BallRules) -> dict[float, Spot]:
-    """照剛剛的速度猜球下一格在哪，只看那附近；超過 miss_s 找不到就停。gap 倒過來給就是往回追。"""
-    trail, found = list(known), {}
+    """照剛剛的速度猜球下一格在哪，只看那附近；不只一個點像球就每條路都先走走看，最後挑走得最順的（Evan 的點子）。
+    超過 miss_s 找不到就停。gap 倒過來給就是往回追。"""
+    routes, best = [(0.0, known, 0)], (0.0, known, 0)            # 分數、走過的點、有幾個是新找到的
     for t, spots in gap:
-        p, q = trail[-4:][0], trail[-1]
-        wait = abs(t - q.t)
-        if wait > rules.miss_s:
+        ways = {}
+        for value, trail, n in routes:
+            p, q = trail[-4:][0], trail[-1]
+            wait = abs(t - q.t)
+            if wait > rules.miss_s:
+                continue
+            ways[q] = max(ways.get(q, (float("-inf"),)), (value, trail, n), key=lambda w: w[0])      # 這一格沒看到
+            k = (t - q.t) / (q.t - p.t) if p.t != q.t and abs(q.t - p.t) < 0.6 else 0.0
+            x, y, room = q.x + (q.x - p.x) * k, q.y + (q.y - p.y) * k, (0.2 + 1.9 * wait) * tall(q.y)
+            for s in spots:
+                off = hypot((s.x - x) * aspect, s.y - y) / room
+                if off <= 1:                                     # 離猜的地方越近、越有把握越好；中間漏掉的要扣分
+                    new = (value + 0.3 + s.conf - off - wait, [*trail, s], n + 1)
+                    ways[s] = max(ways.get(s, (float("-inf"),)), new, key=lambda w: w[0])
+        routes = sorted(ways.values(), key=lambda w: -w[0])[:rules.routes]
+        if not routes:
             break
-        k = (t - q.t) / (q.t - p.t) if p.t != q.t and abs(q.t - p.t) < 0.6 else 0.0
-        x, y, room = q.x + (q.x - p.x) * k, q.y + (q.y - p.y) * k, (0.2 + 1.9 * wait) * tall(q.y)
-        _, near = min(((hypot((s.x - x) * aspect, s.y - y) / room - 2 * s.conf, i) for i, s in enumerate(spots)
-                         if hypot((s.x - x) * aspect, s.y - y) <= room), default=(0.0, None))
-        if near is not None:
-            found[t] = spots[near]
-            trail.append(spots[near])
-    return found
+        best = max(best, routes[0], key=lambda w: w[0])
+    return {s.t: s for s in best[1][len(best[1]) - best[2]:]}
