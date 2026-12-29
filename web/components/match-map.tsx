@@ -14,7 +14,7 @@ import { DriveError, askDrive, driveReady, freshToken, matchFiles, readResult } 
 import { driveVideoUrl } from "@/lib/drive-video";
 import { gapOf, toPlayed, toResult } from "@/lib/film-time";
 import { findSides, STEP, type Spot } from "@/lib/heatmap";
-import { dotsAt, matchRate, footAt, PathReader, pathTeams, sideRoles, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
+import { dotsAt, matchRate, footAt, PathReader, pathTeams, recent, sideRoles, smoothLine, splitNumber, type Dot, type Path, type Team } from "@/lib/livemap";
 import { CODES, findRoles, isOfficial, OFFICIAL, PLAYER, readMarks, sidesFromKeepers, type Chosen, type Marks } from "@/lib/match-roles";
 import { justReached, nextUnsure, stillNear, unsureSpots, type Unsure } from "@/lib/unsure";
 import { clearMoment, doubles, toName } from "@/lib/naming";
@@ -314,13 +314,20 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   }, [paths, tracks, fit]);
   const ball = play ? ballAt(play, time, feet) : null;
   const trail = useMemo(() => {
-    const lines: XY[][] = [[]];
-    if (play && passesOn) for (let t = Math.max(0, time - 2.5); t <= time; t += 0.1) {
-      const b = ballAt(play, t, feet);
-      if (b) lines[lines.length - 1].push(b.at); else if (lines[lines.length - 1].length) lines.push([]);
-    }
-    return lines.filter((l) => l.length > 1);
+    return play && passesOn ? recent(time, 2.5, 0.1, (t) => ballAt(play, t, feet)?.at ?? null).map((l) => smoothLine(l, 1)) : [];
   }, [play, passesOn, time, feet]);
+  // 點選的人剛剛 5 秒跑過的路線。位置跟圓圈用同一套（被擋住的時候走直線）
+  const ran = useMemo(() => {
+    if (selected === null || !live || !paths || !fit || !calm) return [];
+    return recent(time, 5, 0.2, (t) => {
+      for (const p of paths) {
+        if (p.ball || splitNumber(p.no, t, tracks) !== selected) continue;
+        const f = spotAt(calm.get(p)!, t), at = f && toPitch(fit.camera, f.u, f.v);
+        if (at) return at;
+      }
+      return null;
+    }).map((l) => smoothLine(l, 4));
+  }, [selected, live, paths, fit, calm, tracks, time]);
   const touches = useMemo(() => (play ? lastTouches(play, time) : []), [play, time]);
   const teamAt = (no: number, t: number): Team => {
     const k = keeperAt(keepers, no, t)?.team, p = paths?.find((x) => !x.ball && splitNumber(x.no, t, tracks) === no && footAt(x, t));
@@ -621,7 +628,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
           {heat && fit && spots && <div className="live-map"><HeatMap head={what} paints={paints} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
           {!heat && <div className="live-map">
             {fit && <div className="map-face"><LivePitch size={size} dots={dots} labelOf={labelOf} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={setSelected}
-                               ball={ball} trail={trail} passes={passes} paints={paints} grid={grid} />
+                               ball={ball} trail={trail} run={ran} passes={passes} paints={paints} grid={grid} />
               <ScoreBug label="影片時間" left={<><i style={{ background: paints.ours.fill }} />{known ? "我們" : "A 隊"}</>} middle="vs" right={<><i style={{ background: paints.theirs.fill }} />{known ? "對手" : "B 隊"}</>} clock={clock(time)} />
             </div>}
             <div className="stack live-side" style={{ gap: 8 }}>

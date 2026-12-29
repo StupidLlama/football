@@ -14,6 +14,12 @@ export const IN_AIR = 1;
 
 export const linePath = (pts: XY[], y: (v: number) => number) => pts.map(([a, b], i) => `${i ? "L" : "M"}${a.toFixed(2)} ${y(b).toFixed(2)}`).join("");
 
+/** 平滑的曲線：每一點當成彎角，線走在兩點的中間，不會折來折去。 */
+const curvePath = (pts: XY[], y: (v: number) => number) => {
+  const at = ([a, b]: XY) => `${a.toFixed(2)} ${y(b).toFixed(2)}`;
+  return `M${at(pts[0])}` + pts.slice(1, -1).map((p, i) => `Q${at(p)} ${at([(p[0] + pts[i + 2][0]) / 2, (p[1] + pts[i + 2][1]) / 2])}`).join("") + `L${at(pts[pts.length - 1])}`;
+};
+
 /** 球場的框：給校正的小圖和即時圖共用。 */
 export function PitchBase({ size, children, label }: { size: Size; children: ReactNode; label: string }) {
   const W = size.width;
@@ -43,9 +49,11 @@ function shorten([ax, ay]: XY, [bx, by]: XY, cut = 2.8): [XY, XY] | null {
   return [[ax + x, ay + y], [bx - x, by - y]];
 }
 
-export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, passes, paints, soft = false, grid = false }: {
+export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, run = [], passes, paints, soft = false, grid = false }: {
   size: Size; dots: Dot[]; labelOf: (d: Dot) => string; isNamed: (no: number) => boolean; selected: number | null; onSelect: (no: number | null) => void;
   ball: BallAt | null; trail: XY[][]; passes: PassLine[]; paints: Paints;
+  /** 點選的那個人剛剛跑過的路線 */
+  run?: XY[][];
   /** 傳球的箭頭用半透明的白色（跟球的軌跡一樣），不用球隊的顏色：登入、選球隊、首頁的動畫 */
   soft?: boolean;
   /** 格線：對齊禁區、球門區的線（v3.4，Evan 2026-12-29） */
@@ -53,6 +61,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
 }) {
   const y = (v: number) => size.width - v;
   const rank = (d: Dot) => (d.no === selected ? 3 : d.keeper || d.team === "referee" ? 2 : d.team === "other" ? 0 : 1);   // 選到的畫在最上面，再來是 GK 和 R
+  const star = dots.find((d) => d.no === selected);
   const high = ball !== null && ball.z >= IN_AIR, big = ball ? 1 + Math.min(1.8, Math.max(0, ball.z) * 0.16) : 1;
   return (
     <PitchBase size={size} label="這一刻每個人和球在球場上的位置，下面是靠鏡頭的那一邊">
@@ -69,18 +78,20 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
             </g>
           );
         })}
-        {trail.map((t, i) => <path key={i} d={linePath(t, y)} stroke="#FFFFFF" strokeOpacity={0.55} strokeWidth={0.4} />)}
+        {trail.map((t, i) => <path key={i} d={curvePath(t, y)} stroke="#FFFFFF" strokeOpacity={0.55} strokeWidth={0.4} />)}
+        {star && run.map((t, i) => <g key={`run${i}`}><path d={curvePath(t, y)} stroke={DARK} strokeOpacity={0.6} strokeWidth={1.3} /><path d={curvePath(t, y)} stroke={paints[star.team === "other" && !star.assistant ? "unsure" : star.team].line} strokeWidth={0.8} /></g>)}
       </g>
       {[...dots].sort((a, b) => rank(a) - rank(b)).map((d) => {
-        const c = paints[d.team === "other" && !d.assistant ? "unsure" : d.team], on = d.no === selected, hollow = Boolean(d.keeper || d.unseen), r = on ? 2.9 : 2.2;
+        const c = paints[d.team === "other" && !d.assistant ? "unsure" : d.team], on = d.no === selected, hollow = Boolean(d.keeper || d.unseen), r = on ? 3.3 : 2.2, dim = selected !== null && !on;
         return (
-          <g key={d.no} className="live-dot" data-no={d.no} transform={`translate(${d.at[0].toFixed(2)} ${y(d.at[1]).toFixed(2)})`}
+          <g key={d.no} className="live-dot" data-no={d.no} opacity={dim ? 0.5 : 1} transform={`translate(${d.at[0].toFixed(2)} ${y(d.at[1]).toFixed(2)})`}
              onClick={() => onSelect(on ? null : d.no)}>
             {/* 白框（選到的、寫好名字的）跟圓圈中間留一條深色，白色球衣才看得出來 */}
             {(on || (isNamed(d.no) && !d.unseen)) && <circle r={r + 0.5} fill={DARK} stroke="#FFFFFF" strokeWidth={on ? 0.6 : 0.4} />}
             <circle r={r} fill={hollow ? DARK : c.fill} fillOpacity={d.unseen ? 0.5 : 1}
                     stroke={hollow ? c.line : c.edge} strokeDasharray={d.unseen ? "1.1 0.9" : undefined} strokeWidth={hollow ? 0.55 : 0.3} />
-            <text className="num" textAnchor="middle" dominantBaseline="central" fontSize={labelOf(d).length > 2 ? 2.1 : 2.5} fontWeight={d.keeper || d.assistant || d.team === "referee" ? 700 : undefined} fill={hollow ? c.line : c.ink}>{labelOf(d)}</text>
+            <text className="num" textAnchor="middle" dominantBaseline="central" fontSize={(labelOf(d).length > 2 ? 2.1 : 2.5) * (on ? 1.3 : 1)} fontWeight={d.keeper || d.assistant || d.team === "referee" ? 700 : undefined} fill={hollow ? c.line : c.ink}>{labelOf(d)}</text>
+            {dim && <circle r={r + 0.7} fill={DARK} fillOpacity={0.35} />}
           </g>
         );
       })}

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { ballAt, type BallPlay } from "../lib/ball.ts";
 import { gapOf, toPlayed, toResult } from "../lib/film-time.ts";
 import { findKeepers, keeperAt } from "../lib/keeper.ts";
-import type { Path } from "../lib/livemap.ts";
+import { recent, smoothLine, type Path } from "../lib/livemap.ts";
 import { PLAYER, readMarks } from "../lib/match-roles.ts";
 import { calibrate, FULL_SIZE, gridLines, gridMarks, LANDMARKS, toFrame, type XY } from "../lib/pitch.ts";
 import { paleGround, teamShirt, type Pixels, type RGB } from "../lib/shirt.ts";
@@ -109,4 +109,13 @@ test("格線對齊場上原本的線：禁區、球門區的角都在格線上�
   for (const id of ["lgn", "rgf"]) assert.ok(on(y, at0(id)[1]), id);
   assert.ok(x.every((v) => on(x, 105 - v)) && y.every((v) => on(y, 68 - v)));
   assert.equal(gridLines(FULL_SIZE).length, x.length + y.length);
+});
+
+test("跑動的線：頭尾不動、抖動變小、看不到的地方斷開", () => {
+  const zig: XY[] = Array.from({ length: 21 }, (_, i) => [i, i % 2 ? 1 : -1]);
+  const out = smoothLine(zig, 4);
+  assert.deepEqual([out[0], out[20]], [zig[0], zig[20]]);
+  assert.ok(out.slice(4, 17).every(([x, y], i) => Math.abs(x - (i + 4)) < 1e-9 && Math.abs(y) < 0.3));
+  const parts = recent(10, 5, 0.5, (t) => (t > 6.9 && t < 8.1 ? null : [t, 0]));
+  assert.deepEqual(parts.map((l) => [l[0][0], l[l.length - 1][0]]), [[5, 6.5], [8.5, 10]]);
 });
