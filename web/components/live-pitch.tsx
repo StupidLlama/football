@@ -21,17 +21,21 @@ const curvePath = (pts: XY[], y: (v: number) => number) => {
 };
 
 /** 球剛剛走過的路：越舊越淡、越細。球場圖和影片共用（Evan 2026-12-29）。 */
-export function FadingTrail({ lines, color, width, y = (v) => v }: { lines: XY[][]; color: string; width: number; y?: (v: number) => number }) {
+export function FadingTrail({ lines, color, width, y = (v) => v, edge }: { lines: XY[][]; color: string; width: number; y?: (v: number) => number; edge?: string }) {
   const all = lines.reduce((n, l) => n + l.length, 0), mid = (a: XY, b: XY): XY => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], at = ([a, b]: XY) => `${a.toFixed(2)} ${y(b).toFixed(2)}`;
-  let k = 0;
-  return (
-    <g fill="none" pointerEvents="none" style={{ stroke: color }}>
-      {lines.map((l) => l.map((p, i) => {
-        const age = ++k / all;
-        return <path key={k} d={`M${at(i ? mid(l[i - 1], p) : p)}Q${at(p)} ${at(i < l.length - 1 ? mid(p, l[i + 1]) : p)}`} strokeOpacity={0.9 * age ** 1.5} strokeWidth={width * (0.35 + 0.65 * age)} />;
-      }))}
-    </g>
-  );
+  // 有 edge：先畫一條比較粗的外框線，裡面才是 color（v3.5 控球那隊的顏色，外框照舊用重要顏色）
+  const draw = (stroke: string, wide: number) => {
+    let k = 0;
+    return (
+      <g fill="none" style={{ stroke }}>
+        {lines.map((l) => l.map((p, i) => {
+          const age = ++k / all;
+          return <path key={k} d={`M${at(i ? mid(l[i - 1], p) : p)}Q${at(p)} ${at(i < l.length - 1 ? mid(p, l[i + 1]) : p)}`} strokeOpacity={0.9 * age ** 1.5} strokeWidth={wide * (0.35 + 0.65 * age)} />;
+        }))}
+      </g>
+    );
+  };
+  return <g pointerEvents="none">{edge && draw(edge, width * 1.9)}{draw(color, width)}</g>;
 }
 
 /** 球場的框：給校正的小圖和即時圖共用。 */
@@ -63,9 +67,11 @@ function shorten([ax, ay]: XY, [bx, by]: XY, cut = 2.8): [XY, XY] | null {
   return [[ax + x, ay + y], [bx - x, by - y]];
 }
 
-export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, run = [], passes, paints, soft = false, grid = false, sky, owner, fight, pulled, spotlight = [] }: {
+export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ball, trail, run = [], passes, paints, soft = false, grid = false, sky, owner, fight, pulled, spotlight = [], trailColor }: {
   size: Size; dots: Dot[]; labelOf: (d: Dot) => string; isNamed: (no: number) => boolean; selected: number | null; onSelect: (no: number | null) => void;
   ball: BallAt | null; trail: XY[][]; passes: PassLine[]; paints: Paints;
+  /** v3.5 球的軌跡用控球那隊的顏色（外框線照舊） */
+  trailColor?: string;
   /** 點選的那個人剛剛跑過的路線 */
   run?: XY[][];
   /** 登入、選球隊、首頁的動畫：傳球的箭頭用半透明的白色，球和軌跡也是白的（影片分析的球用重要顏色） */
@@ -104,7 +110,7 @@ export function LivePitch({ size, dots, labelOf, isNamed, selected, onSelect, ba
             </g>
           );
         })}
-        <FadingTrail lines={trail} color={mark} width={0.8} y={y} />
+        <FadingTrail lines={trail} color={trailColor ?? mark} edge={trailColor && mark} width={0.8} y={y} />
         {star && run.map((t, i) => <g key={`run${i}`}><path d={curvePath(t, y)} stroke={DARK} strokeOpacity={0.6} strokeWidth={1.3} /><path d={curvePath(t, y)} stroke={paints[star.team === "other" && !star.assistant ? "unsure" : star.team].line} strokeWidth={0.8} /></g>)}
       </g>
       {fight && (

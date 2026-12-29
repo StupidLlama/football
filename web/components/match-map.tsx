@@ -481,6 +481,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   const side = (no: number, t: number) => { const s = teamAt(no, t); return s === "other" || s === "referee" ? null : s; };
   const has = play && fit ? possession(play.touches, side, time, (t) => skipStops && !!stopAt(stops, t)) : null;
   const both = (our === "A" || our === "B" ? (["ours", "theirs"] as const) : (["A", "B"] as const)).map((s) => ({ s, secs: has?.secs.get(s) ?? 0 })), held2 = both[0].secs + both[1].secs;
+  const trailColor = has?.now ? paints[has.now as keyof typeof paints]?.fill : undefined;
   const latest = sofar.at(-1), flash = latest && time - latest.t < 2 ? `${teamWord(latest.team)}${latest.kind === "pass" ? "傳球" : latest.kind === "lost" ? "丟球" : "射門"}` : "";
   const passes: PassLine[] = passesOn && !paused ? touches.slice(1).flatMap((b, i) => {
     const a = touches[i];
@@ -917,7 +918,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
                   </g>
                 ))}
                 {lens && <circle cx={aim.u * 1000} cy={aim.v * H} r={12} fill="none" stroke="#FFFFFF" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
-                <FadingTrail lines={onFilm} color="var(--acc)" width={3} y={(v) => (v * H) / 1000} />
+                <FadingTrail lines={onFilm} color={trailColor ?? "var(--acc)"} edge={trailColor && "var(--acc)"} width={3} y={(v) => (v * H) / 1000} />
                 {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={2} strokeDasharray={ball.how !== "seen" ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />}
               </svg>,
               <>
@@ -958,7 +959,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
           {heat && fit && spots && <div className="live-map"><HeatMap side={beside} paints={paints} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
           {!heat && <div className="live-map">
             {fit && <div className="map-face" onClick={(e) => { if (!(e.target as Element).closest(".live-dot")) setStack([]); }}><LivePitch size={size} dots={ghosts.length ? [...fan.dots, ...ghosts] : fan.dots} spotlight={showing?.nos} pulled={fan.pulled} fight={shown.ring} labelOf={(d) => labelOf(d, tight.has(d.no))} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={pick}
-                               ball={ball} trail={trail} run={ran} passes={passes} paints={paints} grid={grid} sky={sky} owner={owner && { no: owner.no, sure: hold !== null, front }} />
+                               ball={ball} trail={trail} trailColor={trailColor} run={ran} passes={passes} paints={paints} grid={grid} sky={sky} owner={owner && { no: owner.no, sure: hold !== null, front }} />
               <ScoreBug label="影片時間" left={<><i style={{ background: paints.ours.fill }} />{known ? "我們" : "A 隊"}</>} middle="vs" right={<><i style={{ background: paints.theirs.fill }} />{known ? "對手" : "B 隊"}</>} clock={clock(time)} />
               {stop && <span className="map-stop" role="status">{STOP_TEXT[stop.why]}</span>}
               {(counted || held2 > 0) && <span className="map-count" role="status">
