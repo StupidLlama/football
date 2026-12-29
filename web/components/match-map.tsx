@@ -537,12 +537,13 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
   };
   /** 重播那幾秒（Evan 2026-12-29：按了才播，不自動）。 */
   const rerun = useRef<[number, number] | null>(null);
-  const [marked, setMarked] = useState<{ nos: number[]; from: number; to: number } | null>(null);      // 重播時用重要顏色框住在說誰（人擠在一起才分得出來）
+  const [marked, setMarked] = useState<{ nos: number[]; from: number; to: number; last: Dot[] } | null>(null);      // 重播時標出在說誰：球場圖和影片都亮起來（Evan：編號看不出是誰）
   const replay = (no: number, t: number, other?: number) => {
     const from = Math.max(0, t - 3);
     showAt(no, from);
     rerun.current = [from, t + 2];
-    setMarked({ nos: other === undefined ? [no] : [no, other], from, to: t + 2 });
+    const nos = other === undefined ? [no] : [no, other];
+    setMarked({ nos, from, to: t + 2, last: dotsNow(Math.max(0, t - 0.05)).filter((d) => nos.includes(d.no)) });      // 跟丟以後停在他最後的地方
     void video.current?.play().catch(() => setProblem("這個瀏覽器播不了這支影片"));
   };
   useEffect(() => {
@@ -564,8 +565,10 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
     const x = lostList[next];
     shownLost.current = next;
     replay(x.no, x.t);
-    say(`第 ${next + 1} 個：${clock(x.t)} 跟丟編號 ${x.no}`);
+    say(`第 ${next + 1} 個：${clock(x.t)} 跟丟的是亮起來的那個人`);
   };
+  const showing = marked && time >= marked.from - 1 && time <= marked.to + 1 ? marked : null;
+  const ghosts = showing ? showing.last.filter((g) => !dots.some((d) => d.no === g.no)).map((g) => ({ ...g, unseen: true })) : [];
   const lookAt = (x: Unsure) => { showAt(x.no, x.t); setNaming(x.how === "two"); setAlertId(x.id); onAsk(x.how === "ask" ? x.id : null); };
   const seen = useRef(look);
   useEffect(() => {      // 下面的清單按「到影片上看」
@@ -874,7 +877,13 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
                     {(d.no === selected || d.keeper || d.assistant || d.team === "referee") && <text className="num" y={-d.h * H - 4} textAnchor="middle" fontSize={16 / Math.sqrt(wide)} fill="#FFFFFF" stroke="#0A0B0D" strokeWidth="3" paintOrder="stroke">{labelOf(d)}</text>}
                   </g>
                 ))}
-                {marked && time >= marked.from - 1 && time <= marked.to + 1 && dots.filter((d) => marked.nos.includes(d.no)).map(outline)}
+                {showing && dots.filter((d) => showing.nos.includes(d.no)).map(outline)}
+                {ghosts.map((g) => (
+                  <g key={g.no}>
+                    <path d={around(g)} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={3} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+                    <text x={g.u * 1000} y={(g.v - g.h) * H - 8} textAnchor="middle" fontSize={16 / Math.sqrt(wide)} style={{ fill: "var(--acc)" }} stroke="#0A0B0D" strokeWidth="3" paintOrder="stroke">跟丟在這裡</text>
+                  </g>
+                ))}
                 {lens && <circle cx={aim.u * 1000} cy={aim.v * H} r={12} fill="none" stroke="#FFFFFF" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
                 <FadingTrail lines={onFilm} color="var(--acc)" width={3} y={(v) => (v * H) / 1000} />
                 {tags && ball?.px && <circle cx={ball.px.u * 1000} cy={ball.px.v * H} r={7} fill="none" style={{ stroke: "var(--acc)" }} strokeWidth={2} strokeDasharray={ball.how !== "seen" ? "4 3" : undefined} vectorEffect="non-scaling-stroke" />}
@@ -915,7 +924,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, ask, on
           <Divider value={film} range={SPLIT} onChange={resize} />
           {heat && fit && spots && <div className="live-map"><HeatMap side={beside} paints={paints} size={size} spots={spots} our={our} people={people} selected={selected} time={time} length={length} /></div>}
           {!heat && <div className="live-map">
-            {fit && <div className="map-face" onClick={(e) => { if (!(e.target as Element).closest(".live-dot")) setStack([]); }}><LivePitch size={size} dots={fan.dots} pulled={fan.pulled} fight={shown.ring} labelOf={(d) => labelOf(d, tight.has(d.no))} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={pick}
+            {fit && <div className="map-face" onClick={(e) => { if (!(e.target as Element).closest(".live-dot")) setStack([]); }}><LivePitch size={size} dots={ghosts.length ? [...fan.dots, ...ghosts] : fan.dots} spot={showing?.nos} pulled={fan.pulled} fight={shown.ring} labelOf={(d) => labelOf(d, tight.has(d.no))} isNamed={(no) => playerOf(no) !== null} selected={selected} onSelect={pick}
                                ball={ball} trail={trail} run={ran} passes={passes} paints={paints} grid={grid} sky={sky} owner={owner && { no: owner.no, sure: hold !== null, front }} />
               <ScoreBug label="影片時間" left={<><i style={{ background: paints.ours.fill }} />{known ? "我們" : "A 隊"}</>} middle="vs" right={<><i style={{ background: paints.theirs.fill }} />{known ? "對手" : "B 隊"}</>} clock={clock(time)} />
               {stop && <span className="map-stop" role="status">{STOP_TEXT[stop.why]}</span>}
