@@ -40,6 +40,7 @@ const NEAR_FOOT = 1;      // 碰球的地方離他的腳平常差幾公尺
 const CLEARLY = 12;       // 拋物線要比地滾球好這麼多才算飛起來（卡方差）
 const SURE = 1.5;         // 高度可能差超過這麼多公尺 → 不猜，當作在地上
 const HIGHEST = 30, FASTEST = 38;
+const LOST = 0.5, LOFTY = 3, ASIDE = 4;    // 高球飛到一半不見超過 LOST 秒、又飛得比 LOFTY 高：頭尾知道了就用時間接，左右可以偏到 ASIDE 公尺（平常 1；全景拼接的鏡頭在兩端偏很多）
 const SLOW = 0.2;         // 空氣讓球每秒慢下來多少（一秒慢兩成左右）
 const OUTSIDE = 12;       // 整段都在場外這麼遠（公尺）→ 不是比賽的球（鳥、遠處的車）
 const ALONE = 2;          // 頭尾都沒有人碰、又在場外這麼遠（公尺）→ 不是比賽的球（場邊的備用球、樹、看台）
@@ -142,7 +143,7 @@ function fit(eye: Eye, spots: Spot[], start: Anchor | null, end: Anchor | null, 
 
 /** 高球（Evan 2026-12-29：空中沒有東西擋，踢出去就等它落地）：頭尾都在地上，或在某個人身上（凌空踢、胸口停球），位置是準的，中間照拋物線飛。
  *  只剩「最高幾公尺」要算；每一格的視線都要對得上，飛的時間也要跟高度合得起來（地滾球算出來不會高），不然就不是。 */
-type Arc = { pos: (t: number) => V3; top: number; miss: number };
+type Arc = { pos: (t: number) => V3; top: number; miss: number; side: number };
 function arcOf(cam: Camera, eye: Eye, spots: Spot[], A: V3, B: V3, lob = true): Arc | null {      // lob = false：兩個高球中間彈一下，矮、時間短
   const first = spots[0], last = spots[spots.length - 1], T = last.t - first.t, C = eye.at, inside = (p: V3) => p[0] > -3 && p[0] < cam.size.length + 3 && p[1] > -3 && p[1] < cam.size.width + 3;
   if (spots.length < 6 || T < (lob ? 0.7 : 0.4) || T > 5 || !inside(A) || !inside(B) || Math.hypot(B[0] - A[0], B[1] - A[1]) > FASTEST * T) return null;
@@ -157,8 +158,9 @@ function arcOf(cam: Camera, eye: Eye, spots: Spot[], A: V3, B: V3, lob = true): 
   const top = seen.reduce((n, p) => n + p.z * p.k, 0) / seen.reduce((n, p) => n + p.k * p.k, 0);
   const off = Math.sqrt(seen.reduce((n, p) => n + (p.z - top * p.k) ** 2, 0) / seen.length) / top, free = (G * T * T) / 8;
   side = Math.sqrt(side / spots.length);
-  if (!(top > (lob ? 1 : 0.3)) || top < 0.55 * free || top > 1.25 * free || off > (lob ? 0.2 : 0.4) || side > 1) return null;      // 往後轉的球會飄，實際比 free 低一些
-  return { pos: (t) => { const s = t - first.t, at = along(s); return [at[0], at[1], Math.max(RADIUS, chord(s) + top * rise(s))]; }, top: Math.max(...seen.map((p) => p.k * top + chord(0) * (1 - p.k))), miss: off + side / 5 - 0.1 * T };
+  const lost = lob && top > LOFTY && spots.some((p, i) => i > 0 && p.t - spots[i - 1].t > LOST);      // Evan 2026-12-29：用起腳、落點和時間，不要用猜的方向
+  if (!(top > (lob ? 1 : 0.3)) || top < 0.55 * free || top > 1.25 * free || off > (lob ? 0.2 : 0.4) || side > (lost ? ASIDE : 1)) return null;      // 往後轉的球會飄，實際比 free 低一些
+  return { pos: (t) => { const s = t - first.t, at = along(s); return [at[0], at[1], Math.max(RADIUS, chord(s) + top * rise(s))]; }, top: Math.max(...seen.map((p) => p.k * top + chord(0) * (1 - p.k))), miss: off + side / 5 - 0.1 * T, side };
 }
 
 // ---------- 整場 ----------
@@ -269,10 +271,11 @@ export function readBall(paths: Path[], cam: Camera, tracks: VideoTrack[], skip:
       if (b <= a || spots[b].t - spots[a].t > 5) continue;
       const part = spots.slice(a, b + 1);
       if (part.some((s, i) => i && s.t - part[i - 1].t > SKY)) continue;
+      const free = fit(eye, part, null, null, true), flies = free !== null && free.chi < 2.5 * part.length;      // 光看軌跡就是一條拋物線：不用放寬
       const roll = tips(a).length + tips(b).length > 2 ? fit(eye, part, null, null, false) : null, plain = roll !== null && roll.chi < 2.5 * part.length;      // 貼著地滾就解釋得通：不要因為旁邊剛好有人，就當成從他身上飛出來
       for (const A of tips(a)) for (const B of tips(b)) {
         if (plain && A[2] + B[2] > 0) continue;
-        const arc = arcOf(cam, eye, part, A, B); if (arc) found.push({ ...arc, miss: arc.miss - 0.1 * Number(A[2] > 0) + 0.05 * Number(B[2] > 0), from: a, end: b, A, B });      // 球不會自己飛起來：開頭有人就從他身上飛；落下來多半是落地
+        const arc = arcOf(cam, eye, part, A, B); if (arc && !(arc.side > 1 && flies)) found.push({ ...arc, miss: arc.miss - 0.1 * Number(A[2] > 0) + 0.05 * Number(B[2] > 0), from: a, end: b, A, B });      // 球不會自己飛起來：開頭有人就從他身上飛；落下來多半是落地
       }
     }
     for (const f of found.sort((a, b) => a.miss - b.miss)) if ([...arcs].every(([from, x]) => f.end <= from || f.from >= x.end)) arcs.set(f.from, f);

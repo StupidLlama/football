@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type BallPlay, suggestEvents } from "../lib/ball.ts";
-import { dropFurniture, lostSpots } from "../lib/livemap.ts";
+import { type BallPlay, readBall, suggestEvents } from "../lib/ball.ts";
+import { dropFurniture, lostSpots, PathReader } from "../lib/livemap.ts";
+import { calibrate } from "../lib/pitch.ts";
 import { outlineOf } from "../lib/silhouette.ts";
 import { differentShirts } from "../lib/shirt.ts";
 
@@ -64,4 +66,11 @@ test("柱子：同一個小點、很久、很多編號 → 丟掉；走來走去
   };
   const got = dropFurniture([path(1, 0), path(2, 30), path(3, 60), path(4, 90), path(5, 0, true)]);
   assert.deepEqual(got.map((p) => p.no), [5]);
+});
+
+test("高球飛到一半不見：從起腳直接接到下一個人，不照後半段亂猜（132831 開頭）", () => {
+  const f = JSON.parse(readFileSync(new URL("./fixtures/ball_high_lost.json", import.meta.url), "utf8"));
+  const r = new PathReader(); r.push(f.csv);
+  const high = readBall(r.done(), calibrate(f.points, 3840 / 1504)!.camera, [], () => false).flights.find((x) => x.top > 5)!;
+  assert.ok(high.from < 1.6 && Math.abs(high.to - 4.32) < 0.2, `${high.from}-${high.to}`);
 });
