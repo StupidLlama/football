@@ -124,15 +124,14 @@ def load_ball(path: Path = SETTINGS_PATH) -> tuple[bool, BallRules, dict]:
     raw = dict(_read(path).get("ball", {}))
     seeing = {k: raw.pop(k) for k in ("every_s", "conf", "brighter") if k in raw}
     raw.pop("net", None)                                   # 自己訓練的模型：load_ball_net
-    sure = float(raw.pop("net_conf", 0.2))
-    raw["sure"] = sure if float(raw.pop("net_faint", 0)) > 0 else 0.0      # 有放寬才需要分「有把握」和「沒把握」
+    raw.pop("net_conf", None)
     return bool(raw.pop("on", False)), BallRules(**raw), seeing
 
 
 def load_ball_net(path: Path = SETTINGS_PATH) -> tuple[str, float]:
-    """[ball] net：自己訓練的找球模型放在哪（空的 = 不用）、信心門檻（net_faint > 0 就放寬到那裡，沒把握的點只拿來補人堆裡的球）。"""
+    """[ball] net：自己訓練的找球模型放在哪（空的 = 不用）、信心門檻。"""
     raw = _read(path).get("ball", {})
-    return str(raw.get("net", "")), float(raw.get("net_faint", 0) or raw.get("net_conf", 0.2))
+    return str(raw.get("net", "")), float(raw.get("net_conf", 0.2))
 
 
 def load_roles(path: Path = SETTINGS_PATH) -> RoleRules:

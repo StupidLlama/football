@@ -80,34 +80,21 @@ def test_eyes_see_a_small_white_dot_that_moves():
     assert len(spots) == 11 and all(abs(s.x * 2048 - (200 + 30 * round(s.t * 10))) < 2 and abs(s.y * 540 - 300) < 2 for s in spots)
 
 
-# ---------- v3.4 人堆裡再找一次（第 7 步） ----------
-
+# ---------- v3.4 兩頭追（第 7 步） ----------
 def _net(t, x, y, conf):
     return Spot(round(t, 2), x, y, 0.0, 0.0, conf)            # 自己訓練的模型：只有位置，沒有大小
 
 
-def _crowd(faint_conf=0.05, keep=1):
-    """球飛 1.2 秒 → 在人堆裡 1.6 秒，模型沒什麼把握 → 再飛出去。"""
-    line = [(0.2 + 0.1 * i / 50, 0.6) for i in range(51)]
-    sure = [_net(1 + i * STEP, *line[i], 0.6) for i in range(15)] + [_net(1 + i * STEP, *line[i], 0.6) for i in range(35, 51)]
-    return sure, [_net(1 + i * STEP, *line[i], faint_conf) for i in range(15, 35, keep)]
+def test_the_lost_ball_is_chased_from_both_ends():
+    """球飛 → 人堆裡忽有忽無、太零星接不成一段 → 再飛出去。中間的點從兩頭都追得到；旁邊的襪子不碰。"""
+    at = lambda i: _net(1 + i * STEP, 0.2 + 0.002 * i, 0.6, 0.6)  # noqa: E731
+    ends = [at(i) for i in range(15)] + [at(i) for i in range(35, 51)]
+    middle = [at(i) for i in (17, 19, 31, 33)]
+    sock = [_net(1 + i * STEP, 0.7, 0.4, 0.5) for i in (18, 24, 30)]
+    off, on = (find_ball(ends + middle + sock, _people(6), ASPECT, BallRules(chase=c)) for c in (0.0, 0.1))
+    times = [d.t for d in on]
+    assert {s.t for s in middle} <= set(times) and len(on) >= len(off)
+    assert all(d.x < 0.35 for d in on) and times == sorted(set(times))
+    kept = {d.t for d in find_ball(ends + middle, _people(6), ASPECT, BallRules(chase=0.7))}
+    assert kept == {d.t for d in find_ball(ends + middle, _people(6), ASPECT)}       # 信心不夠的點不用
 
-
-def test_the_ball_in_a_crowd_is_filled_only_when_the_path_connects():
-    sure, faint = _crowd()
-    noise = [_net(1 + i * STEP, 0.7, 0.4, 0.09) for i in range(15, 35)]          # 遠處更亮的襪子：來不及跑過去再跑回來
-    rules = BallRules(sure=0.1)
-    out = find_ball(sure + faint + noise, _people(6), ASPECT, rules)
-    assert len(out) >= len(sure) + 0.9 * len(faint) and all(d.x < 0.35 for d in out)
-    assert len(find_ball(sure + noise, _people(6), ASPECT, rules)) == len(sure)
-    few = [s for i, s in enumerate(faint) if i % 5 == 0]                         # 只有零星幾格：湊不出一條路，就說看不到
-    assert len(find_ball(sure + few + noise, _people(6), ASPECT, rules)) == len(sure)
-
-
-def test_faint_marks_never_make_a_ball_on_their_own():
-    _, faint = _crowd()
-    assert find_ball(faint, _people(6), ASPECT, BallRules(sure=0.1)) == []
-
-
-def test_faint_search_is_off_until_measured():
-    assert load_ball()[1].sure == 0.0

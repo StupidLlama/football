@@ -9,12 +9,12 @@
 4. 每一段打分數：YOLO 認過幾次、是不是比人跑得快、是不是在人的框裡面跟著人動。
 5. 從頭到尾都沒動過的一段，前後要接著「會動的球」才算（要發的自由球、停下來的球）；不然就是草地上的亮點。
 6. 一次只有一顆球：挑出時間不重疊、前後接得上、總分最高的那一串。
-7. v3.4 人堆裡再找一次：球不見的那幾秒，頭尾在哪裡已經知道了，就只看「來得及從頭走到尾」的地方，
-   模型沒什麼把握的點也拿來用；湊得出一條連得起來的路才算，湊不出來就照舊說看不到。
+7. v3.4 兩頭追（Evan 的點子）：球不見的那幾秒，從不見的地方往後、從再出現的地方往回，一格一格只看上一格附近，
+   前面太短、太零星而沒被挑到的點就用得上；追不到就停，照舊說看不到。
 
 長度的單位都用「那個位置的人有多高」，遠近不同的球才能用同一套門檻。門檻在 config/settings.toml 的 [ball]。
 """
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from math import hypot
@@ -48,9 +48,7 @@ class BallRules:
     min_score: float = 3.0       # 一段球要這麼多分才算（接在上一段後面的不用）
     join_s: float = 1.2          # 跟上一段隔幾秒以內算「接著」
     still: float = 0.5           # 整段都在幾個人高的範圍裡 = 沒動過
-    sure: float = 0.0            # 自己訓練的模型：信心低於這個的點只在第 7 步用（0 = 沒有第 7 步）
-    fill_s: float = 4.0          # 球不見幾秒以內才去補
-    fill_share: float = 0.5      # 中間至少幾成的格子都有點接得起來，才算找到
+    chase: float = 0.0           # 第 7 步只用信心這麼高的點（0 = 沒有第 7 步）
 
 
 @dataclass
@@ -85,11 +83,6 @@ def find_ball(spots: list[Spot], people: list[Detection], aspect: float, rules: 
     def tall(y: float) -> float:
         return max(0.02, slope * y + base)
 
-    faint = [s for s in spots if not s.w and s.conf < rules.sure]
-    every = sorted({s.t for s in spots})
-    if faint:
-        spots = [s for s in spots if s.w or s.conf >= rules.sure]
-
     by_t: dict[float, list[Spot]] = defaultdict(list)
     for s in spots:
         d, w = tall(s.y) * rules.size, s.w * aspect
@@ -116,8 +109,8 @@ def find_ball(spots: list[Spot], people: list[Detection], aspect: float, rules: 
     for r in runs:
         r.score = _score(r, boxes, aspect, tall, rules)
     best = _chain(_moved([r for r in runs if r.score > 0], aspect, tall, rules), aspect, tall, rules)
-    if faint:
-        best = _fill(best, faint, every, aspect, tall, rules)
+    if rules.chase:
+        _chase(best, frames, times, aspect, tall, rules)
     return [Detection(s.t, i + 1, BALL, round(s.x, 5), round(s.y, 5), round(s.w, 5), round(s.h, 5), round(s.conf, 3))
             for i, r in enumerate(best) for s in r.spots]
 
@@ -283,43 +276,32 @@ def _chain(runs: list[Run], aspect: float, tall, rules: BallRules) -> list[Run]:
     return out[::-1]
 
 
-def _fill(runs: list[Run], faint: list[Spot], times: list[float], aspect: float, tall, rules: BallRules) -> list[Run]:
-    """第 7 步：每兩段球中間，用沒把握的點找一條從頭走到尾的路（動態規劃：點越有把握越好，跳太遠、漏太多格要扣分）。"""
-    faint = sorted(faint, key=lambda s: s.t)
-    when = [s.t for s in faint]
-    out: list[Run] = []
+def _chase(runs: list[Run], frames: list[list[Spot]], times: list[float], aspect: float, tall, rules: BallRules) -> None:
+    """第 7 步：每兩段球中間，從前面往後追、從後面往回追，在兩邊說一樣的地方接起來；一直對不上就各留還沒碰到對方的那一截。"""
     for a, b in zip(runs, runs[1:]):
-        out.append(a)
-        first, last = a.spots[-1], b.spots[0]
-        if not rules.miss_s < last.t - first.t <= rules.fill_s:
-            continue
-        want = bisect_left(times, last.t) - bisect_left(times, first.t) - 1
-        found = _path(first, last, faint[bisect_left(when, first.t + 1e-6):bisect_left(when, last.t)], aspect, tall, rules)
-        if len(found) >= max(3, rules.fill_share * want):
-            d = [tall(s.y) * rules.size for s in found]
-            out.append(Run([replace(s, w=k / aspect, h=k) for s, k in zip(found, d)]))
-    return out + runs[-1:]
+        lo, hi = bisect_right(times, a.spots[-1].t), bisect_left(times, b.spots[0].t)
+        gap = [(times[i], [s for s in frames[i] if s.conf >= rules.chase]) for i in range(lo, hi)]
+        ahead = _creep(a.spots[-4:], gap, aspect, tall, rules)
+        back = _creep(b.spots[3::-1], gap[::-1], aspect, tall, rules)
+        meet = next((t for t, s in ahead.items() if t in back and hypot((s.x - back[t].x) * aspect, s.y - back[t].y) <= 0.25 * tall(s.y)), None)
+        until, since = (meet, meet) if meet is not None else (min(back, default=b.spots[0].t) - 1e-6, max(ahead, default=a.spots[-1].t))
+        a.spots += [s for t, s in ahead.items() if t <= until]
+        b.spots[:0] = [back[t] for t in reversed(back) if t > since]
 
 
-def _path(first: Spot, last: Spot, middle: list[Spot], aspect: float, tall, rules: BallRules) -> list[Spot]:
-    def steps(p: Spot, q: Spot) -> float:                # 走過去要跑多快（1 = 球最快的速度）
-        far = hypot((q.x - p.x) * aspect, q.y - p.y) / tall((p.y + q.y) / 2)
-        return max(0.0, far - 0.15) / (rules.fastest * (q.t - p.t))
-
-    nodes = [first, *(s for s in middle if steps(first, s) <= 1 and steps(s, last) <= 1), last]
-    total, back = [0.0] + [float("-inf")] * (len(nodes) - 1), [-1] * len(nodes)
-    for j in range(1, len(nodes)):
-        for i in range(j - 1, -1, -1):
-            gap = nodes[j].t - nodes[i].t
-            if gap > 3 * rules.miss_s:
-                break
-            if gap <= 0 or total[i] == float("-inf") or (fast := steps(nodes[i], nodes[j])) > 1:
-                continue
-            value = total[i] + 0.3 + 3 * min(1.0, nodes[j].conf) - 2 * fast - max(0.0, gap - 0.1)
-            if value > total[j]:
-                total[j], back[j] = value, i
-    out, k = [], back[-1]
-    while k > 0:
-        out.append(nodes[k])
-        k = back[k]
-    return out[::-1]
+def _creep(known: list[Spot], gap: list[tuple[float, list[Spot]]], aspect: float, tall, rules: BallRules) -> dict[float, Spot]:
+    """照剛剛的速度猜球下一格在哪，只看那附近；超過 miss_s 找不到就停。gap 倒過來給就是往回追。"""
+    trail, found = list(known), {}
+    for t, spots in gap:
+        p, q = trail[-4:][0], trail[-1]
+        wait = abs(t - q.t)
+        if wait > rules.miss_s:
+            break
+        k = (t - q.t) / (q.t - p.t) if p.t != q.t and abs(q.t - p.t) < 0.6 else 0.0
+        x, y, room = q.x + (q.x - p.x) * k, q.y + (q.y - p.y) * k, (0.2 + 1.9 * wait) * tall(q.y)
+        _, near = min(((hypot((s.x - x) * aspect, s.y - y) / room - 2 * s.conf, i) for i, s in enumerate(spots)
+                         if hypot((s.x - x) * aspect, s.y - y) <= room), default=(0.0, None))
+        if near is not None:
+            found[t] = spots[near]
+            trail.append(spots[near])
+    return found
