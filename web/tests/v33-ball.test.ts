@@ -129,6 +129,6 @@ test("有人碰一下、球換方向，那幾格沒看到：沿著兩條線走�
   const parts = [ball(1, 1, 1.96, come), ball(2, 2.6, 3.6, leave)];
   const play = readBall([kid, ...parts], cam, T, no), mid = ballAt(play, 2.25, () => null)!;
   assert.ok(Math.hypot(mid.at[0] - 50, mid.at[1] - 30) < 0.8, String(mid.at));
-  assert.ok(mid.how === "guess" && mid.px);
+  assert.equal(mid.how, "guess");
   assert.equal(readBall([far, ...parts], cam, T, no).bends!.length, 0);
 });

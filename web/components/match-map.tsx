@@ -7,7 +7,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, ty
 import { flushSync } from "react-dom";
 import { ballSpots, packed, scrumNow, spread, steadyScrum } from "@/lib/scrum";
 import { assignVideoTracks, collectResult, getVideoTracks, moveVideoTracks, splitVideoTrack } from "@/lib/api";
-import { ballAt, holdAt, lastTouches, readBall } from "@/lib/ball";
+import { ballAt, type BallAt, holdAt, lastTouches, readBall } from "@/lib/ball";
 import { spotAt, steady } from "@/lib/covered";
 import { findKeepers, keeperAt } from "@/lib/keeper";
 import { FORMATIONS } from "@/lib/config";
@@ -113,6 +113,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const small = useRef<number | null>(null);     // 按「球場圖放大」之前的大小
   const [heat, setHeat] = useState(false);           // 球場圖那一格：即時位置，還是熱區圖
   const [selected, setSelected] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);     // 播到還沒讀到的地方（從 Drive 播、網路太慢）
   const [tick, setTick] = useState(0);               // 影片畫面真的換好了（跳時間之後）：放大畫面要重畫
   const [skipped, setSkipped] = useState<Set<number>>(new Set());
   const [spotNames, setSpotNames] = useState(true);  // 圓圈裡寫位置（ST、CM…），還是號碼
@@ -245,7 +246,15 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
       id = rvfc ? el.requestVideoFrameCallback(tick) : requestAnimationFrame(tick);
     };
     id = rvfc ? el.requestVideoFrameCallback(tick) : requestAnimationFrame(tick);
-    return () => { on = false; if (rvfc) el.cancelVideoFrameCallback(id); else cancelAnimationFrame(id); };
+    // 有的電腦播 4K 時解碼會自己停住（下一段明明已經讀到了）：3 秒沒前進就往前跳一格，讓它重新開始（Evan 2026-12-29：卡在 0:09）
+    let at = -1, still = 0;
+    const nudge = setInterval(() => {
+      const now = el.currentTime, ready = Array.from({ length: el.buffered.length }, (_, i) => i).some((i) => el.buffered.start(i) <= now && el.buffered.end(i) > now + 1);
+      still = now === at && ready && !el.paused ? still + 1 : 0;
+      at = now;
+      if (still >= 3) { still = 0; el.currentTime = now + 0.05; }
+    }, 1000);
+    return () => { on = false; clearInterval(nudge); if (rvfc) el.cancelVideoFrameCallback(id); else cancelAnimationFrame(id); };
   }, [playing, clip]);
 
   /** 剛打開、還沒跳過時間：第一格畫面在第幾秒 = 開頭的空白。校正和看圖切換時 <video> 會重建，量過就不再量。 */
@@ -425,7 +434,12 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
     }
     return null;
   }, [paths, tracks, fit]);
-  const ball = play ? ballAt(play, time, feet) : null;
+  /** 猜的球在影片上的哪裡：地上的才算得回去，畫面上的線才不會斷（Evan 2026-12-29）。 */
+  const onScreen = useCallback((b: BallAt | null) => {
+    const f = b && !b.px && b.z < 0.5 && fit ? toFrame(fit.camera, ...b.at) : null;
+    return f ? { u: f[0], v: f[1] } : b?.px;
+  }, [fit]);
+  const spot = play ? ballAt(play, time, feet) : null, ball = spot && (spot.how === "guess" || spot.how === "seen") ? { ...spot, px: onScreen(spot) } : spot;
   // 一群人在搶球：前後半秒看 5 次，有 2 次在才算。圈裡的人在圖上稍微推開，看得到每一個是誰
   const scrum = useMemo(() => steadyScrum(play && !paused ? [-2, -1, 0, 1, 2].map((k) => scrumNow(k ? dotsNow(time + k * 0.25) : dots, ballSpots(play, time + k * 0.25), size)) : []), [play, dotsNow, dots, time, size]);
   const shown = useMemo(() => spread(dots, scrum.nos, scrum.sure), [dots, scrum]);
@@ -436,7 +450,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
     if (!solid) return null;
     return play ? Array.from({ length: 16 }, (_, i) => ballAt(play, time - (15 - i) * 0.1, feet)).flatMap((b): [number, number, number][] => (b && b.z > 0.3 ? [[b.at[0], b.at[1], b.z]] : [])) : [];
   }, [solid, play, time, feet]);
-  const onFilm = useMemo(() => (play && tags ? recent(time, 1.5, 0.1, (t) => { const px = ballAt(play, t, feet)?.px; return px ? [px.u * 1000, px.v * 1000] : null; }).map((l) => smoothLine(l, 1)) : []), [play, tags, time, feet]);
+  const onFilm = useMemo(() => (play && tags ? recent(time, 1.5, 0.1, (t) => { const px = onScreen(ballAt(play, t, feet)); return px ? [px.u * 1000, px.v * 1000] : null; }).map((l) => smoothLine(l, 1)) : []), [play, tags, time, feet, onScreen]);
   // 點選的人剛剛 5 秒跑過的路線。位置跟圓圈用同一套（被擋住的時候走直線）
   const ran = useMemo(() => {
     if (selected === null || !live || !paths || !fit || !calm) return [];
@@ -572,11 +586,13 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
                el.playbackRate = speed;
              }}
              onError={() => (clip?.drive && !freshToken() ? setExpired(true) : setProblem("這個瀏覽器播不了這支影片，請用 H.264 的 mp4"))}
+             onWaiting={() => setLoading(true)} onPlaying={() => setLoading(false)} onCanPlay={() => setLoading(false)}
              onPlay={() => setPlaying(true)} onPause={(e) => { setPlaying(false); setTime(toResult(e.currentTarget.currentTime, gap.current)); }}
              onSeeked={(e) => { setTime(toResult(e.currentTarget.currentTime, gap.current)); setTick((n) => n + 1); }} onLoadedData={() => setTick((n) => n + 1)} onRateChange={(e) => setSpeed(e.currentTarget.playbackRate)} />
       {overlay}{cover}
     </div>
   );
+  const wait = loading && playing && <span className="map-stop" role="status">影片讀取中…</span>;
   const controls = (
     <PlayBar playing={playing} time={time} length={length} speed={speed} stops={skipStops ? stops : []} onToggle={toggle} onSeek={seek} onJump={jump}
              onSpeed={(x) => { if (video.current) video.current.playbackRate = x; }} />
@@ -771,6 +787,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
               </>,
               pans ? { width: `${wide * 100}%`, transform: `translateX(${(-view16 * (wide - 1) * 100) / wide}%)` } : undefined,
             )}
+            {wait}
             {pans && <div className="screen-bar">
               <input type="range" min={0} max={1} step={0.01} value={view16} aria-label="左右看" onChange={(e) => setPan(Number(e.target.value))} style={{ "--thumb": `${100 / wide}%` } as CSSProperties} />
               {pan !== null && <button type="button" className="btn btn-main btn-sm" onClick={() => setPan(null)}>跟著比賽</button>}
