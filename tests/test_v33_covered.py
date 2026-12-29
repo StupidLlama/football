@@ -19,7 +19,7 @@ def _box(t, x, foot, h=80.0):
 
 def test_covered_counts_only_people_standing_in_front():
     x, h = np.array([100.0, 108.0, 400.0]), np.array([80.0, 80.0, 80.0])
-    got = _covered(x, np.array([500.0, 520.0, 500.0]) - h, np.full(3, 32.0), h)
+    got = _covered(x, np.array([500.0, 520.0, 500.0]) - h, np.full(3, 32.0), h)[0]
     assert got[0] == pytest.approx(0.75 * 0.75) and got[1] == got[2] == 0      # 站在前面的人不算被擋住
 
 
