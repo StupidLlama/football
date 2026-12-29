@@ -13,6 +13,10 @@ export type Update = {
 
 export const UPDATES: Update[] = [
   {
+    version: "v3.4.1", date: "2026-12-29", title: "修好影片分析打不開", big: false,
+    items: ["有些影片的分析結果，影片分析頁會整頁打不開，修好了。"],
+  },
+  {
     version: "v3.4", date: "2026-12-29", title: "影片分析看得更清楚", big: true,
     items: [
       "左邊的選單收成一排圖示，碰到才滑出來，每一頁都變大。影片可以放大到整個視窗，畫面會自己跟著比賽左右移，也可以用拖的看別的地方；選項都收進選單，按了才打開。",
