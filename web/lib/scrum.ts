@@ -52,7 +52,7 @@ function push(men: Dot[], gap: number): void {
   }));
 }
 
-const STACKED = 3.6, FAN = 5.5;      // 圓圈直徑 4.4 公尺：比 STACKED 近就蓋住了，點不到下面的人；攤開到隔 FAN 公尺
+const STACKED = 4.4, FAN = 5.5;      // 圓圈直徑 4.4 公尺：碰到就算疊在一起（搶球圈剛出現時只推開到 3 點多公尺）；攤開到隔 FAN 公尺
 /** 跟這個人疊在一起的編號（包括他自己；一個疊一個都算）。 */
 export function stackOf(dots: Dot[], no: number): number[] {
   const group = dots.filter((d) => d.no === no);
