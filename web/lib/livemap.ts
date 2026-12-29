@@ -21,7 +21,11 @@ export function dropFurniture(paths: Path[]): Path[] {
   if (!still.length) return paths;
   return paths.flatMap((p) => {
     if (p.ball) return [p];
-    const keep = p.t.map((_, i) => i).filter((i) => !still.some(([u, v]) => Math.abs(p.u[i] - u) < 0.003 && Math.abs(p.v[i] - v) < 0.008));
+    const keep = p.t.map((_, i) => i).filter((i) => !still.some(([u, v]) => {
+      const du = Math.abs(p.u[i] - u), dv = Math.abs(p.v[i] - v);
+      // 緊貼著的全丟；稍微旁邊（柱子連旁邊的人框在一起，132831）只丟沒把握的
+      return (du < 0.003 && dv < 0.008) || (du < 0.01 && dv < 0.02 && (p.conf?.[i] ?? 1) < 0.5);
+    }));
     if (keep.length === p.t.length) return [p];
     const pick = <T,>(a: T[]) => keep.map((i) => a[i]);
     return keep.length ? [{ ...p, t: pick(p.t), u: pick(p.u), v: pick(p.v), h: pick(p.h), shirt: pick(p.shirt), ...(p.num && { num: pick(p.num) }), ...(p.conf && { conf: pick(p.conf) }) }] : [];
