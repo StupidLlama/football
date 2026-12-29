@@ -1,11 +1,14 @@
 "use client";
 // v3.2 場地校正：在影片畫面上點場地的角、中線、禁區角。點滿 6 個就把球場線畫回畫面上，疊得準不準一眼看得出來。
-import { useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { findPitchGently, MAYBE, SURE } from "@/lib/find-pitch";
 import { FULL_SIZE, LANDMARKS, MIN_CLICKS, pitchLines, toFrame, type Click, type Fit, type Size, type XY } from "@/lib/pitch";
 import { PitchBase } from "./live-pitch";
 
 const ZOOM = 170;     // 放大鏡幾個 CSS 像素
 const PEEK = 0.022;   // 放大鏡看畫面寬度的幾成
+
+const LOOK = 2048;     // 自動找線時把畫面縮到幾個像素寬
 
 const nameOf = (id: string) => LANDMARKS.find((l) => l.id === id)?.name ?? id;
 
@@ -40,6 +43,35 @@ export function PitchPoints({ video, aspect, clicks, setClicks, size, setSize, f
   const open = LANDMARKS.filter((l) => !done.has(l.id) && !skipped.has(l.id));
   const now = chosen ?? open.find((l) => l.main)?.id ?? null;
   const H = 1000 / aspect;
+  // ---- 自動找場地線（v3.4）：第一次打開、還沒點過任何點就自己找；畫面只在這台裝置上算 ----
+  const [auto, setAuto] = useState<"idle" | "busy" | "sure" | "maybe" | "none">("idle");
+  const alive = useRef(true), given = useRef<Click[] | null>(null), latest = useRef({ clicks, setClicks });
+  latest.current = { clicks, setClicks };
+  const untouched = given.current !== null && given.current === clicks;      // 自動找的點還沒動過：點和線一定對得上，「差幾公尺」沒有意義
+  const search = async () => {
+    const el = video.current;
+    if (!el?.videoWidth) return;
+    setAuto("busy");
+    const width = Math.min(LOOK, el.videoWidth), height = Math.round((width * el.videoHeight) / el.videoWidth), c = document.createElement("canvas");
+    c.width = width; c.height = height;
+    try {
+      const pen = c.getContext("2d", { willReadFrequently: true })!;
+      pen.imageSmoothingQuality = "high";
+      pen.drawImage(el, 0, 0, width, height);
+      const had = latest.current.clicks, found = await findPitchGently({ data: pen.getImageData(0, 0, width, height).data, width, height }, size, () => !alive.current);
+      if (!alive.current) return;
+      if (!found || found.share < MAYBE) { setAuto("none"); return; }
+      if (latest.current.clicks === had) { const main = found.clicks.filter((k) => LANDMARKS.some((l) => l.id === k.id && l.main)); given.current = main; latest.current.setClicks(main); setSkipped(new Set()); setChosen(null); }      // 找的時候自己點了，就聽使用者的
+      setAuto(found.share >= SURE ? "sure" : "maybe");
+    } catch { if (alive.current) setAuto("none"); }
+  };
+  useEffect(() => {
+    alive.current = true;
+    const el = video.current, go = () => { if (latest.current.clicks.length === 0) void search(); };
+    if (el && el.readyState >= 2) go(); else el?.addEventListener("loadeddata", go, { once: true });
+    return () => { alive.current = false; el?.removeEventListener("loadeddata", go); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [video]);
 
   const where = (e: PointerEvent<HTMLDivElement>) => {
     const b = e.currentTarget.getBoundingClientRect();
@@ -83,6 +115,12 @@ export function PitchPoints({ video, aspect, clicks, setClicks, size, setSize, f
   return (
     <div className="stack" style={{ gap: 12 }}>
       <div>
+        {auto !== "idle" && (
+          <p style={{ margin: "0 0 6px", fontWeight: 600 }} role="status">
+            {auto === "busy" ? "正在自動找場地線，大約 10～20 秒…" : auto === "sure" ? "場地線找到了。看一下橘線有沒有疊在白線上，歪掉的點直接拖。"
+              : auto === "maybe" ? "找到了，但不太確定。請檢查橘線，把歪掉的點拖到白線上。" : "自動找不到場地線，請照下面的步驟自己點。"}
+          </p>
+        )}
         <p style={{ margin: 0, fontWeight: 600 }}>
           {now ? <>點影片上的：<span style={{ color: "var(--blue)" }}>{nameOf(now)}</span></> : "點完了。想更準可以在小球場圖上再選幾個點"}
         </p>
@@ -108,6 +146,7 @@ export function PitchPoints({ video, aspect, clicks, setClicks, size, setSize, f
       )}
 
       <div className="chips">
+        <button type="button" className="btn btn-line btn-sm" disabled={auto === "busy"} onClick={() => void search()}>{auto === "busy" ? "尋找中…" : "自動找場地線"}</button>
         {now && <button type="button" className="btn btn-line btn-sm" onClick={() => { setSkipped(new Set([...skipped, now])); setChosen(null); }}>看不到，跳過</button>}
         {clicks.length > 0 && <button type="button" className="btn btn-line btn-sm" onClick={() => drop(clicks[clicks.length - 1].id)}>重點上一個</button>}
         {clicks.length > 0 && <button type="button" className="btn btn-text btn-sm" onClick={() => { setClicks([]); setSkipped(new Set()); setChosen(null); }}>全部重來</button>}
@@ -133,7 +172,7 @@ export function PitchPoints({ video, aspect, clicks, setClicks, size, setSize, f
           <p style={{ margin: 0 }} role="status">
             {clicks.length < MIN_CLICKS ? <>點了 <span className="num">{clicks.length}</span> 個，再 <span className="num">{MIN_CLICKS - clicks.length}</span> 個就能算</>
               : !fit ? "這些點擠在一起或排成一直線，算不出來。多點幾個不同邊的"
-              : <>橘線應該疊在白線上。平均差 <span className="num">{fit.mean.toFixed(1)}</span> 公尺{fit.mean <= 1 ? "，很準" : fit.mean <= 2.5 ? "，可以用" : "，差太多了，檢查一下有沒有點錯"}</>}
+              : untouched ? "橘線應該疊在白線上。都對得上就可以按完成" : <>橘線應該疊在白線上。平均差 <span className="num">{fit.mean.toFixed(1)}</span> 公尺{fit.mean <= 1 ? "，很準" : fit.mean <= 2.5 ? "，可以用" : "，差太多了，檢查一下有沒有點錯"}</>}
           </p>
           {fit?.suspect && (
             <p style={{ margin: 0 }}>

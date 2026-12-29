@@ -31,3 +31,7 @@ def test_exam_videos_are_never_used_for_training(tmp_path):
     assert more(tmp_path) == ["a@750"] and more(tmp_path, exam=True) == ["b@750"]
     where, feet = notes(tmp_path, "a@750")
     assert len(where) == 750 and where[50] == [1, 2, 8] and where[0] is None and feet[50] == [[5, 6]]
+
+
+def test_ball_at_someones_feet():
+    assert train_ball.at_feet([100, 100, 10], [[130, 110]]) and not train_ball.at_feet([100, 100, 10], [[150, 100]]) and not train_ball.at_feet([100, 100, 10], [])

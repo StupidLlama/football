@@ -23,9 +23,9 @@ function picture(heat: Heat, color: [number, number, number]): string {
 
 export type Person = { id: string; label: string; numbers: number[] };
 
-export function HeatMap({ head, paints, size, spots, our, people, selected, time, length }: {
-  /** 即時位置／熱區圖的切換：放在說明那一欄最上面，球場圖才能緊貼著影片 */
-  head: ReactNode; paints: Paints; size: Size; spots: Spot[]; our: OurSide | null; people: Person[]; selected: number | null; time: number; length: number;
+export function HeatMap({ side: beside, paints, size, spots, our, people, selected, time, length }: {
+  /** 選項和說明放進球場圖旁邊的選單 */
+  side: (inside: ReactNode) => ReactNode; paints: Paints; size: Size; spots: Spot[]; our: OurSide | null; people: Person[]; selected: number | null; time: number; length: number;
 }) {
   const known = our === "A" || our === "B", mine = known ? our : "A", other = mine === "A" ? "B" : "A";
   const [who, setWho] = useState(selected === null ? "mine" : "number");
@@ -76,8 +76,7 @@ export function HeatMap({ head, paints, size, spots, our, people, selected, time
           <rect width={size.length} height={size.width} fill="transparent" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setSpot(null)} />
         </PitchBase>
       </div>
-      <div className="stack live-side" style={{ gap: 12 }}>
-        {head}
+      {beside(<>
         <label className="stack" style={{ gap: 4 }}>
           <span className="muted" style={{ fontSize: 13 }}>看誰</span>
           <select className="field" value={pickNumber || person || who === "other" ? who : "mine"} onChange={(e) => setWho(e.target.value)}>
@@ -120,7 +119,7 @@ export function HeatMap({ head, paints, size, spots, our, people, selected, time
           {sides === null && "這一段看不出兩隊往哪邊攻，所以不分前場、後場。"}{numbers && heat && `看得到他的時間加起來 ${clock(heat.seconds)}。`}
           {people.length === 0 && "把編號寫上名字，就能看每一位球員。"}
         </p>
-      </div>
+      </>)}
     </>
   );
 }

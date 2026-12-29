@@ -1,7 +1,7 @@
 // v3.3 球的高度、傳球線、守門員：用真的全景鏡頭（118577 的場地校正）模擬，知道答案。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ballAt, eyeOf, lastTouches, readBall } from "../lib/ball.ts";
+import { ballAt, eyeOf, holdAt, lastTouches, readBall } from "../lib/ball.ts";
 import { findKeepers, keeperAt } from "../lib/keeper.ts";
 import type { Path } from "../lib/livemap.ts";
 import { calibrate, LANDMARKS, FULL_SIZE, toFrame, type XY } from "../lib/pitch.ts";
@@ -70,6 +70,21 @@ test("高球：推算的最高點差不到 1.5 公尺，落點差不到 2 公尺
   assert.deepEqual([held.how, held.at], ["feet", [62, 40]]);
 });
 
+test("高球在空中不見：前後接成同一條拋物線；中間落地滾一段的、有人碰到的不接", () => {
+  const A = person(1, () => [30, 20], 6), B = person(2, () => [78, 50], 6), T = [track(1, "A"), track(2, "A")];
+  const up = (s: number) => [30 + 16 * s, 20 + 10 * s, 0.3 + 14.6 * s - 4.905 * s * s];         // 3 秒、最高 11 公尺
+  const part = (from: number, to: number, where = up) => ball(from * 10, 1 + from, 1 + to, (s) => where(from + s));
+  const play = readBall([A, B, part(0, 0.8), part(2.24, 2.96)], cam, T, no);
+  assert.equal(play.flights.length, 1);
+  const mid = ballAt(play, 2.5, () => null)!, want = up(1.5);
+  assert.ok(mid.how === "guess" && !mid.px && Math.hypot(mid.at[0] - want[0], mid.at[1] - want[1]) < 3 && Math.abs(mid.z - want[2]) < 2, JSON.stringify([mid, want]));
+  assert.ok(play.seen < 1.7 && ballAt(play, 1.4, () => null)!.how === "seen");
+  const header = person(3, () => [46, 30], 6);                                                    // 不見之前剛好有人在旁邊：可能是他頂的
+  const low = (s: number) => [30 + 16 * s, 20 + 10 * s, 0.11];
+  assert.ok(readBall([A, B, part(0, 0.8, low), part(2.24, 2.96, low)], cam, T, no).flights.length === 2);
+  assert.ok(readBall([A, header, part(0, 0.96, low), part(2.24, 2.96)], cam, [...T, track(3, "B")], no).flights.length === 2);
+});
+
 test("一直都在的備用球不算球；看不到又接不上就不畫", () => {
   const spare = ball(9, 0, 6, () => [90, 5, 0.11], 0), T = [track(1, "A")];
   assert.equal(readBall([person(1, () => [30, 20], 6), spare], cam, T, no).flights.length, 0);
@@ -97,4 +112,50 @@ test("守門員：離球門最近、穿得不一樣；跑到更裡面的前鋒�
   assert.deepEqual(spans.map((s) => [s.no, s.side, s.team]), [[20, "left", "A"]]);
   assert.ok(spans[0].to - spans[0].from >= 38 && keeperAt(spans, 20, 15) && !keeperAt(spans, 30, 15));
   assert.deepEqual(findKeepers(paths, cam, T, (n) => n === 20), []);      // 已經知道是別人（例如主審）就不算
+});
+
+test("誰在控球：球跟著他跑才算，滾過旁邊的不算；守門員抱在手上看得出來", () => {
+  const run = (t: number): XY => [30 + 4 * t, 20], A = person(1, run, 8), B = person(2, () => [66, 24], 8), GK = person(3, (t) => [85 + t, 34], 8), T = [track(1, "A"), track(2, "B"), track(3, "B")];
+  const carry = ball(1, 0, 3.04, (s) => [30.4 + 4 * s, 19.8, 0.11]), pass = ball(2, 3.12, 5.04, (s) => [42.9 + 25 * s, 19.8 + 7.5 * s, 0.11]), held = ball(3, 5.6, 7.6, (s) => [90.6 + s, 34, 1.2]);
+  const play = readBall([A, B, GK, carry, pass, held], cam, T, no);
+  assert.deepEqual(play.holds.map((h) => [h.no, h.up, h.out]), [[1, false, false], [3, true, false]], JSON.stringify(play.holds));
+  assert.equal(holdAt(play, 1.5)?.no, 1);
+  assert.equal(holdAt(play, 4.2), null);
+});
+
+test("有人碰一下、球換方向，那幾格沒看到：沿著兩條線走到碰頭的地方；那裡沒有人就不猜", () => {
+  const kid = person(1, () => [50, 30], 5), far = person(1, () => [70, 50], 5), T = [track(1, "A")];
+  const come = (s: number) => [40 + 8 * s, 30, 0.11], leave = (s: number) => [50, 30 + 8 * (s + 0.35), 0.11];      // 1.25 秒後碰到 (50, 30)，直角往上踢
+  const parts = [ball(1, 1, 1.96, come), ball(2, 2.6, 3.6, leave)];
+  const play = readBall([kid, ...parts], cam, T, no), mid = ballAt(play, 2.25, () => null)!;
+  assert.ok(Math.hypot(mid.at[0] - 50, mid.at[1] - 30) < 0.8, String(mid.at));
+  assert.equal(mid.how, "guess");
+  assert.equal(readBall([far, ...parts], cam, T, no).bends!.length, 0);
+});
+
+test("高球飛過時畫面上有人擋在前面、又有一截沒看到：從落地點接到落地點；落點準，直直滾的球不會變成高球", () => {
+  const up = (s: number) => [38 + 15 * s, 46 + 4 * s, 0.11 + 13.2 * s - 4.905 * s * s], top = 0.11 + 13.2 ** 2 / 19.62;      // 2.69 秒、最高 9 公尺
+  const kicker = person(1, () => [38, 46.5], 6), under = person(2, () => [up(2.2)[0], 34], 6), T = [track(1, "A"), track(2, "B")], bounce = (s: number) => [78.4 + 2 * s, 56.8, 0.11 + 5 * s - 4.905 * s * s];
+  const play = readBall([kicker, under, ball(1, 1.04, 2.0, up), ball(2, 2.64, 3.76, (s) => up(1.6 + s)), ball(3, 3.76, 4.72, bounce)], cam, T, no);
+  const high = play.flights.find((f) => f.top > 5)!;
+  assert.ok(high && Math.abs(high.top - top) < 1.5, JSON.stringify(play.flights.map((f) => [f.from, f.to, f.top])));
+  for (const t of [1.6, 2.3, 3.2]) { const b = ballAt(play, t, () => null)!, want = up(t - 1.04); assert.ok(Math.hypot(b.at[0] - want[0], b.at[1] - want[1]) < 3 && Math.abs(b.z - want[2]) < 1.5, `${t} ${JSON.stringify(b)} ${want}`); }
+  const roll = readBall([kicker, under, ball(1, 1.04, 3.04, (s) => [38 + 14 * s, 46 + 4 * s, 0.11])], cam, T, no);
+  assert.deepEqual(roll.flights.map((f) => f.top), roll.flights.map(() => 0));
+});
+
+test("高球落地彈起來、還在空中就被踢走：中間照彈起來的高度算，從踢的人身上飛出去，不會往外跳好幾公尺再跳回來", () => {
+  const slow = (s: number) => (1 - Math.exp(-0.2 * s)) / 0.2, first = (s: number) => [38 + 18 * slow(s), 46 + 3 * slow(s), 13.2 * s - 4.905 * s * s], T1 = 13.2 / 4.905, land = first(T1);
+  const hop = (s: number) => [land[0] + 4 * s, land[1] - 1.5 * s, 4.6 * s - 4.905 * s * s], T2 = 0.76, hit = hop(T2);          // 0.76 秒後離地 0.7 公尺，被跑過來的人踢走
+  const back = (s: number) => [hit[0] - 14 * slow(s), hit[1] - 4 * slow(s), hit[2] + 11 * s - 4.905 * s * s];
+  const all = (s: number) => (s < T1 ? first(s) : s < T1 + T2 ? hop(s - T1) : back(s - T1 - T2));
+  const kicker = person(1, () => [38, 46.5], 8), other = person(2, (t) => [hit[0] + 0.3 + 5 * Math.abs(t - 1.04 - T1 - T2), hit[1] - 0.2], 8), T = [track(1, "A"), track(2, "B")];
+  const play = readBall([kicker, other, ball(1, 1.04, 1.04 + T1 + T2 + 2.32, all)], cam, T, no);
+  let was: number[] | null = null;
+  for (let t = 1.2; t < 1.04 + T1 + T2 + 2.2; t += 0.08) {
+    const b = ballAt(play, t, () => null)!, want = all(t - 1.04);
+    assert.ok(Math.hypot(b.at[0] - want[0], b.at[1] - want[1]) < 3, `${t.toFixed(2)} ${b.at} ${want}`);
+    assert.ok(!was || Math.hypot(b.at[0] - was[0], b.at[1] - was[1]) < 0.08 * 38, `${t.toFixed(2)} 跳了`);
+    was = b.at;
+  }
 });

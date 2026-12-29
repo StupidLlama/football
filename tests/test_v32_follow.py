@@ -84,3 +84,20 @@ def test_boxes_we_are_not_sure_about_are_left_out():
     out = _run([*dets, *weak, ball])
     assert len(_who(out, RED)) == 20 and ball in out
     assert _run([*weak, ball]) == [ball]
+
+
+def test_a_shirt_seen_while_overlapping_is_not_learned():
+    # 兩個人疊在一起 4 秒：那時兩個框裡看到的都是白衣服。分開後紅的還是紅的那個編號
+    def swaps(mixed):
+        n = 0
+        for seed in range(6):
+            rng, dets = random.Random(seed), []
+            for i in range(90):
+                apart = max(0, 60 - 3 * i, 16 * (i - 60))
+                seen = WHITE if apart < 15 else RED
+                dets.append(replace(_box(i / 10, 1, 2000 - apart + rng.uniform(-4, 4), 600, RED), look=_box(0, 0, 0, 0, seen).look))
+                dets.append(_box(i / 10, 2, 2000 + apart + rng.uniform(-4, 4), 600, WHITE))
+            out = renumber(dets, replace(load_follow(), mixed=mixed), load_stitching(aspect=W / H))
+            n += {d.color: d.track for d in out if d.t < 1} != {d.color: d.track for d in out if d.t > 8}
+        return n
+    assert swaps(0.05) == 0 < swaps(1.0)

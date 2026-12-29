@@ -279,12 +279,25 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 /* 外框：電腦左邊選單；手機上面一條、下面四個常用頁面 */
 .app { display: flex; align-items: flex-start; overflow-x: clip; }
 /* 選單固定一個螢幕高、自己捲動（overscroll-behavior：捲到底不會帶動主頁面） */
-.sidebar { flex: 0 0 240px; display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; position: sticky; top: 0;
+.sidebar { --rail: 72px; flex: 0 0 240px; margin-right: calc(var(--rail) - 240px); z-index: 40; clip-path: inset(0 calc(240px - var(--rail)) 0 0); transition: clip-path var(--travel) var(--ease); display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; position: sticky; top: 0;
   box-sizing: border-box; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--panel); }
 .sidebar, .drawer-panel { scrollbar-width: none; }
 .sidebar::-webkit-scrollbar, .drawer-panel::-webkit-scrollbar { display: none; }
 .sidebar > *, .drawer-panel > * { flex-shrink: 0; }
-.main { flex: 1 1 0; min-width: 0; max-width: 1180px; padding: 28px 28px 96px; }
+/* 電腦、平板：平常只露出 72px 的一排圖示，碰到才滑出來蓋在頁面上（shell.tsx 的 SideRail）。用 clip-path，頁面和選單裡的東西都不會動 */
+.sidebar.open { clip-path: inset(0 -40px 0 0); box-shadow: 16px 0 32px rgba(0, 0, 0, .5); }
+.side-logo { padding: 0 0 16px 11px; }
+.sidebar :is(.logo-fa, .logo-potato, .team-name, .team-btn > svg, .side-item > span:not(.badge, .update-dot)) { transition: opacity var(--move) var(--ease); }
+.sidebar:not(.open) :is(.logo-fa, .logo-potato, .team-name, .team-btn > svg, .side-item > span:not(.badge, .update-dot)) { opacity: 0; }
+/* 數字：收起來時在圖示的角落，打開時移到最右邊（字才不會被蓋住） */
+.sidebar .side-item > .badge { position: absolute; left: 30px; top: 3px; transition: transform var(--travel) var(--ease); }
+.sidebar .side-item > .update-dot { position: absolute; left: 34px; top: 9px; margin: 0; transition: transform var(--travel) var(--ease); }
+.sidebar.open .side-item > .badge { transform: translate(162px, 9px); }
+.sidebar.open .side-item > .update-dot { transform: translate(164px, 9px); }
+.sidebar .team-btn > .caret { margin-left: auto; }
+.team-tile { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px; background: var(--dark); color: #fff; font-size: 15px; font-weight: 700; }
+.main { flex: 1 1 0; min-width: 0; max-width: 1180px; margin: 0 auto; padding: 28px 28px 96px; }
+.main.wide { max-width: 1600px; }
 .fade { animation: fade 200ms var(--ease); }
 /* 換分頁：往右邊的分頁換，內容從右邊進來；往左邊換就從左邊 */
 .in-r { animation: in-r var(--move) var(--ease) backwards; } .in-l { animation: in-l var(--move) var(--ease) backwards; }
@@ -328,7 +341,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .badge { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 3px; background: var(--main); color: var(--ink); font-size: 13px; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 /* 換球隊／賽季的小選單：蓋在選單上面，下面的東西不會動 */
 .team-menu { position: relative; z-index: 3; margin: 0 4px 10px; }
-.team-btn { width: 100%; padding: 8px 14px; justify-content: space-between; text-align: left; min-height: 52px; }
+.team-btn { width: 100%; padding: 8px 14px 8px 7px; gap: 10px; justify-content: flex-start; text-align: left; min-height: 52px; }
 .team-pop { position: absolute; left: 0; right: 0; top: calc(100% + 4px); display: flex; flex-direction: column; padding: 4px; border-radius: 6px; background: #1E2228;
   box-shadow: 0 12px 32px rgba(0, 0, 0, .6); transform-origin: 50% 0; animation: team-in var(--dur) var(--ease); }
 .team-pop.out { animation: team-out 150ms var(--ease) forwards; }
@@ -483,6 +496,20 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .frame { position: relative; border-radius: 6px; background: #000; user-select: none; -webkit-user-select: none; }
 .frame video { display: block; width: 100%; height: auto; border-radius: 6px; }
 .frame-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+/* 16:9 的框：裡面的影片比框寬，左右移 */
+.screen { position: relative; overflow: hidden; border-radius: 6px; background: #000; }
+.screen .frame { border-radius: 0; will-change: transform; }
+.screen .frame video { border-radius: 0; }
+.screen .frame-pad { touch-action: pan-y; }
+.screen-bar { position: absolute; inset: auto 8px 4px; display: flex; flex-direction: column-reverse; align-items: center; gap: 4px; pointer-events: none; }
+.screen-bar > * { pointer-events: auto; }
+.screen-bar input { appearance: none; width: 100%; height: 20px; margin: 0; background: none; opacity: .55; cursor: grab; touch-action: none; transition: opacity var(--dur) var(--ease); }
+.screen-bar input:is(:hover, :active, :focus-visible) { opacity: 1; }
+.screen-bar input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: rgba(10, 11, 13, .6); }
+.screen-bar input::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(10, 11, 13, .6); }
+.screen-bar input::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: 6px; border-radius: 3px; background: #fff; }
+.screen-bar input::-moz-range-thumb { width: var(--thumb); height: 6px; border: 0; border-radius: 3px; background: #fff; }
+.screen-bar input:focus-visible { outline: 2px solid var(--acc); }
 .frame-pad { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: crosshair; touch-action: none; }
 .loupe { position: absolute; z-index: 6; border: 2px solid var(--acc); border-radius: 4px; background: #000; pointer-events: none; }
 .play-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px 10px; }
@@ -516,13 +543,47 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .who:disabled { cursor: not-allowed; opacity: .55; }
 .live-view { display: grid; gap: 14px; }
 .live-view > *, .points-side > * { min-width: 0; }
+/* v3.4 三個固定大小的框（只看視窗多大，播放時不變）：影片一整排、球場圖、特寫（放得下就兩格：球、球員）。選單打開時換掉特寫 */
+.film { display: grid; gap: 8px; }
+.film-bar > * { min-width: 0; }
+.film-bar { display: flex; flex-direction: column; gap: 8px 16px; }
+.film-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.film-keys button:not(.btn) { all: unset; box-sizing: border-box; min-height: 40px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 6px; color: var(--faint); font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.film-keys .big-key.big-key { display: none; }      /* 手機上球場圖本來就是全寬 */
+.film-keys .btn-ico:is([aria-pressed="true"], [aria-expanded="true"]) { color: #fff; background: var(--main); }
+.film-keys button.on:not(.btn) { color: var(--text); background: var(--fill-2); }
+.film-keys button:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+@media (hover: hover) { .film-keys button:not(.btn):hover { color: var(--text); } }
+.live-near { position: relative; display: grid; gap: 8px; min-width: 0; }
+.live-near > * { min-width: 0; }
+/* 問球隊管理員的時候（影片暫停）：蓋在球的那一格上，旁邊那格就是要問的人；只有一格時接在下面 */
+.ask-slot { max-height: 340px; padding: 10px 12px; overflow-y: auto; overscroll-behavior: contain; border-radius: 6px; background: #23272E; }
+.ask-slot[hidden] { display: none; }
+.live-near.two > .ask-slot { position: absolute; inset: 0 calc(50% + 4px) 0 0; z-index: 1; max-height: none; }
+.ask-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.live-near > .unsure { position: absolute; inset: auto 0 0; z-index: 1; }      /* 蓋在特寫下緣，三個框的大小都不變 */
+/* 字不蓋在畫面上：下面固定留兩行（40px），字多字少畫面都一樣大（Evan 2026-12-29） */
+.close-view { position: relative; margin: 0; height: 240px; }
+.close-view canvas { position: absolute; inset: 0; width: 100%; height: calc(100% - 40px); border-radius: 6px; background: #000; }
+.close-view figcaption { position: absolute; inset: auto 0 0; height: 40px; padding-top: 4px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text); font-size: 13px; line-height: 18px; }
+.view-keys { position: absolute; right: 4px; top: 4px; display: flex; border-radius: 6px; background: rgba(10, 11, 13, .72); color: #fff; }
+.view-keys button { all: unset; box-sizing: border-box; width: 44px; height: 44px; display: grid; place-items: center; font-size: 22px; cursor: pointer; }
+.view-keys button:disabled { opacity: .35; cursor: default; }
+.view-keys button:focus-visible { outline: 2px solid var(--acc); outline-offset: -3px; }
+.side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.divider { display: none; place-items: center; width: 14px; height: 100%; min-height: 160px; cursor: col-resize; touch-action: none; }
+.divider i { width: 4px; height: 56px; border-radius: 2px; background: var(--line-2); transition: background var(--dur) var(--ease); }
+.divider:hover i, .divider:active i { background: var(--blue); }
+.divider:focus-visible { outline: 2px solid var(--acc); outline-offset: 0; border-radius: 4px; }
 .live-map { display: grid; gap: 8px; }
 .live-map > * { min-width: 0; }
-/* v3.3 影片和球場圖同時看得到（不用全螢幕）：
-   全景影片（很寬）→ 影片在上、球場圖在下，球場圖用剩下的高度，說明在右邊自己捲；
-   一般影片（16:9）→ 左影片、右球場圖，說明在下面。--ar = 影片寬÷高，--pr = 球場圖寬÷高 */
+/* v3.4 影片和球場圖同時看得到：左邊影片（16:9 的框，全景會跟著比賽左右移）、右上球場圖、右下特寫；選單打開時在下面一整排，三個框都不動。--film = 影片多寬 */
 .live-wrap { container-type: inline-size; scroll-margin-top: 8px; }
-.live-side { align-content: start; }
+/* 蓋滿整個視窗，蓋住側邊欄和回饋按鈕；提示訊息（80）、清單還在上面 */
+.live-wrap.full { position: fixed; inset: 0; z-index: 50; display: grid; align-content: start; padding: 12px 16px; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
+.live-side { align-content: start; animation: side-in var(--move) var(--ease); }
+.live-side[hidden] { display: none; }
+@keyframes side-in { from { opacity: 0; transform: translateY(-8px); } }
 .live-side > * { flex-shrink: 0; }
 @container (min-width: 640px) {
   .live-wrap .play-bar { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 12px; }
@@ -533,12 +594,21 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
   .live-wrap .play-main { width: 44px; height: 44px; }
   .live-wrap .play-jump { width: 40px; height: 40px; }
   .live-view { gap: 10px; }
-  .live-view:not(.side) { --map-w: max(330px, min(68cqw, (100dvh - 100cqw / var(--ar) - 84px) * var(--pr))); }
-  .live-view:not(.side) .live-map { grid-template-columns: var(--map-w) minmax(0, 1fr); gap: 16px; align-items: start; }
-  .live-view:not(.side) .live-side { max-height: calc(var(--map-w) / var(--pr)); overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; }
-  .live-view.side { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 10px 14px; }
-  .live-view.side .live-map { display: contents; }
-  .live-view.side .live-side { grid-column: 1 / -1; }
+  .live-near.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .live-view { grid-template: auto minmax(0, 1fr) / var(--film) 14px minmax(0, 1fr); gap: 8px 4px; }
+  .film, .divider { grid-row: 1 / 3; }
+  .live-map { display: contents; }
+  .live-map > :first-child { grid-area: 1 / 3; }
+  .live-near { grid-area: 2 / 3; height: 0; min-height: 100%; }      /* 高度由左邊的影片決定，特寫剛好填滿 */
+  .live-near > .close-view { height: 100%; }
+  .live-near.asks:not(.two) { height: auto; grid-auto-rows: 200px auto; }
+  .live-side { grid-area: 3 / 1 / auto / -1; padding-top: 8px; }
+  .live-view.low .live-near { grid-area: 3 / 1 / auto / -1; height: 240px; min-height: 0; }
+  .live-view.low .live-side { grid-row: 4; }
+  .film-bar { flex-flow: row wrap; align-items: center; }
+  .film-bar .play-bar { flex: 1 1 400px; }
+  .divider { display: grid; }
+  .film-keys .big-key.big-key { display: inline-flex; }
 }
 .points-side { display: grid; gap: 14px; }
 @media (min-width: 760px) { .points-side { grid-template-columns: 1fr 1fr; align-items: center; } }
@@ -557,7 +627,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .pick-state.todo { color: var(--blue); }
 .pick-state.bad { color: var(--red); }
 @media (max-width: 640px) { .pick-row { grid-template-columns: minmax(0, 1fr) 14px; gap: 2px 10px; } .pick-row > :not(:last-child) { grid-column: 1; text-align: left; } .pick-row > :last-child { grid-column: 2; grid-row: 1 / 4; } }
-.live-dot { cursor: pointer; }
+.live-dot { cursor: pointer; transition: opacity var(--dur) var(--ease); }
 .live-dot:focus-visible { outline: none; }
 .live-dot:focus-visible circle:last-of-type { stroke: var(--acc); }
 .legend-row { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
@@ -790,18 +860,30 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 
 /* 影片分析的球場圖：比分條放在邊線外面的草地上，不擋球員 */
 .map-face { position: relative; container-type: inline-size; }
+/* 3D：整張球場放斜，球和軌跡照推算的高度往上抬、轉回來面對人 */
+.map-3d { perspective: 170cqw; }
+.map-sheet { position: relative; transform: translateY(0) rotateX(0deg) scale(1); transform-style: preserve-3d; transition: transform 1000ms cubic-bezier(.5, 0, .3, 1); }
+.map-sheet.up { transform: translateY(4%) rotateX(42deg) scale(.9); }
+.map-sheet > :is(i, span) { animation: sky-in 1000ms cubic-bezier(.5, 0, .3, 1); }
+@keyframes sky-in { from { transform: translate(-50%, -50%) translateZ(0) rotateX(0deg); } }
+.map-sheet > .sky-pole { animation-name: fade; }
+/* 搶球的圈：人進進出出時慢慢移過去、慢慢變大變小 */
+.fight, .fight circle { transition: transform var(--move) linear; }
+.fight { animation: fade var(--move) var(--ease); }
+.map-sheet > :is(i, span) { position: absolute; pointer-events: none; }
+.sky-dot, .sky-ball { border-radius: 50%; transform: translate(-50%, -50%) translateZ(var(--up)) rotateX(-42deg); }
+.sky-dot { width: .8cqw; height: .8cqw; background: var(--acc); }
+.sky-ball { width: 2.6cqw; height: 2.6cqw; background: #fff; border: .4cqw solid var(--acc); box-sizing: border-box; }
+.sky-ball.maybe { background: rgba(10, 11, 13, .6); border-style: dashed; }
+.sky-ball b { position: absolute; left: 130%; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: max(11px, 2.8cqw); color: #fff; text-shadow: 0 0 3px #0A0B0D, 0 0 3px #0A0B0D; }
+.sky-pole { width: .3cqw; height: var(--up); background: #fff; opacity: .6; transform-origin: 50% 100%; transform: translate(-50%, -100%) rotateX(-90deg); }
+.map-stop { position: absolute; left: 50%; top: 8px; translate: -50% 0; padding: 4px 12px; border-radius: 4px; background: #23272E; color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .map-face .tv-bug { left: .8cqw; top: .7cqw; font-size: clamp(9px, 2.1cqw, 14px); border-radius: 3px; box-shadow: none; pointer-events: none; }
 .map-face .tv-bug span { padding: 0 .55em; line-height: 1.6; font-size: 1em; }
 .map-face .tv-score { min-width: 0; }
 .map-face .tv-team i { width: .7em; height: .7em; margin-right: .4em; border-radius: 50%; }
-/* 放大鏡：滑鼠旁邊的大畫面，和影片上被放大的那一小塊 */
-.zoom-lens, .zoom-area { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity var(--dur) var(--ease); }
-.zoom-lens { z-index: 3; border-radius: 6px; box-shadow: 0 0 0 1.5px #fff, 0 8px 24px rgba(0, 0, 0, .6); }
-.zoom-area { z-index: 2; border: 1.5px solid #fff; border-radius: 3px; }
-.zoom-lens.on, .zoom-area.on { opacity: 1; }
-/* 播到 AI 沒把握的地方：影片上面滑出一條提醒，不擋下面的播放鍵 */
-.unsure { position: absolute; z-index: 4; left: 8px; right: 8px; top: 8px; width: fit-content; max-width: calc(100% - 16px); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 8px 8px 8px 14px; border-radius: 6px;
-  background: #23272E; color: #fff; font-size: 14px; line-height: 1.45; box-shadow: 0 4px 16px rgba(0, 0, 0, .5); animation: unsure-in var(--move) var(--ease); }
+/* 播到 AI 沒把握的地方：特寫下面多一條提醒，不蓋住影片和球場圖 */
+.unsure { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 8px 8px 8px 14px; border-radius: 6px; background: #23272E; color: #fff; font-size: 14px; line-height: 1.45; animation: unsure-in var(--move) var(--ease); }
 @keyframes unsure-in { from { opacity: 0; transform: translateY(-10px); } }
 .hover-only { display: none; }
 @media (hover: hover) { .hover-only { display: inline-flex; } }

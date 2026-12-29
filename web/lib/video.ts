@@ -196,6 +196,13 @@ export function groupTracks(tracks: VideoTrack[], playerOrder: string[], our: Ou
 export type SameQuestion = { kind: "same"; hint: VideoHint; a: VideoTrack; b: VideoTrack };
 export type CrossQuestion = { kind: "crossing"; hints: [VideoHint, VideoHint]; a1: VideoTrack; a2: VideoTrack; b1: VideoTrack; b2: VideoTrack; t: number };
 export type HintQuestion = SameQuestion | CrossQuestion;
+export const questionId = (q: HintQuestion) => (q.kind === "same" ? q.hint.id : q.hints[0].id);
+/** 到影片上看這個編號：t = 那一秒附近，沒給就挑最清楚的一刻；name = 順便問他是誰。 */
+export type Look = { no: number; t?: number; name?: boolean };
+/** 一題要看的人：跟丟、擦身而過之前是誰，之後是誰。第一個 = 問的時候先看的。 */
+export const questionLooks = (q: HintQuestion): (Look & { say: string })[] => (q.kind === "same"
+  ? [{ no: q.b.track_no, t: Number(q.hint.t) + 0.5, say: "之後" }, { no: q.a.track_no, t: Number(q.hint.t) - 0.5, say: "之前" }]
+  : [...[q.b1, q.b2].map((x) => ({ no: x.track_no, t: q.t + 1, say: "之後" })), ...[q.a1, q.a2].map((x) => ({ no: x.track_no, t: q.t - 1, say: "之前" }))]);
 
 /** 還要問的問題：回答過的、編號不在名單裡的、兩邊都已經對應好的、全部都是對手的都不問；擦身而過的兩條提示合成一題。 */
 export function hintQuestions(hints: VideoHint[], tracks: VideoTrack[], our: OurSide | null = null): HintQuestion[] {

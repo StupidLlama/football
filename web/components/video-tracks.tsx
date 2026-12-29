@@ -6,14 +6,15 @@
 // - 上面顯示「還要修幾次」。沒有畫面截圖：時間＋畫面位置讓球隊管理員自己對照影片。
 // v3.1.2：小圖（只有球隊管理員）、「可能不是場上球員」分開列、放大小圖時可以把一個編號從某一秒切成兩個。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { answerVideoHint, assignVideoTracks, getVideoHints, getVideoThumbs, getVideoTracks, moveVideoTracks, setVideoSide, splitVideoTrack } from "@/lib/api";
 import { teamShirt, type Pixels } from "@/lib/shirt";
 import { useTeamView } from "@/lib/team";
 import type { Shirts } from "@/lib/team-color";
 import {
-  clock, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, parseClock, screenArea, splitGuess, splitProblem, teamSides,
+  clock, confidenceText, crossingPlan, fixesLeft, groupTracks, hintQuestions, parseClock, questionId, questionLooks, screenArea, splitGuess, splitProblem, teamSides,
   thumbSrc, thumbsByTrack, trackLine,
-  type CrossQuestion, type HintQuestion, type OurSide, type SameQuestion, type VideoHint, type VideoThumb, type VideoTrack,
+  type CrossQuestion, type HintQuestion, type Look, type OurSide, type SameQuestion, type VideoHint, type VideoThumb, type VideoTrack,
 } from "@/lib/video";
 import { Kpi, useToast } from "./ui";
 
@@ -47,12 +48,16 @@ function useTeamShirts(sides: ReturnType<typeof teamSides>, pics: Map<number, Vi
   return shirts;
 }
 
-export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
+export function VideoTracks({ videoId, ourSide, onState, refresh = 0, ask, onAsk, onLook, slot, backs }: {
+  /** v3.4：讀得到背號的編號，先寫背號 */
+  backs: Map<number, number>;
   videoId: string; ourSide: OurSide | null;
   /** v3.2（v3.3 加球衣顏色）：編號、對應或「哪一隊是我們」一改就告訴上層（即時球場圖要用） */
   onState?: (tracks: VideoTrack[], our: OurSide | null, shirts: Shirts, questions: HintQuestion[]) => void;
   /** v3.2：數字一變就重讀編號（球場圖把場邊的人移走之後） */
   refresh?: number;
+  /** v3.4：問球隊管理員時跳到影片上（Evan 2026-12-29）。ask = 正在影片旁邊問的那一題，slot = 影片旁邊放問題的地方（影片還沒打開是 null） */
+  ask: string | null; onAsk: (id: string | null) => void; onLook: (look: Look) => void; slot: HTMLElement | null;
 }) {
   const v = useTeamView();
   const say = useToast();
@@ -82,6 +87,14 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
   const sides = useMemo(() => (tracks ? teamSides(tracks, (no) => Boolean(pics.get(no)?.length)) : null), [tracks, pics]);
   const shirts = useTeamShirts(sides, pics);
   useEffect(() => { if (tracks) onState?.(tracks, our, shirts, questions); }, [tracks, our, shirts, questions, onState]);
+  /** 問這一題：影片跳到那個人、暫停、把他標出來。 */
+  const start = (q: HintQuestion | undefined) => { onAsk(q ? questionId(q) : null); if (q) onLook(questionLooks(q)[0]); };
+  const asking = questions.findIndex((q) => questionId(q) === ask), next = useRef(0);
+  useEffect(() => {
+    if (ask === null) return;
+    if (asking >= 0) { next.current = asking; return; }
+    start(questions[next.current] ?? questions[0]);      // 剛剛那題答完了，直接看下一題
+  });
   if (!tracks || tracks.length === 0) return null;
 
   const nameOf = (id: string | null) => {
@@ -168,14 +181,42 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
                aria-label={`選編號 ${t.track_no}`} style={{ width: 18, height: 18 }} />
       )}
       <span className="swatch" style={{ background: t.color ?? "transparent" }} aria-hidden />
-      <span className="num" style={{ fontWeight: 600, minWidth: 48 }}>編號 {t.track_no}</span>
+      <span className="num" style={{ fontWeight: 600, minWidth: 48 }}>{backs.has(t.track_no) && !t.player_id && <><b>#{backs.get(t.track_no)}</b> · </>}編號 {t.track_no}</span>
       <ThumbStrip list={pics.get(t.track_no)} no={t.track_no} onOpen={setZoom} />
       <span className="muted" style={{ fontSize: 13, flex: 1, minWidth: 0 }}>{trackLine(t, our)}</span>
+      {manage && slot && <button type="button" className="btn btn-line btn-sm" onClick={() => { onAsk(null); onLook({ no: t.track_no, name: true }); }}>到影片上看</button>}
     </li>
   );
 
+  const answers = (q: HintQuestion) => (q.kind === "same"
+              ? <SameRow key={q.hint.id} q={q} see={slot && questionId(q) !== ask ? () => start(q) : undefined} nameOf={nameOf} pics={pics} onOpen={setZoom} playerSelect={playerSelect} busy={busy}
+                         onYes={(player) => run(async () => {
+                           if (player && !(await assign([q.a, q.b].filter((t) => !t.player_id).map((t) => t.id), player))) return;
+                           await answer([q.hint], "yes");
+                         })}
+                         onNo={(pa, pb) => run(async () => {
+                           if (pa && !(await assign([q.a.id], pa))) return;
+                           if (pb && !(await assign([q.b.id], pb))) return;
+                           await answer([q.hint], "no");
+                         })} />
+              : <CrossRow key={q.hints[0].id} q={q} onName={slot ? (no) => { onAsk(null); onLook({ no, name: true }); } : undefined} see={slot && questionId(q) !== ask ? () => start(q) : undefined} nameOf={nameOf} pics={pics} onOpen={setZoom} busy={busy}
+                          onPick={(swapped) => run(async () => {
+                            const plan = crossingPlan(q, swapped);
+                            for (const p of plan) if (!(await assign([p.track], p.player))) return;
+                            await answer(q.hints, swapped ? "no" : "yes");
+                          })} />);
+  const open = slot && asking >= 0 ? questions[asking] : null;
+
   return (
     <div className="stack" style={{ gap: 10 }}>
+      {open && slot && createPortal(
+        <div className="stack" style={{ gap: 6 }}>
+          <div className="ask-head">
+            <span className="chips" style={{ gap: 4 }}>{questionLooks(open).reverse().map((x) => <button key={x.no} type="button" className="btn btn-line btn-sm" onClick={() => onLook(x)}>{x.say} {x.no}</button>)}</span>
+            <button type="button" className="btn btn-text btn-sm" onClick={() => start(questions[(asking + 1) % questions.length])}>下一題</button>
+          </div>
+          <ul className="track-list">{answers(open)}</ul>
+        </div>, slot)}
       <ThumbZoom no={zoom} list={zoom === null ? undefined : pics.get(zoom)} onClose={() => setZoom(null)}
                  track={manage ? tracks.find((t) => t.track_no === zoom) : undefined} busy={busy} onSplit={split} />
       <p style={{ margin: 0, fontWeight: 700 }}>追蹤編號</p>
@@ -235,27 +276,11 @@ export function VideoTracks({ videoId, ourSide, onState, refresh = 0 }: {
       )}
 
       {manage && questions.length > 0 && (
-        <div id="ask-list" className="stack" style={{ gap: 4 }}>
+        <div className="stack" style={{ gap: 4 }}>
           <p style={{ margin: 0, fontWeight: 600 }}>AI 沒把握的地方</p>
-          <p className="faint" style={{ margin: 0, fontSize: 13 }}>跳到影片那個時間、看畫面那個位置，回答下面的問題。答一題通常就省掉好幾次對應。</p>
+          <p className="faint" style={{ margin: 0, fontSize: 13 }}>{slot ? "按「到影片上看」，影片會跳到那個人、把他標出來，在旁邊就能回答。" : "先打開上面的影片和球場圖，就能直接跳到那個人。"}答一題通常就省掉好幾次對應。</p>
           <ul className="track-list">
-            {questions.slice(0, 10).map((q) => (q.kind === "same"
-              ? <SameRow key={q.hint.id} q={q} nameOf={nameOf} pics={pics} onOpen={setZoom} playerSelect={playerSelect} busy={busy}
-                         onYes={(player) => run(async () => {
-                           if (player && !(await assign([q.a, q.b].filter((t) => !t.player_id).map((t) => t.id), player))) return;
-                           await answer([q.hint], "yes");
-                         })}
-                         onNo={(pa, pb) => run(async () => {
-                           if (pa && !(await assign([q.a.id], pa))) return;
-                           if (pb && !(await assign([q.b.id], pb))) return;
-                           await answer([q.hint], "no");
-                         })} />
-              : <CrossRow key={q.hints[0].id} q={q} nameOf={nameOf} pics={pics} onOpen={setZoom} busy={busy}
-                          onPick={(swapped) => run(async () => {
-                            const plan = crossingPlan(q, swapped);
-                            for (const p of plan) if (!(await assign([p.track], p.player))) return;
-                            await answer(q.hints, swapped ? "no" : "yes");
-                          })} />))}
+            {questions.slice(0, 10).map((q) => (questionId(q) === ask && slot ? <li key={questionId(q)} className="muted">正在影片旁邊問這一題</li> : answers(q)))}
           </ul>
           {questions.length > 10 && <p className="faint" style={{ margin: 0, fontSize: 13 }}>還有 {questions.length - 10} 題，答完上面的就會出現。</p>}
         </div>
@@ -417,8 +442,8 @@ function ThumbZoom({ no, list, onClose, track, busy, onSplit }: {
 }
 
 /** 先問「是不是同一個人」；選「是」再選是誰（可以跳過），選「不是」再分別選兩個編號是誰（不知道可以空著）。 */
-function SameRow({ q, nameOf, pics, onOpen, playerSelect, busy, onYes, onNo }: {
-  q: SameQuestion; nameOf: NameOf; busy: boolean; pics: Pics; onOpen: (no: number) => void;
+function SameRow({ q, see, nameOf, pics, onOpen, playerSelect, busy, onYes, onNo }: {
+  q: SameQuestion; see?: () => void; nameOf: NameOf; busy: boolean; pics: Pics; onOpen: (no: number) => void;
   playerSelect: (value: string, onChange: (id: string) => void, label: string, empty?: string) => ReactNode;
   onYes: (player: string | null) => void; onNo: (a: string | null, b: string | null) => void;
 }) {
@@ -430,7 +455,7 @@ function SameRow({ q, nameOf, pics, onOpen, playerSelect, busy, onYes, onNo }: {
   const tag = (t: VideoTrack) => `編號 ${t.track_no}${t.player_id ? `（${nameOf(t.player_id)}）` : ""}`;
   const buttons = { display: "flex", gap: 8, flexWrap: "wrap" as const, alignItems: "center", marginTop: 8 };
   return (
-    <li id={`ask-${q.hint.id}`} style={{ display: "block" }}>
+    <li style={{ display: "block" }}>
       <div style={{ fontWeight: 600 }}>{tag(q.a)} 和 {tag(q.b)} 是同一個人嗎？</div>
       <PairPics a={q.a.track_no} b={q.b.track_no} pics={pics} onOpen={onOpen} />
       <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>
@@ -439,6 +464,7 @@ function SameRow({ q, nameOf, pics, onOpen, playerSelect, busy, onYes, onNo }: {
       </div>
       {step === "ask" && (
         <div style={buttons}>
+          {see && <button className="btn btn-main btn-sm" onClick={see}>到影片上看</button>}
           <button className="btn btn-line btn-sm" disabled={busy}
                   onClick={() => (known ? onYes(known) : setStep("yes"))}>
             是{known ? `，都是 ${nameOf(known)}` : ""}
@@ -468,20 +494,21 @@ function SameRow({ q, nameOf, pics, onOpen, playerSelect, busy, onYes, onNo }: {
   );
 }
 
-function CrossRow({ q, nameOf, pics, onOpen, busy, onPick }: {
-  q: CrossQuestion; nameOf: NameOf; busy: boolean; pics: Pics; onOpen: (no: number) => void; onPick: (swapped: boolean) => void;
+function CrossRow({ q, see, onName, nameOf, pics, onOpen, busy, onPick }: {
+  q: CrossQuestion; see?: () => void; onName?: (no: number) => void; nameOf: NameOf; busy: boolean; pics: Pics; onOpen: (no: number) => void; onPick: (swapped: boolean) => void;
 }) {
   const ready = Boolean(q.a1.player_id && q.a2.player_id);
   const n1 = q.a1.player_id ? nameOf(q.a1.player_id) : `編號 ${q.a1.track_no}`;
   const n2 = q.a2.player_id ? nameOf(q.a2.player_id) : `編號 ${q.a2.track_no}`;
   return (
-    <li id={`ask-${q.hints[0].id}`} style={{ display: "block" }}>
+    <li style={{ display: "block" }}>
       <div>
         <span className="num" style={{ fontWeight: 600 }}>{clock(q.t)}</span>{" "}
         {n1} 和 {n2} 在畫面{screenArea(Number(q.b1.x), Number(q.b1.y))}擦身而過，之後是誰？
       </div>
       <PairPics a={q.a1.track_no} b={q.b1.track_no} pics={pics} onOpen={onOpen} />
       <PairPics a={q.a2.track_no} b={q.b2.track_no} pics={pics} onOpen={onOpen} />
+      {see && <div style={{ marginTop: 6 }}><button className="btn btn-main btn-sm" onClick={see}>到影片上看</button></div>}
       {ready ? (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
           <button className="btn btn-line btn-sm" disabled={busy} onClick={() => onPick(false)}>
@@ -492,7 +519,7 @@ function CrossRow({ q, nameOf, pics, onOpen, busy, onPick }: {
           </button>
         </div>
       ) : (
-        <p className="faint" style={{ margin: "4px 0 0", fontSize: 13 }}>先在下面對應編號 {q.a1.track_no} 和 {q.a2.track_no}，再回來回答。</p>
+        <p className="faint" style={{ margin: "4px 0 0", fontSize: 13 }}>先寫好擦身而過之前的人是誰，才能回答。{onName && [q.a1, q.a2].filter((t) => !t.player_id).map((t) => <button key={t.id} type="button" className="btn btn-line btn-sm" style={{ marginLeft: 6 }} onClick={() => onName(t.track_no)}>編號 {t.track_no} 是誰？</button>)}</p>
       )}
     </li>
   );

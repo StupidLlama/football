@@ -5,7 +5,7 @@ import { toPitch, type Camera, type XY } from "./pitch.ts";
 import { isOpponent, notPlayer, type OurSide, type VideoTrack } from "./video.ts";
 
 /** 一個編號的所有格子。u、v 是「腳」的畫面位置（框的底邊中間，0–1）；ab 是上衣色調（Lab 的 a、b）平均；shirt 是每一格上衣的 Lab。 */
-export type Path = { no: number; ball: boolean; t: number[]; u: number[]; v: number[]; h: number[]; ab: XY | null; shirt: ([number, number, number] | null)[] };
+export type Path = { no: number; ball: boolean; t: number[]; u: number[]; v: number[]; h: number[]; ab: XY | null; shirt: ([number, number, number] | null)[]; /** v3.4 每一格讀到的球衣號碼（"25:97 23:2"），舊檔沒有 */ num?: string[] };
 
 /** 逐行讀 CSV：整場比賽的檔案很大，不要一次把整個檔變成一個字串。 */
 export class PathReader {
@@ -39,6 +39,7 @@ export class PathReader {
     const look = c.look === undefined ? "" : cells[c.look];
     const [L, a, b] = look ? look.split(" ", 3).map(Number) : [NaN, NaN, NaN], good = [L, a, b].every(Number.isFinite);
     p.shirt.push(good ? [L, a, b] : null);
+    if (c.num !== undefined && !ball) (p.num ??= []).push(cells[c.num] ?? "");
     if (good) { p.sum[0] += a; p.sum[1] += b; p.sum[2]++; }
   }
 
@@ -48,7 +49,7 @@ export class PathReader {
     return [...this.paths.values()].map(({ sum, ...p }) => {
       const order = p.t.some((t, i) => i > 0 && t < p.t[i - 1]) ? p.t.map((_, i) => i).sort((i, j) => p.t[i] - p.t[j]) : null;
       const pick = <T,>(a: T[]) => (order ? order.map((i) => a[i]) : a);
-      return { ...p, t: pick(p.t), u: pick(p.u), v: pick(p.v), h: pick(p.h), shirt: pick(p.shirt), ab: sum[2] ? [sum[0] / sum[2], sum[1] / sum[2]] as XY : null };
+      return { ...p, t: pick(p.t), u: pick(p.u), v: pick(p.v), h: pick(p.h), shirt: pick(p.shirt), ...(p.num && { num: pick(p.num) }), ab: sum[2] ? [sum[0] / sum[2], sum[1] / sum[2]] as XY : null };
     });
   }
 }
@@ -147,6 +148,24 @@ export function dotsAt(paths: Path[], t: number, cam: Camera, tracks: VideoTrack
     out.push({ no: splitNumber(p.no, t, tracks), team: teamOf(p, t), at, ...f });
   }
   return out;
+}
+
+/** 最近 secs 秒走過的路線，看不到的地方斷開。取樣的時間固定在 step 的倍數，播放時線才不會一直抖。 */
+export function recent(now: number, secs: number, step: number, at: (t: number) => XY | null): XY[][] {
+  const lines: XY[][] = [[]], put = (p: XY | null) => { if (p) lines[lines.length - 1].push(p); else if (lines[lines.length - 1].length) lines.push([]); };
+  for (let k = Math.ceil(Math.max(0, now - secs) / step); k * step < now - 0.01; k++) put(at(k * step));
+  put(at(now));
+  return lines.filter((l) => l.length > 1);
+}
+
+/** 把一條走過的路線撫平：每一點換成前後 reach 點的平均（離得越遠越不重要）。頭尾兩點不動，線才會接在人和球的身上。 */
+export function smoothLine(pts: XY[], reach: number): XY[] {
+  return pts.map((_, i) => {
+    const r = Math.min(reach, i, pts.length - 1 - i);
+    let x = 0, y = 0, w = 0;
+    for (let j = i - r; j <= i + r; j++) { const k = r + 1 - Math.abs(j - i); x += pts[j][0] * k; y += pts[j][1] * k; w += k; }
+    return [x / w, y / w];
+  });
 }
 
 // ---------- 一直在邊線或場外的人（Evan 2026-12-25 的點子）----------

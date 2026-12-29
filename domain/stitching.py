@@ -228,13 +228,22 @@ def _shirt(d: Detection):
     return None
 
 
+SHADE = 0.25   # 分隊時亮度只算四分之一（v3.4）
+
+
+def _kit(d: Detection):
+    """分隊用的上衣：色調，加上打折的亮度。白衣在陰影裡會偏藍，只看色調會被當成藍隊；亮度全算又會被陰影騙，所以只算四分之一。"""
+    hue = _shirt(d)
+    return (*hue, SHADE * d.look[0]) if hue is not None and d.look is not None and len(d.look) >= 3 else hue
+
+
 def team_labels(players: list[Detection], rules: StitchRules) -> dict[int, int | None]:
     """每一格是哪一隊（0 / 1）：上衣顏色分兩群（2-means）。
     起點用「每個 ByteTrack 編號的中位數顏色」裡離彼此最遠的兩個，比一格一格穩；
     一格離兩邊差不多（擠在一起、框到兩個人）就記 None，不拿來判斷。"""
     by_track: dict[int, list] = {}
     for d in players:
-        c = _shirt(d)
+        c = _kit(d)
         if c is not None:
             by_track.setdefault(d.track, []).append(c)
     pts = [(tuple(median(c[i] for c in cs) for i in range(len(cs[0]))), len(cs))
@@ -244,7 +253,7 @@ def team_labels(players: list[Detection], rules: StitchRules) -> dict[int, int |
     centers = _two_means(pts)
     out: dict[int, int | None] = {}
     for d in players:
-        c = _shirt(d)
+        c = _kit(d)
         if c is None:
             continue
         d0, d1 = _color_dist(c, centers[0]) or 0, _color_dist(c, centers[1]) or 0
@@ -253,10 +262,19 @@ def team_labels(players: list[Detection], rules: StitchRules) -> dict[int, int |
 
 
 def _two_means(pts: list[tuple[tuple, int]]) -> list[tuple]:
-    """加權 2-means（權重 = 那個編號有幾格）。起點試「最長的 10 個編號」兩兩一組，挑總誤差最小的：
-    裁判、門將、場邊的人顏色很特別但格數少，不會被選成一隊的中心。"""
-    def d2(a, b):
-        return sum((x - y) ** 2 for x, y in zip(a, b))
+    """把球衣顏色分兩群，回傳兩群的中心（權重 = 那個編號有幾格）。起點試「最長的 10 個編號」兩兩一組，挑總誤差最小的。
+
+    v3.4：誤差用「距離」不用「距離平方」、中心用中位數不用平均。平方會讓一個顏色很特別的人（螢光黃的裁判）
+    自己就占掉一群，兩支球隊反而被擠成同一隊（118576 就是這樣）。像算平均分數：一個 0 分會把平均拉很低，中位數不會。"""
+    def d(a, b):
+        return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
+
+    def middle(rows):
+        rows, half, run = sorted(rows), sum(w for _, w in rows) / 2, 0
+        for v, w in rows:
+            run += w
+            if run >= half:
+                return v
 
     seeds = [p for p, _ in sorted(pts, key=lambda pw: -pw[1])[:10]]
     best, best_err = None, None
@@ -268,11 +286,11 @@ def _two_means(pts: list[tuple[tuple, int]]) -> list[tuple]:
             for _ in range(10):
                 g = [[], []]
                 for p, w in pts:
-                    g[0 if d2(p, cs[0]) <= d2(p, cs[1]) else 1].append((p, w))
+                    g[0 if d(p, cs[0]) <= d(p, cs[1]) else 1].append((p, w))
                 if not g[0] or not g[1]:
                     break
-                cs = [tuple(sum(p[k] * w for p, w in grp) / sum(w for _, w in grp) for k in range(len(a))) for grp in g]
-            err = sum(w * min(d2(p, cs[0]), d2(p, cs[1])) for p, w in pts)
+                cs = [tuple(middle([(p[k], w) for p, w in grp]) for k in range(len(a))) for grp in g]
+            err = sum(w * min(d(p, cs[0]), d(p, cs[1])) for p, w in pts)
             if best_err is None or err < best_err:
                 best, best_err = cs, err
     return best or [seeds[0], seeds[-1]]

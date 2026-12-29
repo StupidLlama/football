@@ -1,11 +1,13 @@
 """v3.3 找比賽用的那顆球：假的畫面，知道答案。"""
+import math
 import random
+from dataclasses import replace
 
 import pytest
 
 from domain.ball import BallRules, Spot, find_ball
 from domain.tracking import BALL, PLAYER, Detection
-from infra.config import load_ball
+from infra.config import load_ball, load_ball_net
 
 ASPECT, H = 4096 / 1080, 0.08          # 人高 0.08 個畫面 → 球直徑 0.01
 STEP = 0.08
@@ -63,6 +65,7 @@ def test_a_mark_that_never_moves_only_counts_next_to_a_moving_ball():
 def test_settings_match_the_rules():
     on, rules, seeing = load_ball()
     assert on and isinstance(rules, BallRules) and set(seeing) == {"every_s", "conf", "brighter"}
+    assert load_ball_net()[1] <= rules.lane < rules.sure          # 模型要留下沒把握的點，第 8 步才有得看
 
 
 def test_eyes_see_a_small_white_dot_that_moves():
@@ -78,3 +81,48 @@ def test_eyes_see_a_small_white_dot_that_moves():
         finder.look(i * 0.1, img, [(0.5, 0.5, 0.01, 0.1)])
     spots = finder.done()
     assert len(spots) == 11 and all(abs(s.x * 2048 - (200 + 30 * round(s.t * 10))) < 2 and abs(s.y * 540 - 300) < 2 for s in spots)
+
+
+# ---------- v3.4 兩頭追（第 7 步） ----------
+def _net(t, x, y, conf):
+    return Spot(round(t, 2), x, y, 0.0, 0.0, conf)            # 自己訓練的模型：只有位置，沒有大小
+
+
+def test_the_lost_ball_is_chased_from_both_ends():
+    """球飛 → 人堆裡忽有忽無、太零星接不成一段 → 再飛出去。中間的點從兩頭都追得到；旁邊的襪子不碰。"""
+    at = lambda i: _net(1 + i * STEP, 0.2 + 0.002 * i, 0.6, 0.6)  # noqa: E731
+    ends = [at(i) for i in range(15)] + [at(i) for i in range(35, 51)]
+    middle = [replace(at(i), y=0.611) for i in (15, 17, 32, 34)]             # 彈了一下：平常的接法接不上
+    sock = [_net(1 + i * STEP, 0.7, 0.4, 0.5) for i in (18, 24, 30)]
+    off, on = (find_ball(ends + middle + sock, _people(6), ASPECT, BallRules(chase=c)) for c in (0.0, 0.1))
+    times = [d.t for d in on]
+    assert {s.t for s in middle} <= set(times) and not {s.t for s in middle} & {d.t for d in off}
+    assert all(d.x < 0.35 for d in on) and times == sorted(set(times))
+    kept = {d.t for d in find_ball(ends + middle, _people(6), ASPECT, BallRules(chase=0.7))}
+    assert kept == {d.t for d in find_ball(ends + middle, _people(6), ASPECT)}       # 信心不夠的點不用
+
+
+
+def test_the_chase_never_follows_a_head():
+    ball = lambda i: _net(1 + i * STEP, 0.2 + 0.002 * i, 0.6, 0.6)  # noqa: E731
+    spots = [ball(i) for i in range(15)] + [replace(ball(i), y=0.611) for i in (15, 16)] + [ball(i) for i in range(35, 51)]
+    def who(top):                                                      # 一個人跟著這兩個點跑，點在他框裡的 top 那個高度
+        return [Detection(s.t, 9, PLAYER, s.x, s.y + (0.5 - top) * H, 0.02, H, 0.9) for s in spots[15:17]]
+    def seen(top, chase):
+        return {d.t for d in find_ball(spots, _people(6) + who(top), ASPECT, BallRules(chase=chase))}
+    odd = {s.t for s in spots[15:17]}                                  # 平常的接法只接得到其中一個
+    assert seen(0.03, 0.1) == seen(0.03, 0.0) and not odd <= seen(0.03, 0.0)
+    assert odd <= seen(0.9, 0.1)
+
+
+def test_faint_marks_count_only_along_the_carrier_and_when_both_ends_meet():
+    """帶球的人往上繞一圈，模型只有一點點把握：跟著他的腳找得到；別人的鞋子不算；只接得到一半就不要。"""
+    where = lambda i: (0.2 + 0.002 * i, 0.6 + 0.05 * math.sin(math.pi * max(0, min(20, i - 15)) / 20))  # noqa: E731
+    at = lambda i, c: _net(1 + i * STEP, *where(i), c)  # noqa: E731
+    ends, middle = [at(i, 0.6) for i in range(16)] + [at(i, 0.6) for i in range(35, 51)], [at(i, 0.04) for i in range(16, 35)]
+    man = [Detection(round(1 + i * STEP, 2), 9, PLAYER, where(i)[0], where(i)[1] - H / 2, 0.01, H, 0.9) for i in range(51)]
+    shoe = [_net(1 + i * STEP, where(i)[0] + 0.03, where(i)[1], 0.09) for i in range(16, 35)]
+    seen = lambda spots: [d for d in find_ball(ends + spots, _people(6) + man, ASPECT, BallRules(chase=0.2, sure=0.1, lane=0.03))]  # noqa: E731
+    found = seen(middle + shoe)
+    assert len({d.t for d in found} & {s.t for s in middle}) >= 17 and all(abs(d.x - where(round((d.t - 1) / STEP))[0]) < 0.004 for d in found)
+    assert not {d.t for d in seen(middle[:6] + shoe)} & {s.t for s in middle}

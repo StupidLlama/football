@@ -142,6 +142,8 @@ export type Chosen = Partial<Record<Side, string>>;
 /** 可以選的位置，照後面到前面排。 */
 export const CODES = ["GK", "LB", "CB", "RB", "LWB", "RWB", "CDM", "CM", "CAM", "LM", "RM", "LW", "RW", "ST"];
 export const OFFICIAL: Record<string, string> = { R: "主審", AR: "邊審" };
+/** 「他是球員，只是不知道踢哪裡」：球隊管理員說過就不再當成多出來的人（lib/squads.ts）。 */
+export const PLAYER = "P";
 export const isOfficial = (mark: string | undefined): boolean => mark !== undefined && mark in OFFICIAL;
 
 /** 讀回存過的；壞掉的、不認得的丟掉。 */
@@ -150,7 +152,7 @@ export function readMarks(raw: string | null): { marks: Marks; chosen: Chosen } 
   try { d = JSON.parse(raw ?? "null"); } catch { /* 壞掉就當沒存過 */ }
   const marks: Marks = {}, chosen: Chosen = {};
   if (d?.marks && typeof d.marks === "object") for (const [no, code] of Object.entries(d.marks))
-    if (/^\d+$/.test(no) && typeof code === "string" && (CODES.includes(code) || code in OFFICIAL)) marks[Number(no)] = code;
+    if (/^\d+$/.test(no) && typeof code === "string" && (CODES.includes(code) || code in OFFICIAL || code === PLAYER)) marks[Number(no)] = code;
   if (d?.chosen && typeof d.chosen === "object") for (const side of ["A", "B"] as const) {
     const name = (d.chosen as Record<string, unknown>)[side];
     if (typeof name === "string") chosen[side] = name;

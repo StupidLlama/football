@@ -131,6 +131,7 @@ min_track_seconds = 20      # 看得到少於幾秒的追蹤編號不列給球�
 max_tracks = 100            # 最多列幾個編號（資料庫最多收 100 個；v3.1.1 從 60 調高）
 min_detection = 0.9         # 驗收：球員偵測率（SPEC）
 max_switches_per_10min = 5  # 驗收：每 10 分鐘編號切換幾次以內（SPEC）
+numbers = true              # v3.4 順便讀近的人的球衣號碼（infra/video/numbers.py），網站拿來猜名字
 reid_fps = 1                # v3.1.2 re-ID 長相指紋：每秒幾格幫每個球員算（OSNet x0.25，infra/video/reid.py）；0 = 不算
 reid_weights = ""           # 空的 = 用 torchreid 的 osnet_x0_25_msmt17（第一次自動下載）；也可以填 Drive 上自己的 .pth 路徑
 
@@ -178,6 +179,7 @@ keep_s = 2.0             # 看不到幾秒內還記得這個人
 accel = 3.0              # 一秒能改變多少速度（公尺／秒²）：越大越允許急轉彎
 w_look = 5.0             # 長相（上衣、褲子、襪子顏色）的比重
 covered = 1.0            # v3.3 被前面的人擋住幾成以上，就少相信他的框；1.0 = 關掉。118577 用 0.2 比較好，另外兩場（SoccerTrack v1）卻差一點，平均沒有比較好，先關
+mixed = 0.05             # v3.4 跟別人的框重疊（IoU）超過這個，那一格不學他的長相；1.0 = 關掉。117093、128058 各試兩種開始的格子，HOTA 四次都變高（docs/PROGRESS.md 12-29）
 no_link = 12.0           # 斷掉的片段，成本超過這個就不接（留給球隊管理員）
 
 # ---------- 誰不是場上球員（v3.1.2，domain/roles.py）----------
@@ -201,6 +203,8 @@ runner = 5.5                # 人一秒最多跑幾個人高；比這快就不�
 min_score = 3.0             # 一段軌跡要幾分才算球（YOLO 認過幾次、飛得多快）
 net = "/models/ball_net.pt" # 自己訓練的找球模型（analysis/train_ball.py）放在哪（雲端：Modal 的 football-potato-models）；空的或找不到檔案 = 用上面的找法。模型不放進 repo
 net_conf = 0.1              # 模型的信心門檻（用小考 4 段挑的：0.1 找對 89%、認錯 0.3%）
+chase = 0.2                 # v3.4 兩頭追（Evan 的點子）：球不見時從前後兩頭一格一格追，只用信心這麼高的點。0 = 關掉。0.1 會多抓到頭和鞋子（analysis/ball_focus.py 量的）
+lane = 0.05                 # v3.4 最後再沿著帶球的人和兩頭之間的路線找（Evan 的點子），連這麼沒把握的點都看，但兩頭要接得起來才算。0 = 關掉
 
 # ---------- 追蹤設定的標準成績單（v3.1.1，stats/benchmark.py、analysis/tune_tracking.py）----------
 # 排名：先過門檻（偵測率、速度）→ HOTA 高 → 每場要修的少 → 跑得快。研究報告在專案檔案 tracking-research/reports/。

@@ -9,7 +9,7 @@ const cuts = [{ track: { id: "x", track_no: 5 }, at: 10, refFirst: false }] as u
 const list = unsureSpots(q, [{ player: "p", a: 1, b: 2, t: 25 }], cuts);
 
 test("三種沒把握的地方照時間排好，知道在哪裡回答", () => {
-  assert.deepEqual(list.map((x) => [x.t, x.no, x.anchor]), [[10, 5, "ask-cut"], [25, 2, "ask-two"], [40, 9, "ask-h"]]);
+  assert.deepEqual(list.map((x) => [x.t, x.no, x.how, x.id]), [[10, 5, "cut", list[0].id], [25, 2, "two", list[1].id], [40, 9, "ask", "h"]]);
 });
 test("播到才跳一次；自己跳時間、往回拉不跳", () => {
   assert.equal(justReached(list, 8.98, 9.02)?.no, 5);

@@ -35,6 +35,7 @@ class FollowRules:
     covered: float = 0.2            # 被站在前面的人擋住框的幾成以上：框會滑到前面那個人身上，少相信一點（v3.3）
     covered_x: float = 0.15         # 那時候框左右、上下當作會差多少（幾個身高）
     covered_y: float = 0.25
+    mixed: float = 1.0              # 跟別人的框重疊（IoU）超過這個，那一格不學他的長相：框裡有別人的衣服；1.0 = 關掉（v3.4）
     short: float = 0.8              # 框比平常矮到幾成以下才懷疑被擋住
     gate: float = 16.0              # 離預測位置太遠就不可能（標準差的平方）
     w_look: float = 5.0             # 長相的比重
@@ -59,6 +60,7 @@ class Detection:
     color: tuple[int, int, int] | None = None   # 上半身的球衣顏色 RGB
     look: tuple[float, ...] | None = None       # v3.1.1 長相：上衣、褲子、腿三塊的顏色（Lab，扣掉草地），比 color 準
     emb: bytes | None = None                    # v3.1.2 re-ID 指紋（infra/video/reid.py）：512 個 −127～127 的數字，每秒一格才有
+    num: str = ""                    # v3.4 讀到的球衣號碼和把握（百分比）："18:97 28:2"；太小、看不清楚就空的（infra/video/numbers.py）
 
 
 @dataclass(frozen=True)

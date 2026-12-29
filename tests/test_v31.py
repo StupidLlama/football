@@ -95,7 +95,8 @@ def test_architecture_core_has_no_tools():
         assert "import cv2" not in text and "ultralytics" not in text and "numpy" not in text, f
 
 
-def test_run_reports_tracks(monkeypatch, tmp_path):
+@pytest.mark.parametrize("light, fixed", [(120, None), (30, "bright")])      # v3.4：只有很暗的影片先調亮
+def test_run_reports_tracks(monkeypatch, tmp_path, light, fixed):
     pytest.importorskip("scipy")     # v3.2 重新編號要用
     """Colab 流程：品質檢查 → 追蹤（YOLO 用假的）→ 完成時一起回報追蹤編號，每一格存 CSV。"""
     pytest.importorskip("cv2")
@@ -105,11 +106,12 @@ def test_run_reports_tracks(monkeypatch, tmp_path):
     from domain.video import FrameSample
 
     info = VideoInfo(1920, 1080, 25, 120)
-    good = FrameSample(sharpness=500, brightness=120, shake=2, has_lines=True)
+    good = FrameSample(sharpness=500, brightness=light, shake=2, has_lines=True)
     monkeypatch.setattr(q, "probe", lambda path: info)
     monkeypatch.setattr(q, "scan", lambda path, every, cb: (cb(0), cb(60), (info, [good] * 5))[-1])
 
-    def fake_track(path, sample_fps, model, imgsz, conf, cb, tracker="bytetrack.yaml", reid_fps=0, reid_weights="", watch=None, people_every=1):
+    def fake_track(path, sample_fps, model, imgsz, conf, cb, tracker="bytetrack.yaml", reid_fps=0, reid_weights="", watch=None, people_every=1, fix=None, numbers=False):
+        assert getattr(fix, "__name__", None) == fixed
         for i in range(200):
             cb(i / 5 * 3)
             yield Detection(i / 5, 3, PLAYER, .2, .8, .02, .06, .9, RED)
@@ -126,6 +128,14 @@ def test_run_reports_tracks(monkeypatch, tmp_path):
     assert (tmp_path / "比賽.tracks.csv").exists()
     assert len(tr.read_csv(tmp_path / "比賽.tracks.csv")) == 400
     assert len(tr.read_csv(tmp_path / "比賽.stitched.csv")) == 400      # v3.1.1 合併後的
+
+
+def test_bright_lifts_dark_frames_only():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    from infra.video.quality import bright
+    dim, day = np.full((64, 64, 3), 30, np.uint8), np.full((64, 64, 3), 130, np.uint8)
+    assert 60 < bright(dim).mean() <= 116 and (bright(day) == day).all()
 
 
 def test_eval_reads_mot(tmp_path):

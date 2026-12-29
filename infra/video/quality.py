@@ -25,6 +25,15 @@ def probe(path: str) -> VideoInfo:
         cap.release()
 
 
+def bright(img: np.ndarray) -> np.ndarray:
+    """自動曝光：讓畫面中間調的亮度到 115（用查表，很快）；本來就夠亮就不動。"""
+    small = cv2.cvtColor(img[::16, ::16], cv2.COLOR_BGR2GRAY)
+    lit = small[small > 8]                                  # 全景影片邊邊是黑的，不算
+    mid = float(np.median(lit)) / 255 if lit.size else 0.45
+    g = np.clip(np.log(115 / 255) / np.log(max(0.01, min(0.98, mid))), 0.35, 1.0)
+    return cv2.LUT(img, (np.linspace(0, 1, 256) ** g * 255).astype(np.uint8))
+
+
 def _small(frame: np.ndarray) -> np.ndarray:
     h, w = frame.shape[:2]
     return cv2.resize(frame, (WIDTH, max(1, round(h * WIDTH / w))), interpolation=cv2.INTER_AREA)
