@@ -529,7 +529,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .who:disabled { cursor: not-allowed; opacity: .55; }
 .live-view { display: grid; gap: 14px; }
 .live-view > *, .points-side > * { min-width: 0; }
-/* v3.4 影片一整排；下面是球場圖，旁邊是特寫（球、點到的人、放大鏡指的地方）。選單打開時換掉特寫 */
+/* v3.4 三個固定大小的框（只看視窗多大，播放時不變）：影片一整排、球場圖、特寫（放得下就兩格：球、球員）。選單打開時換掉特寫 */
 .film { display: grid; gap: 8px; }
 .film-bar > * { min-width: 0; }
 .film-bar { display: flex; flex-direction: column; gap: 8px 16px; }
@@ -540,9 +540,9 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
 .film-keys button.on:not(.btn) { color: var(--text); background: var(--fill-2); }
 .film-keys button:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
 @media (hover: hover) { .film-keys button:not(.btn):hover { color: var(--text); } }
-.live-near { display: grid; gap: 8px; min-width: 0; }
+.live-near { position: relative; display: grid; gap: 8px; min-width: 0; }
 .live-near > * { min-width: 0; }
-.close-view { position: relative; margin: 0; height: 200px; overflow: hidden; border-radius: 6px; background: #000; }
+.close-view { position: relative; margin: 0; height: 200px; overflow: hidden; border-radius: 6px; background: #000; box-shadow: inset 0 0 0 1px var(--line-2); }
 .close-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .close-view figcaption { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 108px); padding: 2px 8px; border-radius: 4px; background: rgba(10, 11, 13, .72); color: #fff; font-size: 13px; }
 .view-keys { position: absolute; right: 4px; bottom: 4px; display: flex; border-radius: 6px; background: rgba(10, 11, 13, .72); color: #fff; }
@@ -575,8 +575,11 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; 
   .live-view { gap: 10px; }
   .live-view:not(.side) { --map-w: max(330px, min(100cqw - 290px, (100dvh - 100cqw / var(--ar) - 104px) * var(--pr))); }
   .live-view:not(.side) .live-map { grid-template-columns: var(--map-w) minmax(0, 1fr); gap: 16px; align-items: start; }
-  .live-view:not(.side) .live-near { height: calc(var(--map-w) / var(--pr)); grid-template-rows: minmax(0, 1fr) auto; }
-  .live-view:not(.side) :is(.close-view, .live-side) { grid-area: 1 / 1; height: 100%; }
+  .live-near.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .live-near.two .live-side { grid-column: 1 / -1; }
+  .live-near > .unsure { position: absolute; inset: auto 0 0; z-index: 1; }      /* 蓋在特寫下緣，三個框的大小都不變 */
+  .live-view:not(.side) .live-near { height: calc(var(--map-w) / var(--pr)); grid-template-rows: minmax(0, 1fr); }
+  .live-view:not(.side) :is(.close-view, .live-side) { height: 100%; }
   .live-view:not(.side) .live-side { overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; }
   .live-view.side { grid-template-columns: var(--film) 14px minmax(0, 1fr); align-items: start; gap: 10px 4px; }
   .film-bar { flex-flow: row wrap; align-items: center; }

@@ -23,6 +23,7 @@ import { clearMoment, doubles, toName } from "@/lib/naming";
 import { calibrate, FULL_SIZE, gridLines, toFrame, toPitch, type Click, type Size, type XY } from "@/lib/pitch";
 import { findReferee, refereeAt, refereePlan, sideOf, type RefPlan } from "@/lib/referee";
 import { findExtras, findFlips } from "@/lib/squads";
+import { findStops, stopAt } from "@/lib/stoppage";
 import { useTeamView } from "@/lib/team";
 import { teamPaints, type Shirts } from "@/lib/team-color";
 import { clock, isOpponent, maySaveStill, noResultText, notPlayer, type HintQuestion, type MatchVideo, type OurSide, type VideoTrack } from "@/lib/video";
@@ -98,6 +99,8 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const [grid, setGrid] = useState(true);            // 對齊禁區、球門區的格線（球場圖和影片上）
   const [lens, setLens] = useState(false);           // 放大鏡：滑鼠指哪裡，特寫就放大哪裡
   const [aim, setAim] = useState({ u: 0.5, v: 0.5 });
+  const [skipStops, setSkipStops] = useState(true);  // 比賽暫停的時間：播放時跳過，也不算進分析
+  const [two, setTwo] = useState(false);             // 旁邊放得下兩格特寫（球、球員）
   const [menu, setMenu] = useState(false);           // 球場圖旁邊的選單，按了才打開
   const [film, setFilm] = useState<number>(USUAL);
   const small = useRef<number>(USUAL);     // 按「球場圖放大」之前的大小
@@ -275,6 +278,19 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const plan = useMemo<RefPlan>(() => (refs.length && paths ? refereePlan(refs, paths, tracks) : { whole: [], cuts: [] }), [refs, paths, tracks]);
   const wrong = tracks.filter((t) => !t.player_id && !notPlayer(t) && (marks[t.track_no] ? isOfficial(marks[t.track_no]) : sides?.has(t.track_no) || plan.whole.includes(t)));
   const live = Boolean(clip && paths && aspect && fit && !marking);
+  // 影片、球場圖、特寫的大小只看視窗多大，播放時不會變。球場圖旁邊剩下的寬度放得下兩格（一格至少高的 3/4 寬）就放兩格特寫
+  useEffect(() => {
+    const el = stage.current;
+    if (!live || !el) return;
+    const fitTwo = () => {
+      const wide = el.clientWidth, high = (window.innerHeight - wide / aspect - 104), pr = (size.length + 10) / (size.width + 10), map = Math.max(330, Math.min(wide - 290, high * pr));
+      setTwo(wide >= 640 && (aspect < 2.2 || wide - map - 32 >= (map / pr) * 1.5));
+    };
+    const look = new ResizeObserver(fitTwo);
+    look.observe(el);
+    window.addEventListener("resize", fitTwo);
+    return () => { look.disconnect(); window.removeEventListener("resize", fitTwo); };
+  }, [live, aspect, size]);
   // 開始看球場圖時捲到剛好：影片和球場圖一起在畫面裡
   useEffect(() => { if (live) stage.current?.scrollIntoView({ block: "start", behavior: "auto" }); }, [live]);
   // 手動標的主審在場上的那幾秒：這時候自動找到的主審就不算（主審只有一個）
@@ -320,6 +336,35 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   }, [live, paths, fit, calm, teamOf, crew, tracks, isRef, marks, keepers, sides, our]);
   const dots = useMemo(() => dotsNow(time), [dotsNow, time]);
 
+  // ---- 熱區圖和猜位置用的：每 0.5 秒記一次兩隊每個人在哪（裁判、場邊的人不算）----
+  const allSpots = useMemo<Spot[] | null>(() => {
+    if (!live || !paths || !fit || !calm) return null;
+    const team = pathTeams(paths, basis, null), out: Spot[] = [], named = new Set(nameKey.split(",").map(Number));
+    const end = paths.reduce((n, p) => (p.ball || !p.t.length ? n : Math.max(n, p.t[p.t.length - 1])), 0);
+    for (const p of paths) {
+      if (p.ball || !p.t.length) continue;
+      for (let t = Math.ceil(p.t[0] / STEP) * STEP; t <= Math.min(end, p.t[p.t.length - 1]); t += STEP) {
+        const no = splitNumber(p.no, t, basis);
+        if (isRef(no, t) || (duty[no] ? duty[no] === "AR" : sides?.has(no) && !named.has(no))) continue;
+        const f = spotAt(calm.get(p)!, t), at = f && toPitch(fit.camera, f.u, f.v), k = keeperAt(keepers, no, t), own = team(p, t), s = k?.team ?? (crew?.drop(p, t) ? null : crew?.flip(p, t) ? (own === "A" ? "B" : own === "B" ? "A" : own) : own);
+        if (at && (s === "A" || s === "B")) out.push({ t, no, side: s, at, keeper: duty[no] ? duty[no] === "GK" : k !== null });
+      }
+    }
+    return out;
+  }, [live, paths, fit, calm, crew, basis, isRef, duty, nameKey, sides, keepers]);
+  // ---- 比賽暫停（受傷、慶祝、球出界）：不算進熱區圖、位置、控球和傳球 ----
+  const stops = useMemo(() => (allSpots ? findStops(allSpots, play, size) : []), [allSpots, play, size]);
+  const spots = useMemo(() => (skipStops && stops.length ? allSpots?.filter((s) => !stopAt(stops, s.t)) ?? null : allSpots), [allSpots, stops, skipStops]);
+  const paused = skipStops ? stopAt(stops, time) : null;
+  const was = useRef(0);
+  useEffect(() => {
+    const from = was.current, el = video.current;
+    was.current = time;
+    if (!paused || !playing || !el || from >= paused.from || time - from > 2) return;      // 自己跳進去的就讓他看，播到的才跳過
+    if (paused.to >= length - 2) { el.pause(); say("後面都是比賽暫停，想看的話再按播放"); return; }
+    el.currentTime = toPlayed(paused.to, gap.current);
+    say(`比賽暫停，跳過 ${Math.round(paused.to - paused.from)} 秒`);
+  }, [time, paused, playing, length, say]);
   // ---- 球：現在在哪、剛剛怎麼飛、最近幾次是誰碰到 ----
   /** 某個編號第 t 秒的腳在球場哪裡。 */
   const feet = useCallback((no: number, t: number): XY | null => {
@@ -332,7 +377,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   }, [paths, tracks, fit]);
   const ball = play ? ballAt(play, time, feet) : null;
   // 一群人在搶球：前後半秒看 5 次，有 2 次在才算。圈裡的人在圖上稍微推開，看得到每一個是誰
-  const scrum = useMemo(() => steadyScrum(play ? [-2, -1, 0, 1, 2].map((k) => scrumNow(k ? dotsNow(time + k * 0.25) : dots, ballSpots(play, time + k * 0.25), size)) : []), [play, dotsNow, dots, time, size]);
+  const scrum = useMemo(() => steadyScrum(play && !paused ? [-2, -1, 0, 1, 2].map((k) => scrumNow(k ? dotsNow(time + k * 0.25) : dots, ballSpots(play, time + k * 0.25), size)) : []), [play, dotsNow, dots, time, size]);
   const shown = useMemo(() => spread(dots, scrum.nos, scrum.sure), [dots, scrum]);
   const trail = useMemo(() => {
     return play && passesOn ? recent(time, 2.5, 0.1, (t) => ballAt(play, t, feet)?.at ?? null).map((l) => smoothLine(l, 1)) : [];
@@ -359,27 +404,12 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
     const k = keeperAt(keepers, no, t)?.team, p = paths?.find((x) => !x.ball && splitNumber(x.no, t, tracks) === no && footAt(x, t));
     return k ? (our !== "A" && our !== "B" ? k : k === our ? "ours" : "theirs") : p && teamOf ? (crew?.flip(p, t) && SWAP[teamOf(p, t)]) || teamOf(p, t) : "other";
   };
-  const passes: PassLine[] = passesOn ? touches.slice(1).map((b, i) => {
+  const passes: PassLine[] = passesOn && !paused ? touches.slice(1).flatMap((b, i) => {
     const a = touches[i];
+    if (skipStops && stops.some((s) => s.from < b.from && s.to > a.to)) return [];      // 中間比賽停過，不是傳球
     return { key: `${a.no}-${a.to}`, from: a.at, to: b.at, team: teamAt(a.no, a.to), air: a.air > 1 };
   }) : [];
 
-  // ---- 熱區圖和猜位置用的：每 0.5 秒記一次兩隊每個人在哪（裁判、場邊的人不算）----
-  const spots = useMemo<Spot[] | null>(() => {
-    if (!(heat || spotNames) || !live || !paths || !fit || !calm) return null;
-    const team = pathTeams(paths, basis, null), out: Spot[] = [], named = new Set(nameKey.split(",").map(Number));
-    const end = paths.reduce((n, p) => (p.ball || !p.t.length ? n : Math.max(n, p.t[p.t.length - 1])), 0);
-    for (const p of paths) {
-      if (p.ball || !p.t.length) continue;
-      for (let t = Math.ceil(p.t[0] / STEP) * STEP; t <= Math.min(end, p.t[p.t.length - 1]); t += STEP) {
-        const no = splitNumber(p.no, t, basis);
-        if (isRef(no, t) || (duty[no] ? duty[no] === "AR" : sides?.has(no) && !named.has(no))) continue;
-        const f = spotAt(calm.get(p)!, t), at = f && toPitch(fit.camera, f.u, f.v), k = keeperAt(keepers, no, t), own = team(p, t), s = k?.team ?? (crew?.drop(p, t) ? null : crew?.flip(p, t) ? (own === "A" ? "B" : own === "B" ? "A" : own) : own);
-        if (at && (s === "A" || s === "B")) out.push({ t, no, side: s, at, keeper: duty[no] ? duty[no] === "GK" : k !== null });
-      }
-    }
-    return out;
-  }, [heat, spotNames, live, paths, fit, calm, crew, basis, isRef, duty, nameKey, sides, keepers]);
   // ---- 猜每個人踢什麼位置 ----
   const settled = useDeferredValue(tracks);          // 寫名字時先讓名字出現，位置晚一點再重猜
   const personOf = useCallback((no: number) => settled.find((t) => t.track_no === no)?.player_id ?? `#${no}`, [settled]);
@@ -418,7 +448,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   const tooMany = useMemo(() => (crew?.ask ?? []).flatMap((x) => { const track = tracks.find((t) => t.track_no === x.no); return track && !notPlayer(track) ? [{ ...x, track }] : []; }), [crew, tracks]);
   const sideName = useCallback((side: "A" | "B") => (our !== "A" && our !== "B" ? `${side} 隊` : side === our ? "我們這隊" : "對手"), [our]);
   // ---- 播到 AI 沒把握的地方就提醒一次（只給球隊管理員，回答還是用下面原本的問題）----
-  const unsure = useMemo(() => (manage && live ? unsureSpots(questions, twice, plan.cuts, tooMany, sideName) : []), [manage, live, questions, twice, plan, tooMany, sideName]);
+  const unsure = useMemo(() => (manage && live ? unsureSpots(questions, twice, plan.cuts, tooMany, sideName).filter((x) => !skipStops || !stopAt(stops, x.t)) : []), [manage, live, questions, twice, plan, tooMany, sideName, skipStops, stops]);
   const [alertId, setAlertId] = useState<string | null>(null);
   const before = useRef(0);
   useEffect(() => {
@@ -497,7 +527,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
     </div>
   );
   const controls = (
-    <PlayBar playing={playing} time={time} length={length} speed={speed} onToggle={toggle} onSeek={seek} onJump={jump}
+    <PlayBar playing={playing} time={time} length={length} speed={speed} stops={skipStops ? stops : []} onToggle={toggle} onSeek={seek} onJump={jump}
              onSpeed={(x) => { if (video.current) video.current.playbackRate = x; }} />
   );
 
@@ -541,7 +571,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   // ---- 球在誰腳下（看不到球的時候，特寫就看他） ----
   const holder = ball && !ball.px && ball.no !== undefined ? dots.find((d) => d.no === ball.no) ?? null : null;
   // ---- 誰在控球：球一直在他旁邊；看不到球時用猜的 ----
-  const held = play ? holdAt(play, time) : null;
+  const held = play && !paused ? holdAt(play, time) : null;
   const hold = held && (!held.up || held.out || dots.some((d) => d.no === held.no && d.keeper)) ? held : null, ownerNo = hold?.no ?? holder?.no, owner = dots.find((d) => d.no === ownerNo && (hold || !shown.ring) && d.team !== "referee" && !d.assistant) ?? null;
   const ownerText = owner && `${playerOf(owner.no)?.name ?? `編號 ${owner.no}`} · ${teamName(owner)} · ${!hold ? "大概是他在控球" : hold.up ? "球在手上" : "控球中"}`;
   const fighters = dots.filter((d) => scrum.nos.includes(d.no)), fightText = shown.ring && `搶球：${[...new Set(fighters.map(teamName))].sort().map((side) => `${side} ${fighters.filter((d) => teamName(d) === side).map((d) => playerOf(d.no)?.name ?? labelOf(d)).join("、")}`).join("　")}`;
@@ -554,10 +584,15 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
   })();
   // ---- 特寫：放大鏡 → 點到的人 → 球 ----
   const whoText = selected === null ? null : <>編號 <span className="num">{selected}</span> · {selPlayer ? nameOf(selPlayer.id) : "還沒對應"} · {sel ? `${teamName(sel)}${mine && !isOfficial(mine) && mine !== "GK" && mine !== PLAYER ? ` · ${mine}` : (!mine || mine === PLAYER) && guess && !sel.keeper && sel.team !== "referee" && sel.team !== "other" ? ` · ${guess}（猜的）` : ""}${sel.unseen ? "，這一刻被前面的人擋住" : ""}` : "這一刻看不到"}</>;
+  // 放得下兩格時：第一格看球（或放大鏡），第二格看點到的人；沒點就看最近控球的人
+  const lastNo = two && selected === null ? play?.holds.filter((h) => h.from <= time && dots.some((d) => d.no === h.no)).at(-1)?.no ?? null : selected, last = lastNo === null ? null : dots.find((d) => d.no === lastNo) ?? null;
+  const manView = { who: `no${lastNo}`, at: last && { u: last.u, v: last.v - last.h / 2 }, tall: last ? last.h * 2 : undefined, ring: false,
+    caption: selected !== null ? whoText : lastNo === null ? "點球場圖上的人，這裡就看他" : `${playerOf(lastNo)?.name ?? `編號 ${lastNo}`} · ${owner?.no === lastNo ? "控球中" : "剛剛控球"}` };
+  const lastSeen = play?.flights.filter((f) => f.to <= time).at(-1)?.spots.at(-1);
   const view = lens ? { who: "lens", at: aim, ring: false, caption: "放大鏡：指著想看的地方，點一下關掉" }
-    : selected !== null ? { who: `no${selected}`, at: sel && { u: sel.u, v: sel.v - sel.h / 2 }, tall: sel ? sel.h * 2 : undefined, ring: false, caption: whoText }
-    : { who: "ball", at: ball?.px ?? (shown.ring ? { u: middle("u"), v: middle("v") } : holder && { u: holder.u, v: holder.v - holder.h * 0.2 }), ring: Boolean(ball?.px) && ball?.how !== "stay",
-        caption: fightText ? fightText : ownerText ? ownerText : ball?.how === "stay" ? "球應該還在這裡" : ball?.px ? "球" : "看不到球" };
+    : selected !== null && !two ? manView
+    : { who: "ball", was: lastSeen, at: ball?.px ?? (shown.ring ? { u: middle("u"), v: middle("v") } : holder && { u: holder.u, v: holder.v - holder.h * 0.2 }), tall: two ? 0.06 * aspect : undefined, ring: Boolean(ball?.px) && ball?.how !== "stay",
+        caption: paused ? `比賽暫停，到 ${clock(paused.to)}` : fightText ? fightText : ownerText && !(two && ball?.px) ? ownerText : ball?.how === "stay" ? "球應該還在這裡" : ball?.px ? "球" : "看不到球" };
   const pointAt = (e: PointerEvent<HTMLButtonElement>) => {
     if (!lens) return;
     const b = e.currentTarget.getBoundingClientRect();
@@ -573,8 +608,9 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
 
   /** 球場圖旁邊：特寫、提醒、選單（平常收起來，打開時換掉特寫，影片和球場圖不會變小）。 */
   const beside = (inside: ReactNode) => (
-    <div className="live-near">
+    <div className={two ? "live-near two" : "live-near"}>
       <CloseView video={video} {...view} time={time} tick={tick} />
+      {two && <CloseView video={video} {...manView} time={time} tick={tick} />}
       {notice && (
         <div key={notice.id} className="unsure" role="status">
           <span><b className="num">{clock(notice.t)}</b> {notice.text}</span>
@@ -684,6 +720,7 @@ export function MatchMap({ matchId, run, tracks, our, shirts, questions, onMoved
                 <button type="button" className={grid ? "on" : ""} aria-pressed={grid} onClick={() => setGrid(!grid)}>格線</button>
                 <button type="button" className={solid ? "on" : ""} aria-pressed={solid} onClick={() => setSolid(!solid)}>3D</button>
                 {across && <button type="button" className={big ? "big-key on" : "big-key"} aria-pressed={big} onClick={() => { if (big) resize(small.current); else { small.current = film; resize(SPLIT[0]); } }}>球場圖放大</button>}
+                {stops.length > 0 && <button type="button" className={skipStops ? "on" : ""} aria-pressed={skipStops} title="受傷、慶祝、球出界的時間：播放時跳過，也不算進分析" onClick={() => setSkipStops(!skipStops)}>跳過暫停</button>}
                 <IconButton icon="zoom" say="放大鏡" aria-pressed={lens} onClick={() => { setLens(!lens); setMenu(false); }} />
                 <IconButton icon="menu" say="選單" aria-expanded={menu} aria-controls="live-side" onClick={() => { setMenu(!menu); setLens(false); }} />
               </div>

@@ -11,9 +11,9 @@ const between = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo,
 const TALL = 0.035;       // 平常看多高（畫面寬度的幾分之幾）：全景 4096 寬 ≈ 143 個像素，球約 10 個像素
 const ZOOMS = [0.5, 1, 1.5, 2.5];
 
-/** who = 現在看的是誰（換了就忘掉上一個最後在哪）；at = 看畫面上哪裡，看不到是 null；tall = 看多高（畫面高度的幾分之幾）。 */
-export function CloseView({ video, who, at, tall, ring, caption, time, tick }: {
-  video: RefObject<HTMLVideoElement | null>; who: string; at: { u: number; v: number } | null; tall?: number; ring: boolean; caption: ReactNode; time: number; tick: number;
+/** who = 現在看的是誰（換了就忘掉上一個最後在哪）；at = 看畫面上哪裡，看不到是 null（was = 那就看最後在哪）；tall = 看多高（畫面高度的幾分之幾）。 */
+export function CloseView({ video, who, at, was, tall, ring, caption, time, tick }: {
+  video: RefObject<HTMLVideoElement | null>; who: string; at: { u: number; v: number } | null; was?: { u: number; v: number }; tall?: number; ring: boolean; caption: ReactNode; time: number; tick: number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null), last = useRef<{ who: string; u: number; v: number; tall?: number } | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -25,21 +25,22 @@ export function CloseView({ video, who, at, tall, ring, caption, time, tick }: {
     look.observe(el);
     return () => look.disconnect();
   }, []);
-  const u = at?.u, v = at?.v, lost = at === null;
+  const u = at?.u, v = at?.v, wasU = was?.u, wasV = was?.v, lost = at === null;
   useEffect(() => {
     const el = video.current, c = canvas.current?.getContext("2d");
     if (!el || !c || !size.w || !size.h || !el.videoWidth) return;
     if (u !== undefined && v !== undefined) last.current = { who, u, v, tall };
-    const spot = last.current?.who === who ? last.current : null;
+    const spot = last.current?.who === who ? last.current : wasU !== undefined && wasV !== undefined ? { u: wasU, v: wasV, tall } : null;
     c.globalAlpha = 1;
+    c.clearRect(0, 0, size.w * 2, size.h * 2);
+    if (!spot) return;                    // 還沒有東西看：留下空的框
     c.fillStyle = DARK; c.fillRect(0, 0, size.w * 2, size.h * 2);
-    if (!spot) return;
     const h = (spot.tall ? spot.tall * el.videoHeight : el.videoWidth * TALL) / ZOOMS[zoom], w = (h * size.w) / size.h, k = (size.h * 2) / h;
     c.imageSmoothingQuality = "high";
     c.globalAlpha = lost ? 0.35 : 1;      // 看不到：留在最後看到的地方，變暗
     c.drawImage(el, spot.u * el.videoWidth - w / 2, spot.v * el.videoHeight - h / 2, w, h, 0, 0, size.w * 2, size.h * 2);
     if (ring) { c.strokeStyle = getComputedStyle(c.canvas).getPropertyValue("--acc"); c.lineWidth = 3; c.beginPath(); c.arc(size.w, size.h, Math.max(20, el.videoWidth * 0.0035 * k), 0, Math.PI * 2); c.stroke(); }
-  }, [video, who, u, v, tall, lost, ring, size, zoom, time, tick]);
+  }, [video, who, u, v, wasU, wasV, tall, lost, ring, size, zoom, time, tick]);
   return (
     <figure className="close-view">
       <canvas ref={canvas} width={size.w * 2} height={size.h * 2} aria-hidden />

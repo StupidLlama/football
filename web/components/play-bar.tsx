@@ -16,14 +16,16 @@ function JumpIcon({ forward }: { forward: boolean }) {
   );
 }
 
-export function PlayBar({ playing, time, length, speed, onToggle, onSeek, onJump, onSpeed }: {
-  playing: boolean; time: number; length: number; speed: number; onToggle: () => void; onSeek: (t: number) => void; onJump: (seconds: number) => void; onSpeed: (s: number) => void;
+export function PlayBar({ playing, time, length, speed, stops = [], onToggle, onSeek, onJump, onSpeed }: {
+  playing: boolean; time: number; length: number; speed: number; /** 比賽暫停的幾段：時間軸上變暗 */ stops?: { from: number; to: number }[]; onToggle: () => void; onSeek: (t: number) => void; onJump: (seconds: number) => void; onSpeed: (s: number) => void;
 }) {
   const end = length || 1, at = Math.min(time, end);
+  const pc = (t: number) => `${(Math.min(t, end) / end) * 100}%`;
+  const dim = stops.map((s) => `linear-gradient(to right, transparent ${pc(s.from)}, rgba(10, 11, 13, .7) ${pc(s.from)} ${pc(s.to)}, transparent ${pc(s.to)}), `).join("");
   return (
     <div className="play-bar">
       <input type="range" min={0} max={end} step={0.1} value={at} aria-label="影片時間" aria-valuetext={clock(time)}
-             style={{ background: `linear-gradient(to right, var(--main) ${(at / end) * 100}%, var(--line-2) 0)` }} onChange={(e) => onSeek(Number(e.target.value))} />
+             style={{ background: `${dim}linear-gradient(to right, var(--main) ${pc(at)}, var(--line-2) 0)` }} onChange={(e) => onSeek(Number(e.target.value))} />
       <span className="num play-time">{clock(time)} <span className="faint">/ {clock(length)}</span></span>
       <div className="play-keys">
         <button type="button" className="play-jump" aria-label="倒退 5 秒" title="倒退 5 秒（← 鍵）" onClick={() => onJump(-5)}><JumpIcon forward={false} /></button>
