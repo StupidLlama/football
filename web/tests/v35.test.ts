@@ -85,16 +85,17 @@ test("草地調成差不多的綠：太亮的壓下來、本來就對的不動�
   assert.equal(grassGamma(flat(170, 90, 80)), null);
 });
 
-test("站著不動：5 秒變不確定、10 秒拿掉；大家都不動（等開球）不算；說過是球員的不動", () => {
+test("站著不動：5 秒變不確定、場外 10 秒拿掉、場內只變灰；大家都不動（等開球）不算；說過是球員的不動", () => {
   const f = JSON.parse(readFileSync(new URL("./fixtures/ball_high_lost.json", import.meta.url), "utf8"));
   const cam = calibrate(f.points, 3840 / 1504)!.camera;
-  const path = (no: number, move: number) => {
+  const path = (no: number, move: number, v = 0.4) => {
     const t = Array.from({ length: 201 }, (_, i) => i / 10);
-    return { no, ball: false, t, u: t.map((x) => 0.4 + no * 0.02 + move * x), v: t.map(() => 0.4), h: t.map(() => 0.04), ab: null, shirt: t.map(() => null) };
+    return { no, ball: false, t, u: t.map((x) => 0.4 + no * 0.02 + move * x), v: t.map(() => v), h: t.map(() => 0.04), ab: null, shirt: t.map(() => null) };
   };
   const who = { keeper: () => false, sure: () => false };
   const got = findStill([path(1, 0), path(2, 0.01), path(3, 0.01)], cam, [], who);
-  assert.deepEqual([got.unsure(1, 5), got.gone(1, 5), got.unsure(2, 5)], [true, true, false]);
-  assert.equal(findStill([path(1, 0), path(2, 0)], cam, [], who).gone(1, 5), false);
-  assert.equal(findStill([path(1, 0), path(2, 0.01), path(3, 0.01)], cam, [], { ...who, sure: () => true }).gone(1, 5), false);
+  assert.deepEqual([got.unsure(1, 5), got.gone(1, 5), got.unsure(2, 5)], [true, false, false]);
+  assert.equal(findStill([path(1, 0, 0.95), path(2, 0.01), path(3, 0.01)], cam, [], who).gone(1, 5), true);
+  assert.equal(findStill([path(1, 0), path(2, 0)], cam, [], who).unsure(1, 5), false);
+  assert.equal(findStill([path(1, 0), path(2, 0.01), path(3, 0.01)], cam, [], { ...who, sure: () => true }).unsure(1, 5), false);
 });

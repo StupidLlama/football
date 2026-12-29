@@ -120,12 +120,13 @@ export function findExtras(paths: Path[], cam: Camera, tracks: VideoTrack[], who
   };
 }
 
-// ---------- 站著不動的（Evan 2026-12-29：5 秒不動 = 不確定，10 秒不動 = 拿掉；只改畫面） ----------
+// ---------- 站著不動的（Evan 2026-12-29：5 秒不動 = 不確定；10 秒不動而且在場外 = 拿掉；只改畫面） ----------
 
 export const STILL_UNSURE = 5, STILL_GONE = 10;
-const STILL_M = 0.5;        // 幾公尺以內算沒動（測試片段：5 秒會跑的球員約 3% 時間變灰，10 秒 1～2% 拿掉）
+const STILL_M = 0.5;        // 幾公尺以內算沒動（測試片段：5 秒會跑的球員約 3% 時間變灰）
+const OUT_M = 2;            // 線外超過幾公尺才能拿掉：場內站著不動的多半是門將、邊審
 
-/** 每個編號哪幾秒要變灰、哪幾秒整個不畫。守門員、球隊管理員說過是球員的不算；多數人都不動（等開球、暫停）時也不算。 */
+/** 每個編號哪幾秒要變灰、哪幾秒整個不畫（只限場外）。守門員、球隊管理員說過是球員的不算；多數人都不動（等開球、暫停）時也不算。 */
 export function findStill(paths: Path[], cam: Camera, tracks: VideoTrack[], who: Pick<Parameters<typeof findExtras>[3], "keeper" | "sure">) {
   const at = new Map<number, Map<number, XY>>();      // 編號 → 第幾個半秒 → 在哪
   for (const p of paths) {
@@ -156,5 +157,7 @@ export function findStill(paths: Path[], cam: Camera, tracks: VideoTrack[], who:
       return !!out.get(no)?.has(k) && (count.get(k) ?? 0) * 2 <= (seen.get(k) ?? 0) && !who.sure(no) && !who.keeper(no, t);
     };
   };
-  return { unsure: stretch(STILL_UNSURE), gone: stretch(STILL_GONE) };
+  const long = stretch(STILL_GONE), { length: L, width: W } = cam.size;
+  const outside = (no: number, t: number) => { const a = at.get(no)?.get(Math.round(t * 2)); return !!a && (a[0] < -OUT_M || a[0] > L + OUT_M || a[1] < -OUT_M || a[1] > W + OUT_M); };
+  return { unsure: stretch(STILL_UNSURE), gone: (no: number, t: number) => long(no, t) && outside(no, t) };
 }
