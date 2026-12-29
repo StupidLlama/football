@@ -94,10 +94,9 @@ def main() -> None:
         with a.truth.open(encoding="utf-8") as f:
             truth = {round(float(t), 2): (float(x), float(y)) for t, x, y in csv.reader(f)}
     rules, base = load_ball()[1], set()
-    sure = load_ball_net()[1]                 # 放迴圈外面：每次都重讀設定檔，很慢
     for least, lane in TRY:
         began = time.perf_counter()
-        balls = [d for d in find_ball(spots, people, aspect, replace(rules, chase=least, lane=lane, sure=sure)) if d.kind == BALL]
+        balls = [d for d in find_ball(spots, people, aspect, replace(rules, chase=least, lane=lane)) if d.kind == BALL]
         line = f"兩頭追 {least or '（關）'}　跟著人和路線找 {lane or '（關）'}　看得到 {seen(balls) / info.seconds:.1%}　挑球 {time.perf_counter() - began:.1f} 秒"
         if truth:
             right = sum(d.t in truth and hypot((d.x - truth[d.t][0]) * aspect, d.y - truth[d.t][1]) < 0.015 for d in balls)

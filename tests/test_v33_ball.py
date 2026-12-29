@@ -7,7 +7,7 @@ import pytest
 
 from domain.ball import BallRules, Spot, find_ball
 from domain.tracking import BALL, PLAYER, Detection
-from infra.config import load_ball
+from infra.config import load_ball, load_ball_net
 
 ASPECT, H = 4096 / 1080, 0.08          # 人高 0.08 個畫面 → 球直徑 0.01
 STEP = 0.08
@@ -65,6 +65,7 @@ def test_a_mark_that_never_moves_only_counts_next_to_a_moving_ball():
 def test_settings_match_the_rules():
     on, rules, seeing = load_ball()
     assert on and isinstance(rules, BallRules) and set(seeing) == {"every_s", "conf", "brighter"}
+    assert load_ball_net()[1] <= rules.lane < rules.sure          # 模型要留下沒把握的點，第 8 步才有得看
 
 
 def test_eyes_see_a_small_white_dot_that_moves():

@@ -203,6 +203,7 @@ min_score = 3.0             # 一段軌跡要幾分才算球（YOLO 認過幾次
 net = "/models/ball_net.pt" # 自己訓練的找球模型（analysis/train_ball.py）放在哪（雲端：Modal 的 football-potato-models）；空的或找不到檔案 = 用上面的找法。模型不放進 repo
 net_conf = 0.1              # 模型的信心門檻（用小考 4 段挑的：0.1 找對 89%、認錯 0.3%）
 chase = 0.2                 # v3.4 兩頭追（Evan 的點子）：球不見時從前後兩頭一格一格追，只用信心這麼高的點。0 = 關掉。0.1 會多抓到頭和鞋子（analysis/ball_focus.py 量的）
+lane = 0.05                 # v3.4 最後再沿著帶球的人和兩頭之間的路線找（Evan 的點子），連這麼沒把握的點都看，但兩頭要接得起來才算。0 = 關掉
 
 # ---------- 追蹤設定的標準成績單（v3.1.1，stats/benchmark.py、analysis/tune_tracking.py）----------
 # 排名：先過門檻（偵測率、速度）→ HOTA 高 → 每場要修的少 → 跑得快。研究報告在專案檔案 tracking-research/reports/。

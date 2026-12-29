@@ -261,7 +261,7 @@ py web/scripts/sync_config.py              # 改了 config/settings.toml 的能�
 - **v3.4 球用重要顏色（Evan 2026-12-29）**：影片分析的球外框、軌跡用 `--acc`（球本身還是白的），軌跡越舊越淡（`live-pitch.tsx` 的 `FadingTrail`，影片和球場圖共用）；登入、首頁的動畫（`soft`）維持白色。
 - **v3.4 疊在一起時不學長相**：`[follow] mixed = 0.05`（`infra/video/follow.py`）。試過沒有比較好、不要再試：重疊後切開重新配對、重疊時完全不看衣服顏色、把框放大再比（數字在 `docs/PROGRESS.md` 12-29）。
 - **v3.4 測試工具**：`analysis/local_run.py`（自己電腦跑整場，不碰網站）、`web/scripts/squad_check.ts`、`analysis/light_test.py`（調亮度、對比有沒有比較好，只是測試）、`analysis/shirt_table.py`（每個編號的球衣顏色）。
-- **v3.4 影片分析的版面（Evan 2026-12-29）**：全景影片佔滿上面一整排（16:9 的才左右排，中間有 `Divider`）；球場圖旁邊只有一格特寫 `CloseView`（`components/film-tools.tsx`）：平常看球、點了人看他、開著放大鏡看滑鼠指的地方。選項全部收在選單（`match-map.tsx` 的 `beside`），按了才打開、打開時換掉特寫；AI 沒把握的提醒放在特寫下面，不要再蓋在影片上；看不到球時不要用直線慢慢滑（`ballAt` 的 `near`）。球不見時從前後兩頭往中間追（`[ball] chase = 0.2`，`domain/ball.py` 第 7 步，Evan 的點子），不追到人的頭上；放大再找、放寬到 0.1 都沒比較好（數字在 `docs/PROGRESS.md` 12-29）。
+- **v3.4 影片分析的版面（Evan 2026-12-29）**：全景影片佔滿上面一整排（16:9 的才左右排，中間有 `Divider`）；球場圖旁邊只有一格特寫 `CloseView`（`components/film-tools.tsx`）：平常看球、點了人看他、開著放大鏡看滑鼠指的地方。選項全部收在選單（`match-map.tsx` 的 `beside`），按了才打開、打開時換掉特寫；AI 沒把握的提醒放在特寫下面，不要再蓋在影片上；看不到球時不要用直線慢慢滑（`ballAt` 的 `near`）。球不見時從前後兩頭往中間追（`[ball] chase = 0.2`，`domain/ball.py` 第 7 步，Evan 的點子），不追到人的頭上；之後再沿著帶球的人和兩頭之間的路線找一次（`lane = 0.05`，第 8 步，也是 Evan 的點子）；放大再找、放寬到 0.1 都沒比較好（數字在 `docs/PROGRESS.md` 12-29）。
 - **v3.3 雲端分析（2026-12-28 上線）**：流程在 `infra/cloud/job.py`（不 import modal，可以本機測）、`drive.py`（Drive 下載／存回）、`service.py`（Modal）；網站伺服器 `web/app/api/analyse/route.ts`、格式檢查 `web/lib/cloud.ts`。`MODAL_*` 只能在這個 route 用、不能加 `NEXT_PUBLIC_`；Google 權杖只經過、不存、不寫進紀錄；錯誤訊息和紀錄不放檔名。`run_job.run` 的 `budget` = 最多跑幾秒。Vercel 沒有 `MODAL_*` 和 `NEXT_PUBLIC_GOOGLE_CLIENT_ID` 時，網站不顯示上傳；要關掉功能就拿掉它們，或把 `cloud_settings.enabled` 改成 false。
 
 ## 下一步（2026-12-28）
