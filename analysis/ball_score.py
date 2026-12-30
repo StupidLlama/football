@@ -23,17 +23,18 @@ REACH = {
 
 
 def score(marks: dict, found: dict[float, tuple[float, float]], reach: float) -> dict:
-    """marks：標記檔；found：{秒: (x, y)}，像素。「不確定」和死球（dead）的張數不算。"""
+    """marks：標記檔；found：{秒: (x, y)}，像素。死球（dead）和沒點位置的「不確定」不算；有點位置的「不確定」（unsure）算半張。"""
     W, H = marks["size"]
     right = shown = visible = n = 0
     for m in marks["marks"]:
         if m["ball"] == "unsure" or m.get("dead"):
             continue
-        n += 1
+        w = 0.5 if m.get("unsure") else 1
+        n += w
         truth, got = m["ball"], found.get(m["t"])
-        visible += truth is not None
-        shown += got is not None
-        right += truth is not None and got is not None and math.hypot(got[0] - truth[0], got[1] - truth[1]) <= reach
+        visible += w * (truth is not None)
+        shown += w * (got is not None)
+        right += w * (truth is not None and got is not None and math.hypot(got[0] - truth[0], got[1] - truth[1]) <= reach)
     p, r = right / shown if shown else 0.0, right / visible if visible else 0.0
     return {"n": n, "visible": visible, "shown": shown, "right": right, "precision": p, "recall": r, "f1": 2 * p * r / (p + r) if p + r else 0.0}
 
