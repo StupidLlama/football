@@ -23,11 +23,11 @@ REACH = {
 
 
 def score(marks: dict, found: dict[float, tuple[float, float]], reach: float) -> dict:
-    """marks：標記檔；found：{秒: (x, y)}，像素。「不確定」的張數不算。"""
+    """marks：標記檔；found：{秒: (x, y)}，像素。「不確定」和死球（dead）的張數不算。"""
     W, H = marks["size"]
     right = shown = visible = n = 0
     for m in marks["marks"]:
-        if m["ball"] == "unsure":
+        if m["ball"] == "unsure" or m.get("dead"):
             continue
         n += 1
         truth, got = m["ball"], found.get(m["t"])

@@ -9,6 +9,7 @@ def test_score_counts_wrong_missed_invisible_and_unsure(tmp_path):
         {"t": 0.16, "ball": [100, 100]},  # 漏掉
         {"t": 0.24, "ball": None},        # 沒球卻標了
         {"t": 0.32, "ball": "unsure"},    # 不算
+        {"t": 0.40, "ball": [100, 100], "dead": True},  # 死球：不算
     ]}
     csv = tmp_path / "a.csv"
     csv.write_text("t,track,kind,x,y,w,h,conf\n0.0,1,ball,0.101,0.2,0,0,0.9\n0.08,1,ball,0.5,0.5,0,0,0.9\n"
