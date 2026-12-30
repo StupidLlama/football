@@ -39,6 +39,18 @@ def score(marks: dict, found: dict[float, tuple[float, float]], reach: float) ->
     return {"n": n, "visible": visible, "shown": shown, "right": right, "precision": p, "recall": r, "f1": 2 * p * r / (p + r) if p + r else 0.0}
 
 
+def by_kind(marks: dict, found: dict[float, tuple[float, float]], reach: float) -> dict[str, list[int]]:
+    """四類各自的 [張數, 分析有標出球的, 標對的]。死球優先；沒點位置的舊「不確定」也歸在不確定。"""
+    out = {k: [0, 0, 0] for k in ("確定", "不確定", "看不到", "死球")}
+    for m in marks["marks"]:
+        truth, got = m["ball"], found.get(m["t"])
+        row = out["死球" if m.get("dead") else "看不到" if truth is None else "不確定" if m.get("unsure") or truth == "unsure" else "確定"]
+        row[0] += 1
+        row[1] += got is not None
+        row[2] += isinstance(truth, list) and got is not None and math.hypot(got[0] - truth[0], got[1] - truth[1]) <= reach
+    return out
+
+
 def found_in(path: Path, size: tuple[int, int]) -> dict[float, tuple[float, float]]:
     """分析結果 CSV（欄位 t, kind, x, y, conf；x、y 是畫面比例）→ {秒: 像素}。一格有兩顆就取信心高的。"""
     best: dict[float, tuple] = {}
@@ -133,6 +145,8 @@ def main() -> None:
             s = score(marks, found, reach(marks["size"][0]))
             print(f"{path.name}　{name}（{reach(marks['size'][0]):.1f} px）　{s['n']} 張、看得到球 {s['visible']}　"
                   f"Precision {s['precision']:.1%}　Recall {s['recall']:.1%}　F1 {s['f1']:.1%}")
+        for kind, (n, shown, right) in by_kind(marks, found, REACH["ball_eval"](marks["size"][0])).items():
+            print(f"{path.name}　{kind}　{n} 張、分析標出球 {shown}、標對 {right}")
 
 
 if __name__ == "__main__":
